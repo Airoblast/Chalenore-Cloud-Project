@@ -1,0 +1,554 @@
+﻿@page "/view-additional-info/{ApplicationID}"
+
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        /* Solid Deep Royal Blue header */
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Read-only field styling */
+    .info-label {
+        font-size: 0.875rem; /* text-sm */
+        font-weight: 500;
+        color: #6b7280; /* text-gray-500 */
+        margin-bottom: 0.25rem;
+    }
+
+    .info-value {
+        font-size: 1rem; /* text-base */
+        font-weight: 600;
+        color: #111827; /* text-gray-900 */
+        padding: 0.5rem;
+        background-color: #f9fafb; /* bg-gray-50 */
+        border: 1px solid #e5e7eb; /* border-gray-200 */
+        border-radius: 0.5rem;
+        min-height: 2.5rem; /* Ensure consistent height even if empty */
+        display: flex;
+        align-items: center;
+    }
+
+    .section-title {
+        font-size: 1.25rem; /* text-xl */
+        font-weight: 600;
+        color: #374151; /* text-gray-700 */
+        padding-bottom: 0.5rem;
+        border-bottom: 2px solid #e5e7eb; /* border-gray-200 */
+        margin-top: 1.5rem;
+        margin-bottom: 1rem;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <!-- Header Section -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-7xl mx-auto transform transition-transform duration-300">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">ADDITIONAL LOAN INFORMATION</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Reviewing details for Application ID: <strong>@ApplicationID</strong>
+        </p>
+    </div>
+
+    <!-- Back Button -->
+    <div class="max-w-7xl mx-auto mb-6">
+        <button @onclick="GoBack" class="inline-flex items-center px-4 py-2 bg-gray-600 text-white font-semibold rounded-lg shadow-md hover:bg-gray-700 focus:outline-none transition-colors duration-200">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back
+        </button>
+    </div>
+
+    <!-- View Only Content -->
+    <div class="w-full bg-white rounded-xl shadow-lg border border-gray-200 p-8 max-w-7xl mx-auto mb-8">
+
+        @if (isLoading)
+        {
+            <div class="flex justify-center items-center h-64">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
+            </div>
+        }
+        else
+        {
+            <!-- General Details -->
+            <h2 class="section-title mt-0">General Details</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <label class="info-label">Surname</label>
+                    <div class="info-value">@additionalInfo.Surname</div>
+                </div>
+                <div>
+                    <label class="info-label">First Name</label>
+                    <div class="info-value">@additionalInfo.Firstname1</div>
+                </div>
+                <div>
+                    <label class="info-label">ID Number</label>
+                    <div class="info-value">@additionalInfo.Id_number</div>
+                </div>
+                <div>
+                    <label class="info-label">Date of Birth</label>
+                    <div class="info-value">@(additionalInfo.Date_of_birth?.ToString("yyyy-MM-dd") ?? "-")</div>
+                </div>
+                <div>
+                    <label class="info-label">Sex</label>
+                    <div class="info-value">@additionalInfo.Sex</div>
+                </div>
+                <div>
+                    <label class="info-label">Marital Status</label>
+                    <div class="info-value">@additionalInfo.Marital_status</div>
+                </div>
+                <div>
+                    <label class="info-label">Email</label>
+                    <div class="info-value">@additionalInfo.CustomerEmail</div>
+                </div>
+                <div>
+                    <label class="info-label">WhatsApp No</label>
+                    <div class="info-value">@additionalInfo.WhatsAppNo</div>
+                </div>
+                <div>
+                    <label class="info-label">Owner/Tenant</label>
+                    <div class="info-value">@additionalInfo.Owner_tenant</div>
+                </div>
+
+                <!-- Address Block -->
+                <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6 bg-gray-50 p-4 rounded-lg border border-gray-200 mt-2">
+                    <div class="md:col-span-3 text-sm font-bold text-gray-500 uppercase tracking-wide mb-1">Residential Address</div>
+
+                    <div class="md:col-span-1">
+                        <label class="info-label">Address 1</label>
+                        <div class="info-value bg-white">@additionalInfo.Address1</div>
+                    </div>
+                    <div class="md:col-span-1">
+                        <label class="info-label">Address 2</label>
+                        <div class="info-value bg-white">@additionalInfo.Address2</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Suburb</label>
+                        <div class="info-value bg-white">@additionalInfo.Suburb</div>
+                    </div>
+                    <div>
+                        <label class="info-label">City</label>
+                        <div class="info-value bg-white">@additionalInfo.City</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Province</label>
+                        <div class="info-value bg-white">@additionalInfo.Province</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Postcode</label>
+                        <div class="info-value bg-white">@additionalInfo.Postcode</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Country</label>
+                        <div class="info-value bg-white">@additionalInfo.Country</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Rent Amount</label>
+                        <div class="info-value font-bold text-red-600">@((additionalInfo.RentAmount ?? 0).ToString("C2"))</div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="info-label">Loan Amount</label>
+                    <div class="info-value font-bold text-blue-900">@((additionalInfo.Loan_amount ?? 0).ToString("C2"))</div>
+                </div>
+            </div>
+
+            <!-- Previous Address -->
+            <h2 class="section-title">Previous Address</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="info-label">Previous Address 1</label>
+                    <div class="info-value">@additionalInfo.PrevAddress1</div>
+                </div>
+                <div>
+                    <label class="info-label">Previous Address 2</label>
+                    <div class="info-value">@additionalInfo.PrevAddress2</div>
+                </div>
+            </div>
+
+            <!-- Primary Employment -->
+            <h2 class="section-title">Primary Employment Details</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="md:col-span-1">
+                    <label class="info-label">Employer Name</label>
+                    <div class="info-value">@additionalInfo.EmployerName</div>
+                </div>
+                <div class="md:col-span-2">
+                    <label class="info-label">Address</label>
+                    <div class="info-value">@additionalInfo.EmployerAddress1 @additionalInfo.EmployerAddress2</div>
+                </div>
+                <div>
+                    <label class="info-label">Clock No.</label>
+                    <div class="info-value">@additionalInfo.EmployerClockNo</div>
+                </div>
+                <div>
+                    <label class="info-label">Occupation</label>
+                    <div class="info-value">@additionalInfo.EmployerOcupation</div>
+                </div>
+                <div>
+                    <label class="info-label">Nett Salary</label>
+                    <div class="info-value font-bold">@((additionalInfo.EmployerNetSalery ?? 0).ToString("C2"))</div>
+                </div>
+                <div>
+                    <label class="info-label">Time Employed</label>
+                    <div class="info-value">@additionalInfo.EmployerHowLongYears Years, @additionalInfo.EmployerHowLongMonths Months</div>
+                </div>
+                <div>
+                    <label class="info-label">Department</label>
+                    <div class="info-value">@additionalInfo.EmployerDepartment</div>
+                </div>
+                <div>
+                    <label class="info-label">Pay Date</label>
+                    <div class="info-value">@additionalInfo.EmployerPayDate</div>
+                </div>
+                <div>
+                    <label class="info-label">Supervisor</label>
+                    <div class="info-value">@additionalInfo.EmployerNameOfSupervisor</div>
+                </div>
+                <div>
+                    <label class="info-label">HR Email</label>
+                    <div class="info-value">@additionalInfo.EmployerHREmail</div>
+                </div>
+                <div>
+                    <label class="info-label">Work Phone</label>
+                    <div class="info-value">(@additionalInfo.Phone_work_area_code) @additionalInfo.Phone_work_number</div>
+                </div>
+            </div>
+
+            <!-- Additional Income -->
+            <h2 class="section-title">Additional Income</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <label class="info-label">Additional Income Source</label>
+                    <div class="info-value">@additionalInfo.AdditionalIncome</div>
+                </div>
+            </div>
+
+            <!-- Spouse Employment (Conditional Display - optional logic) -->
+            
+                <h2 class="section-title">Spouse Personal Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div>
+                        <label class="info-label">Full Name</label>
+                        <div class="info-value">@additionalInfo.SpouseName</div>
+                    </div>
+                    <div>
+                        <label class="info-label">ID Number</label>
+                        <div class="info-value">@additionalInfo.SpouseIDNo</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Date of Birth</label>
+                        <div class="info-value">@(additionalInfo.SpouseIDNo?.Length > 6 ? additionalInfo.SpouseIDNo.Substring(0, 6) : "-")</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Cell Number</label>
+                        <div class="info-value">@additionalInfo.SpouseCell</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Work Number</label>
+                        <div class="info-value">@additionalInfo.SpouseWorkNo</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Email Address</label>
+                        <div class="info-value">@additionalInfo.SpouseEmail</div>
+                    </div>
+                </div>
+            
+
+            
+                <h2 class="section-title">Spouse Employment Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="md:col-span-1">
+                        <label class="info-label">Employer Name</label>
+                        <div class="info-value">@additionalInfo.SEmployerName1</div>
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="info-label">Address</label>
+                        <div class="info-value">@additionalInfo.SEmployerAddress11 @additionalInfo.SEmployerAddress21</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Occupation</label>
+                        <div class="info-value">@additionalInfo.SEmployerOcupation1</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Clock No</label>
+                        <div class="info-value">@additionalInfo.SEmployerClockNo1</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Nett Salary</label>
+                        <div class="info-value font-bold">@((additionalInfo.SEmployerNetSalery1 ?? 0).ToString("C2"))</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Time Employed</label>
+                        <div class="info-value">@additionalInfo.SEmployerHowLong1</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Department</label>
+                        <div class="info-value">@additionalInfo.SEmployerDepartment1</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Pay Date</label>
+                        <div class="info-value">@additionalInfo.SEmployerPayDate1</div>
+                    </div>
+                    <div>
+                        <label class="info-label">Supervisor</label>
+                        <div class="info-value">@additionalInfo.SEmployerNameOfSupervisor1</div>
+                    </div>
+                    <div>
+                        <label class="info-label">HR Email</label>
+                        <div class="info-value">@additionalInfo.SEmployerHREmail1</div>
+                    </div>
+                </div>
+            
+
+            <!-- Relative Details -->
+            <h2 class="section-title">Relative Details</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <!-- Relative 1 -->
+                <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-3">Relative 1</h3>
+                    <div class="space-y-3">
+                        <div><span class="text-xs text-gray-500 uppercase">Name:</span> <span class="font-medium ml-2">@additionalInfo.RelitiveName1</span></div>
+                        <div><span class="text-xs text-gray-500 uppercase">Relationship:</span> <span class="font-medium ml-2">@additionalInfo.RelitiveRelationship1</span></div>
+                        <div><span class="text-xs text-gray-500 uppercase">Phone (Home):</span> <span class="font-medium ml-2">@additionalInfo.RelitiveHome1</span></div>
+                        <div><span class="text-xs text-gray-500 uppercase">Phone (Work):</span> <span class="font-medium ml-2">@additionalInfo.RelitiveWork1</span></div>
+                        <div class="text-sm text-gray-600 mt-1 border-t pt-1">@additionalInfo.RelitiveAddress11, @additionalInfo.RelitiveAddress12</div>
+                    </div>
+                </div>
+
+                <!-- Relative 2 -->
+                <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-3">Relative 2</h3>
+                    <div class="space-y-3">
+                        <div><span class="text-xs text-gray-500 uppercase">Name:</span> <span class="font-medium ml-2">@additionalInfo.RelitiveName2</span></div>
+                        <div><span class="text-xs text-gray-500 uppercase">Relationship:</span> <span class="font-medium ml-2">@additionalInfo.RelitiveRelationship2</span></div>
+                        <div><span class="text-xs text-gray-500 uppercase">Phone (Home):</span> <span class="font-medium ml-2">@additionalInfo.RelitiveHome2</span></div>
+                        <div><span class="text-xs text-gray-500 uppercase">Phone (Work):</span> <span class="font-medium ml-2">@additionalInfo.RelitiveWork2</span></div>
+                        <div class="text-sm text-gray-600 mt-1 border-t pt-1">@additionalInfo.RelitiveAddress21, @additionalInfo.RelitiveAddress22</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Loan Details (Debts) -->
+            <h2 class="section-title">Existing Loan Details</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200 border border-gray-200 rounded-lg">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        <tr>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">                    <DevExpress.Blazor.DxComboBox Data="@GoodsCash"
+                                                  @bind-Value="@additionalInfo.Description1"
+                                                  FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                  NullText="Select a Option"
+                                                  CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    </DevExpress.Blazor.DxComboBox></td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium"><DevExpress.Blazor.DxSpinEdit id="total1" @bind-Value="additionalInfo.Total1" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" /></td>
+                        </tr>
+                         <tr>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">                    <DevExpress.Blazor.DxComboBox Data="@GoodsCash"
+                                                  @bind-Value="@additionalInfo.Description2"
+                                                  FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                  NullText="Select a Option"
+                                                  CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    </DevExpress.Blazor.DxComboBox></td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium"><DevExpress.Blazor.DxSpinEdit id="total1" @bind-Value="additionalInfo.Total2" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" /></td>
+                        </tr>
+                         <tr>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">                    <DevExpress.Blazor.DxComboBox Data="@GoodsCash"
+                                                  @bind-Value="@additionalInfo.Description3"
+                                                  FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                  NullText="Select a Option"
+                                                  CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    </DevExpress.Blazor.DxComboBox></td>
+                            <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 font-medium"><DevExpress.Blazor.DxSpinEdit id="total1" @bind-Value="additionalInfo.Total3" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" /></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Bank Details -->
+            <h2 class="section-title">Bank Details</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <label class="info-label">Bank Name</label>
+                    <div class="info-value">@additionalInfo.BankName</div>
+                </div>
+                <div>
+                    <label class="info-label">Branch</label>
+                    <div class="info-value">@additionalInfo.Branch</div>
+                </div>
+                <div>
+                    <label class="info-label">Account Number</label>
+                    <div class="info-value">@additionalInfo.AccountNo</div>
+                </div>
+                <div>
+                    <label class="info-label">Account Type</label>
+                    <div class="info-value">@additionalInfo.AccountType</div>
+                </div>
+                <div>
+                    <label class="info-label">Payment Method</label>
+                    <div class="info-value">@additionalInfo.MethodeOfPayment</div>
+                </div>
+                <div>
+                    <label class="info-label">Debit Order Date</label>
+                    <div class="info-value">@additionalInfo.DebitOrderDate</div>
+                </div>
+            </div>
+
+            <!-- Agreements -->
+            <h2 class="section-title">Agreements & Consents</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200">
+                    <span class="text-sm font-medium text-gray-700">POPI Act Consent</span>
+                    <span class="@GetBoolBadgeClass(additionalInfo.PopiYes)">@(additionalInfo.PopiYes == true ? "AGREED" : "NOT AGREED")</span>
+                </div>
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200">
+                    <span class="text-sm font-medium text-gray-700">Debit Order Agreement</span>
+                    <span class="@GetBoolBadgeClass(additionalInfo.DebitOrderAgree)">@(additionalInfo.DebitOrderAgree == true ? "AGREED" : "NOT AGREED")</span>
+                </div>
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200">
+                    <span class="text-sm font-medium text-gray-700">T&C Agreement</span>
+                    <span class="@GetBoolBadgeClass(additionalInfo.TandCAgree)">@(additionalInfo.TandCAgree == true ? "AGREED" : "NOT AGREED")</span>
+                </div>
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200">
+                    <span class="text-sm font-medium text-gray-700">Pre-Agreement</span>
+                    <span class="@GetBoolBadgeClass(additionalInfo.PreAgreement)">@(additionalInfo.PreAgreement == true ? "AGREED" : "NOT AGREED")</span>
+                </div>
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200">
+                    <span class="text-sm font-medium text-gray-700">Marketing Opt-in</span>
+                    <span class="@GetBoolBadgeClass(additionalInfo.MarketingYes)">@(additionalInfo.MarketingYes == true ? "YES" : "NO")</span>
+                </div>
+            </div>
+
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string ApplicationID { get; set; }
+
+    private AdditionalInfoFormDto additionalInfo = new();
+    private bool isLoading = true;
+    private RestClient clientHero;
+    private LoginResponceModel sessionState;
+    
+    IEnumerable<string> GoodsCash = new[] { "Goods", "Cash" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        clientHero = new RestClient(optionsHero);
+        clientHero.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        clientHero.AddDefaultHeader("accept", "application/json");
+        await LoadApplication();
+    }
+
+    private async Task LoadApplication()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                // Handle redirect if session invalid
+                return;
+            }
+
+            var request = new RestRequest("GetApplicationDetails?applicationId=" + ApplicationID, Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+                if (additionalInfo.RentAmount.HasValue && additionalInfo.RentAmount.Value > 0)
+                {
+                    additionalInfo.Owner_tenant = "Tenant";
+                }
+                else
+                {
+                    additionalInfo.Owner_tenant = "Owner";
+                }
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading application: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+   
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+
+    private string GetBoolBadgeClass(bool? value)
+    {
+        return value == true
+            ? "px-2 py-1 rounded text-xs font-bold bg-green-100 text-green-800"
+            : "px-2 py-1 rounded text-xs font-bold bg-red-100 text-red-800";
+    }
+}

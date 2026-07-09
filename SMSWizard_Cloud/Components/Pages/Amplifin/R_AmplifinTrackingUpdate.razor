@@ -1,0 +1,390 @@
+@page "/wizard/amplifin-tracking-update"
+
+@using SharedModels.DTO.Amplifin
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.DTO
+@using System.IO
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.JSInterop
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Wizard - Bulk Tracking Update</title>
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-8 px-4 sm:px-6 lg:px-8 font-sans select-none">
+    <!-- Header -->
+    <div class="bg-primary-wizard rounded-xl shadow-lg p-6 mb-8 max-w-6xl mx-auto text-center">
+        <h1 class="text-3xl font-extrabold text-accent-wizard mb-1 uppercase tracking-wider flex items-center justify-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.Sync" Class="text-3xl text-accent-wizard mr-2" />
+            Bulk Amplifin Tracking Update
+        </h1>
+        <p class="text-base text-white font-light">Batch update mandate tracking installments from Excel.</p>
+    </div>
+
+    <!-- Alert Messages -->
+    <div class="max-w-6xl mx-auto">
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-green-200 bg-green-50 text-green-800 flex items-center gap-3 transition-all duration-300">
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" />
+                <span class="text-xs font-bold">@successMessage</span>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-red-200 bg-red-50 text-red-800 flex items-center gap-3 transition-all duration-300">
+                <MudIcon Icon="@Icons.Material.Filled.Error" Color="Color.Error" />
+                <span class="text-xs font-bold">@errorMessage</span>
+            </div>
+        }
+    </div>
+
+    <!-- Configuration Form -->
+    <div class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
+        <!-- Configuration and Upload Card -->
+        <div class="md:col-span-1 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-md p-6 space-y-6">
+                <h3 class="text-xs font-black text-slate-800 uppercase tracking-wider border-b pb-3">Settings</h3>
+
+                <!-- Dropdown: Current Tracking -->
+                <div>
+                    <label class="block text-xs font-black text-slate-500 uppercase tracking-wider mb-2">Current Tracking</label>
+                    <select @bind="currentTracking" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-900 transition-all duration-200 text-xs font-semibold">
+                        @foreach (var opt in trackingOptions)
+                        {
+                            <option value="@opt.Key">@opt.Value</option>
+                        }
+                    </select>
+                </div>
+
+                <!-- Dropdown: Target Tracking -->
+                <div>
+                    <label class="block text-xs font-black text-slate-500 uppercase tracking-wider mb-2">Target Tracking</label>
+                    <select @bind="targetTracking" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-900 transition-all duration-200 text-xs font-semibold">
+                        @foreach (var opt in trackingOptions)
+                        {
+                            <option value="@opt.Key">@opt.Value</option>
+                        }
+                    </select>
+                </div>
+
+                <!-- File Selector -->
+                <div>
+                    <label class="block text-xs font-black text-slate-500 uppercase tracking-wider mb-2">Select Sheet</label>
+                    <div class="relative group border-2 border-dashed border-slate-250 hover:border-blue-900 rounded-2xl p-6 transition-all duration-200 flex flex-col items-center justify-center text-center cursor-pointer bg-slate-50/50 hover:bg-blue-50/5">
+                        <InputFile OnChange="HandleFileSelected" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" id="fileUpload" />
+                        <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Class="text-4xl text-slate-450 group-hover:text-blue-900 transition-colors" />
+                        <span class="text-xs font-bold text-slate-700 mt-2">
+                            @(selectedFile != null ? selectedFile.Name : "Click or drag file here")
+                        </span>
+                        <span class="text-[10px] text-slate-450 mt-1">
+                            @(selectedFile != null ? $"{selectedFile.Size / 1024} KB" : "Excel, CSV, Images, or PDF (Max 20MB)")
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Action Button -->
+                <button type="button" @onclick="ProcessFile" disabled="@(selectedFile == null || isLoading)"
+                        class="w-full py-3.5 px-6 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 text-white disabled:text-slate-400 rounded-xl transition-all duration-200 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer shadow-sm">
+                    @if (isLoading)
+                    {
+                        <span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                        <span>Processing...</span>
+                    }
+                    else
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Class="text-sm mr-1" />
+                        <span>Start Batch Update</span>
+                    }
+                </button>
+            </div>
+        </div>
+
+        <!-- Progress and Results Summary Dashboard -->
+        <div class="md:col-span-2 space-y-6">
+            @if (responseSummary != null)
+            {
+                @if (responseSummary.failed_updates > 0)
+                {
+                    var failedIds = responseSummary.results.Where(r => !r.success).Select(r => r.record_id).Distinct().ToList();
+                    <div class="p-5 rounded-2xl border border-red-200 bg-red-50 text-red-900 shadow-md space-y-3 animate-fade-in">
+                        <div class="flex items-center gap-2 font-black uppercase text-xs text-red-850">
+                            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Error" />
+                            <span>Attention: The following Mandates encountered errors (Click to filter list)</span>
+                        </div>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            @foreach (var id in failedIds)
+                            {
+                                <button type="button" @onclick="() => FilterByMandateId(id)"
+                                        class="px-3 py-1.5 rounded-lg text-xs font-black select-all transition-all duration-150 border
+                                               @(filterMandateId == id 
+                                                 ? "bg-red-800 border-red-900 text-white shadow-sm" 
+                                                 : "bg-red-100 border-red-200 text-red-900 hover:bg-red-200")">
+                                    @id
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- Summary KPI Cards -->
+                <div class="grid grid-cols-3 gap-4">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-md flex items-center justify-between">
+                        <div>
+                            <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">Total Unique Mandates</span>
+                            <h2 class="text-2xl font-black text-slate-800 mt-1">@responseSummary.total_processed</h2>
+                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 font-bold">
+                            <MudIcon Icon="@Icons.Material.Filled.ListAlt" />
+                        </div>
+                    </div>
+                    <div class="bg-green-50 p-5 rounded-2xl border border-green-100 shadow-md flex items-center justify-between">
+                        <div>
+                            <span class="text-[10px] font-black text-green-600 uppercase tracking-wider">Successful Updates</span>
+                            <h2 class="text-2xl font-black text-green-800 mt-1">@responseSummary.successful_updates</h2>
+                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-green-100 flex items-center justify-center text-green-600">
+                            <MudIcon Icon="@Icons.Material.Filled.Check" />
+                        </div>
+                    </div>
+                    <div class="bg-red-50 p-5 rounded-2xl border border-red-100 shadow-md flex items-center justify-between">
+                        <div>
+                            <span class="text-[10px] font-black text-red-600 uppercase tracking-wider">Failed / Ignored</span>
+                            <h2 class="text-2xl font-black text-red-800 mt-1">@responseSummary.failed_updates</h2>
+                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-red-100 flex items-center justify-center text-red-600">
+                            <MudIcon Icon="@Icons.Material.Filled.Close" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Table -->
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden flex flex-col">
+                    <div class="bg-slate-50 border-b border-slate-200 px-5 py-4 flex items-center justify-between flex-wrap gap-2">
+                        <h3 class="text-xs font-black text-slate-855 uppercase tracking-wider">Transaction Detail Log</h3>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            @if (!string.IsNullOrEmpty(filterMandateId))
+                            {
+                                <span class="px-2.5 py-1 bg-blue-100 border border-blue-200 text-blue-800 rounded-lg text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
+                                    Filtered: @filterMandateId
+                                    <button type="button" @onclick="() => filterMandateId = null" class="font-bold hover:text-red-600 text-xs ml-1">×</button>
+                                </span>
+                            }
+                            <button type="button" @onclick="() => { showErrorsOnly = false; filterMandateId = null; }" 
+                                    class="px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all duration-150 border
+                                           @(!showErrorsOnly && string.IsNullOrEmpty(filterMandateId) ? "bg-blue-900 border-blue-950 text-white" : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200")">
+                                Show All (@responseSummary.results.Count)
+                            </button>
+                            <button type="button" @onclick="() => { showErrorsOnly = true; filterMandateId = null; }" 
+                                    class="px-2.5 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all duration-150 border
+                                           @(showErrorsOnly ? "bg-red-900 border-red-950 text-white" : "bg-red-50 border-red-100 text-red-750 hover:bg-red-100")">
+                                Show Errors Only (@responseSummary.results.Count(r => !r.success))
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto max-h-[450px]">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-[10px] font-black uppercase text-slate-500 tracking-wider border-b border-slate-250">
+                                    <th class="px-5 py-3">Record ID</th>
+                                    <th class="px-5 py-3">Inst. #</th>
+                                    <th class="px-5 py-3">Original Tracking</th>
+                                    <th class="px-5 py-3">Status</th>
+                                    <th class="px-5 py-3">Message</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 text-xs">
+                                @foreach (var res in GetFilteredResults())
+                                {
+                                    <tr class="@(res.success ? "bg-green-50/20 text-green-900" : "bg-red-50/20 text-red-900") hover:bg-slate-50 transition-colors duration-150">
+                                        <td class="px-5 py-3.5 font-bold select-all">@res.record_id</td>
+                                        <td class="px-5 py-3.5 font-medium text-slate-500">@res.instalment_number</td>
+                                        <td class="px-5 py-3.5 font-medium text-slate-500">@res.original_tracking</td>
+                                        <td class="px-5 py-3.5">
+                                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider
+                                                         @(res.success ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800")">
+                                                <MudIcon Icon="@(res.success ? Icons.Material.Filled.Check : Icons.Material.Filled.Close)" Class="text-[12px] mr-0.5" />
+                                                @(res.success ? "Success" : "Failed")
+                                            </span>
+                                        </td>
+                                        <td class="px-5 py-3.5 font-semibold text-slate-600 select-text">@res.message</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-md p-12 flex flex-col items-center justify-center text-center">
+                    <div class="w-16 h-16 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 mb-4 animate-bounce">
+                        <MudIcon Icon="@Icons.Material.Filled.UploadFile" Class="text-3xl text-slate-400" />
+                    </div>
+                    <h3 class="text-sm font-black text-slate-700 uppercase tracking-wider mb-2">No File Processed</h3>
+                    <p class="text-xs font-semibold text-slate-400 max-w-sm">Configure your tracking target codes and upload a tracking sheet or screenshot to begin.</p>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private string currentTracking = "03"; // Default 5 Days
+    private string targetTracking = "15";  // Default 7 Days
+    private IBrowserFile? selectedFile;
+    private bool isLoading = false;
+    private string? successMessage;
+    private string? errorMessage;
+    private BulkTrackingUpdateResponse? responseSummary;
+    private RestClient? _restClient;
+    private LoginResponceModel? sessionState;
+    private bool showErrorsOnly = false;
+    private string? filterMandateId;
+
+    private void FilterByMandateId(string id)
+    {
+        if (filterMandateId == id)
+        {
+            filterMandateId = null;
+        }
+        else
+        {
+            filterMandateId = id;
+            showErrorsOnly = false;
+        }
+    }
+
+    private IEnumerable<TrackingUpdateResult> GetFilteredResults()
+    {
+        if (responseSummary == null) return Array.Empty<TrackingUpdateResult>();
+        
+        var query = responseSummary.results.AsEnumerable();
+        if (!string.IsNullOrEmpty(filterMandateId))
+        {
+            query = query.Where(r => r.record_id == filterMandateId);
+        }
+        else if (showErrorsOnly)
+        {
+            query = query.Where(r => !r.success);
+        }
+        return query;
+    }
+
+    private readonly long MaxFileSize = 20 * 1024 * 1024; // 20 MB
+
+    private readonly Dictionary<string, string> trackingOptions = new()
+    {
+        { "12", "0 Days (Code 12)" },
+        { "13", "1 Day (Code 13)" },
+        { "01", "2 Days (Code 01)" },
+        { "14", "3 Days (Code 14)" },
+        { "02", "4 Days (Code 02)" },
+        { "03", "5 Days (Code 03)" },
+        { "04", "6 Days (Code 04)" },
+        { "15", "7 Days (Code 15)" },
+        { "05", "8 Days (Code 05)" },
+        { "06", "9 Days (Code 06)" },
+        { "07", "10 Days (Code 07)" },
+        { "16", "14 Days (Code 16)" },
+        { "17", "21 Days (Code 17)" },
+        { "18", "32 Days (Code 18)" }
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+
+        string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        var options = new RestClientOptions(serverUrl)
+        {
+            MaxTimeout = 600000 // 10 minutes timeout
+        };
+        _restClient = new RestClient(options);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+    }
+
+    private void HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    private async Task ProcessFile()
+    {
+        if (selectedFile == null || _restClient == null) return;
+
+        isLoading = true;
+        successMessage = null;
+        errorMessage = null;
+        responseSummary = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new RestRequest($"Amplifin/update-tracking-from-file?currentTrackingCode={currentTracking}&newTrackingCode={targetTracking}", Method.Post);
+            
+            using var ms = new MemoryStream();
+            await selectedFile.OpenReadStream(maxAllowedSize: MaxFileSize).CopyToAsync(ms);
+            byte[] fileBytes = ms.ToArray();
+            
+            request.AddFile("file", fileBytes, selectedFile.Name, selectedFile.ContentType);
+
+            var response = await _restClient.ExecuteAsync<BulkTrackingUpdateResponse>(request);
+
+            if (response.IsSuccessful && response.Data != null)
+            {
+                responseSummary = response.Data;
+                successMessage = $"Successfully processed {responseSummary.total_processed} mandates! " +
+                                 $"({responseSummary.successful_updates} successful, {responseSummary.failed_updates} failed/ignored)";
+            }
+            else
+            {
+                errorMessage = $"Server Error: {response.ErrorMessage ?? response.Content ?? "Unknown error occurred"}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"System Error: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+}

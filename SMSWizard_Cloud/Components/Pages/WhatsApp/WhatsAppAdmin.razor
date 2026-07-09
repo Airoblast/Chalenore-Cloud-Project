@@ -1,0 +1,184 @@
+﻿@page "/WhatsAppAdmin"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>WhatsApp In and Out</title>
+<MudText Align="Align.Center" Typo="Typo.h3">WhatsApp In and Out</MudText>
+
+<MudGrid Justify="Justify.Center" Class="pa-3">
+
+    <MudItem xs="12" lg="6">
+        <MudDataGrid ServerData="LoadGridData"
+                     T="WhatsAppMessage" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+            <Columns >
+                <PropertyColumn Property="@(item => item.WhatsAppID)" Hidden=true Title="WhatsApp ID" />
+                <PropertyColumn Property="@(item => item.MessageShort)" Title="Message" />
+                <PropertyColumn Property="@(item => item.CellNumber)" Title="Cell No" />
+                <PropertyColumn Property="@(item => item.Conversation)" Title="Conversation" />
+                <PropertyColumn Property="@(item => item.Status)" Title="Status" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="WhatsAppMessage" />
+            </PagerContent>
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Search</MudText>
+                <EditForm Model="@model" OnValidSubmit="SearchText">
+                    <MudGrid>
+                        <MudItem>
+                            <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+                            <MudSpacer />
+
+                        </MudItem>
+                        <MudItem>
+                            <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+
+                        </MudItem>
+
+                    </MudGrid>
+
+                </EditForm>
+            </ToolBarContent>
+        </MudDataGrid>
+    </MudItem>
+    <MudItem xs="12" sm="6">
+        <MudCard Elevation="3">
+            <MudCardContent>
+                <MudText Typo="Typo.h4" Color="Color.Success">WhatsApp Message</MudText>
+                <MudTextField Label="WhatsApp ID" Class="mt-3"
+                              @bind-Value="model.WhatsAppID" For="@(() => model.WhatsAppID)" />
+                <MudTextField Label="Cell No" Class="mt-3"
+                              @bind-Value="model.CellNumber" For="@(() => model.CellNumber)" />
+                <MudTextField Label="Message" AutoGrow=true  Class="mt-3"
+                              @bind-Value="model.Message" For="@(() => model.Message)" />
+                <MudTextField Label="Message Send / Received" AutoGrow=true Class="mt-3"
+                              @bind-Value="model.DateSend" For="@(() => model.DateSend)" />
+                <MudTextField Label="Message Delivered" AutoGrow=true Class="mt-3"
+                              @bind-Value="model.DateDelivred" For="@(() => model.DateDelivred)" />
+                <MudTextField Label="Message Read" AutoGrow=true Class="mt-3"
+                              @bind-Value="model.DateRead" For="@(() => model.DateRead)" />
+                
+            </MudCardContent>
+            <MudCardActions>
+               
+            </MudCardActions>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private MudDataGrid<WhatsAppMessage>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    WhatsAppMessage model = new WhatsAppMessage();
+    string selectedThing;
+
+
+    private string TblRowStyle(WhatsAppMessage thing, int index)
+    {
+        if (thing.WhatsAppID == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private void EditItem(WhatsAppMessages item)
+    {
+        navigationManager.NavigateTo($"/Channel", true);
+
+        // YourEditMethod(item);
+    }
+    private async Task<GridData<WhatsAppMessage>> LoadGridData(GridState<WhatsAppMessage> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+        WhatsAppMessages apiResponse = await GetWhatsApps();
+        GridData<WhatsAppMessage> data = new()
+            {
+                Items = apiResponse.WhatsAppMessage,
+                TotalItems = apiResponse.TotalCount
+
+            };
+
+        return data;
+    }
+
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<WhatsAppMessage> args)
+    {
+        model.WhatsAppID = args.Item.WhatsAppID;
+        model.CellNumber = args.Item.CellNumber;
+        model.Message = args.Item.Message;
+        model.DateSend = args.Item.DateSend;
+        model.DateDelivred = args.Item.DateDelivred;
+        model.DateRead = args.Item.DateRead;
+        selectedThing = args.Item.WhatsAppID;
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+
+
+    private async Task<WhatsAppMessages> GetWhatsApps()
+    {
+        RestClientOptions options;
+        if(searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetWhatsApps?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetWhatsApps?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Search=" + searchString + "");
+
+        }
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new WhatsAppMessages();
+            MyMsg = JsonConvert.DeserializeObject<WhatsAppMessages>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public class GridDataRequestDto
+    {
+
+         public int Page { get; set; } = 0; // The page number for the data we're requesting
+         public int PageSize { get; set; } = 10; // The number of items per page
+    }
+}

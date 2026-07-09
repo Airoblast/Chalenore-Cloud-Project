@@ -1,0 +1,123 @@
+﻿@page "/old"
+@using Microsoft.AspNetCore.SignalR.Client
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Home</PageTitle>
+
+<MudText Typo="Typo.h3" GutterBottom="true" Class="mud-text-primary">Welcome to Challenor Finance Cloud Messenger Service</MudText>
+Please Log in if you a Challenor Finance Employee if not please go to www.challenorfinanace.co.za
+<p></p>
+<MudText Typo="Typo.h4">Chatbot Links</MudText>
+<div>
+    <a href="https://wa.me/27647929419?text=Hi">General chatbot link</a>
+</div>
+<div>
+    <a href="https://wa.me/27647929419?text=Sales">Sales - Team 1</a>
+</div>
+<div>
+    <a href=" https://wa.me/27647929419?text=Applications">Applications - Team 2:</a>
+</div>
+<div>
+    <a href="https://wa.me/27647929419?text=Accounts">Collections - Team 3</a>
+</div>
+<div>
+    <a href="https://wa.me/27647929419?text=Deli">Dealers - Team Deli</a>
+</div>
+<div>
+    <a href="https://wa.me/27647929419?text=Jabu">Sales - Jabu</a>
+</div>
+<div>
+    <a href="https://wa.me/27647929419?text=Nontokozo">Sales - Nontokozo</a>
+</div>
+<div>
+    <a href="https://wa.me/27647929419?text=Unathi">Sales - Unathi</a>
+</div>
+<div>
+    <a href="https://wa.me/27647929419?text=Nomfa">Sales - Nomfa</a>
+</div>
+
+
+@code {
+    private ElementReference audioPlayer;
+    private HubConnection? _hubConnection;
+    string AudioFile;
+    private readonly List<string> _message = new();
+
+    protected async override void OnInitialized()
+    {
+       // GetConversationsMsges();
+
+
+        //     _hubConnection = new HubConnectionBuilder()
+        // .WithUrl(serverUrl + "notifications")
+        // .Build();
+
+        //     _hubConnection.On<string>("ReceiveNotification", async message =>
+        //     {
+        //         _message.Add(message);
+
+
+        //         await InvokeAsync(StateHasChanged);
+        //     });
+        //     await _hubConnection.StartAsync();
+        // In the background, ask if they want to be notified about order updates
+        // _ = RequestNotificationSubscriptionAsync();
+    }
+
+    // async Task RequestNotificationSubscriptionAsync()
+    // {
+    //     var subscription = await JSRuntime.InvokeAsync<NotificationSubscription>("blazorPushNotifications.requestSubscription");
+    //     if (subscription is not null)
+    //     {
+    //         try
+    //         {
+    //             //  clsGlobals _clsGlobals = new clsGlobals();
+    //             // subscription.AccountID = await _clsGlobals.getLogedinUserEmail(authStateProvider);
+    //             await SubscribeToNotifications(subscription);
+    //         }
+    //         catch (Exception ex)
+    //         {
+    //             //ex.Redirect();
+    //         }
+    //     }
+    // }
+
+    // private async Task<List<MessagePut>> SubscribeToNotifications(NotificationSubscription notificationSubscription)
+    // {
+    //     string output = JsonConvert.SerializeObject(notificationSubscription,
+    //       Newtonsoft.Json.Formatting.None,
+    //                       new JsonSerializerSettings
+    //                           {
+    //                               NullValueHandling = NullValueHandling.Ignore
+    //                           });
+
+
+    //     //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+    //     clsGlobals _clsGlobals = new clsGlobals();
+    //     var options = new RestClientOptions(serverUrl + "PostNewSubscription");
+    //     var client = new RestClient(options);
+    //     var request = new RestRequest("");
+    //     request.AddJsonBody(output, false);
+    //     // request.AddHeader("Authorization", "Bearer " + @Configuration["SiteConfiguration:Token"]);
+    //     request.AddHeader("accept", "application/json");
+    //     //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+    //     var response = await client.PostAsync(request);
+    //     try
+    //     {
+    //         var MyChannels = new List<MessagePut>();
+    //         MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+    //         return MyChannels;
+    //     }
+    //     catch
+    //     {
+    //         return null;
+    //     }
+    // }
+
+}

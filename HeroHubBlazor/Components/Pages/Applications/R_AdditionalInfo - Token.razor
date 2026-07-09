@@ -1,0 +1,1003 @@
+@layout ApplicationLayout
+@page "/loan-application-Additional-Token/{Token:guid}"
+
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Layout
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.Modles
+@using Syncfusion.Blazor.Buttons
+@using Syncfusion.Blazor.Inputs
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<style>
+    /* ... existing styles ... */
+    .signature-section {
+        background-color: #f3f4f6;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+        display: flex;
+        align-items: center;
+        margin-bottom: 0.5rem;
+    }
+
+    .btn-primary {
+        background-color: #2563eb;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-primary:hover {
+            background-color: #1d4ed8;
+        }
+
+    .btn-secondary {
+        background-color: #eab308;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+    .signature-pad-full .e-signature-signaturearea {
+        width: 100% !important;
+        height: 100% !important;
+        border: none !important;
+        background-color: transparent !important;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Additional Loan Information</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Please fill out the form below to add additional details to the loan application.
+        </p>
+    </div>
+
+    <div class="w-full bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 p-6 my-8">
+
+        <EditForm Model="@additionalInfo" OnValidSubmit="@HandleValidSubmit" class="space-y-6">
+            <DataAnnotationsValidator />
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mb-4">General Details</h2>
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="surname">Surname</label>
+                    <DevExpress.Blazor.DxTextBox id="surname" Enabled="false" @bind-Text="additionalInfo.Surname" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.Surname)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="firstname1">First Name</label>
+                    <DevExpress.Blazor.DxTextBox id="firstname1" Enabled="false" @bind-Text="additionalInfo.Firstname1" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.Firstname1)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="id-number">ID Number</label>
+                    <DevExpress.Blazor.DxTextBox id="id-number" Enabled="false" @bind-Text="additionalInfo.Id_number" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.Id_number)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="date-of-birth">Date of Birth</label>
+                    <DevExpress.Blazor.DxDateEdit id="date-of-birth" Enabled="false" @bind-Date="additionalInfo.Date_of_birth" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.Date_of_birth)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+               @*  <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="marital-status">Marital Status</label>
+                    <DevExpress.Blazor.DxComboBox Data="@MaritalStatusOptions"
+                                                  Enabled="false"
+                                                  @bind-Value="@additionalInfo.Marital_status"
+                                                  ValueFieldName="Value"
+                                                  TextFieldName="Text"
+                                                  FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                  NullText="Select Option"
+                                                  CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    </DevExpress.Blazor.DxComboBox>
+                    <ValidationMessage For="@(() => additionalInfo.Marital_status)" class="text-red-500 text-sm mt-1" />
+                </div> *@
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Primary Employment Details</h2>
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="employer-name">Employer Name</label>
+                    <DevExpress.Blazor.DxTextBox id="employer-name" @bind-Text="additionalInfo.EmployerName" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out required-field" />
+                    <ValidationMessage For="@(() => additionalInfo.EmployerName)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="employer-supervisor">HR Details</label>
+                    <DevExpress.Blazor.DxTextBox id="employer-supervisor" @bind-Text="additionalInfo.EmployerNameOfSupervisor" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.EmployerNameOfSupervisor)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="employer-hremail">HR Email</label>
+                    <DevExpress.Blazor.DxTextBox id="employer-hremail" @bind-Text="additionalInfo.EmployerHREmail" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.EmployerHREmail)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="phone-work-area-code">Work Phone</label>
+                    <input id="phone-work-area-code"
+                           @bind="additionalInfo.Phone_work_number"
+                           disabled
+                           class="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out bg-gray-100"
+                           oninput="this.value = this.value.replace(/[^0-9]/g, '')"
+                           placeholder="" />
+                    <ValidationMessage For="@(() => additionalInfo.Phone_work_number)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="md:col-span-3 mt-6 mb-4">
+                    <div class="flex items-center space-x-2">
+                        <DevExpress.Blazor.DxCheckBox @bind-Checked="@includeSpouse">Include spouse’s income as part of the affordability assessment.</DevExpress.Blazor.DxCheckBox>
+                    </div>
+                    <p class="text-sm text-gray-500 mt-1 ml-6">(When selected, additional spouse and employer details will be required.)</p>
+                </div>
+
+                @if (includeSpouse)
+                {
+                    <div class="md:col-span-3">
+                        <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Spouse Personal Details</h2>
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="spouseName">Spouse Name</label>
+                        <DevExpress.Blazor.DxTextBox id="spouseName" @bind-Text="additionalInfo.SpouseName" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.SpouseName)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="spouseID">Spouse ID No</label>
+                        <DevExpress.Blazor.DxTextBox id="spouseID" @bind-Text="additionalInfo.SpouseIDNo" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.SpouseIDNo)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="spouseCell">Spouse Cell</label>
+                        <DevExpress.Blazor.DxTextBox id="spouseCell" @bind-Text="additionalInfo.SpouseCell" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.SpouseCell)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="md:col-span-3">
+                        <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Spouse Employment Details</h2>
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="semployer-name1">Employer Name</label>
+                        <DevExpress.Blazor.DxTextBox id="semployer-name1" @bind-Text="additionalInfo.SEmployerName1" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.SEmployerName1)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="semployer-occupation1">Occupation</label>
+                        <DevExpress.Blazor.DxTextBox id="semployer-occupation1" @bind-Text="additionalInfo.SEmployerOcupation1" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.SEmployerOcupation1)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="semployer-salary1">Nett Salary</label>
+                        <DevExpress.Blazor.DxSpinEdit id="semployer-salary1" @bind-Value="additionalInfo.SEmployerNetSalery1" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.SEmployerNetSalery1)" class="text-red-500 text-sm mt-1" />
+                    </div>
+                }
+
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Relative Details</h2>
+                </div>
+
+                <div class="md:col-span-3">
+                    <h3 class="text-lg font-semibold text-gray-700 pb-2 border-b border-gray-200 mb-4">Relative 1</h3>
+                </div>
+                <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-name1">Name</label>
+                        <DevExpress.Blazor.DxTextBox id="relative-name1" @bind-Text="additionalInfo.RelitiveName1" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.RelitiveName1)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-relationship1">Relationship</label>
+                        <DevExpress.Blazor.DxTextBox id="relative-relationship1" @bind-Text="additionalInfo.RelitiveRelationship1" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.RelitiveRelationship1)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-home1">Cell No</label>
+                        <DevExpress.Blazor.DxTextBox id="relative-home1" @bind-Text="additionalInfo.RelitiveHome1" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.RelitiveHome1)" class="text-red-500 text-sm mt-1" />
+                    </div>
+                </div>
+
+                <div class="md:col-span-3">
+                    <h3 class="text-lg font-semibold text-gray-700 pb-2 border-b border-gray-200 mt-6 mb-4">Relative 2</h3>
+                </div>
+                <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-name2">Name</label>
+                        <DevExpress.Blazor.DxTextBox id="relative-name2" @bind-Text="additionalInfo.RelitiveName2" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.RelitiveName2)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-relationship2">Relationship</label>
+                        <DevExpress.Blazor.DxTextBox id="relative-relationship2" @bind-Text="additionalInfo.RelitiveRelationship2" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.RelitiveRelationship2)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-home2">Cell No</label>
+                        <DevExpress.Blazor.DxTextBox id="relative-home2" @bind-Text="additionalInfo.RelitiveHome2" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.RelitiveHome2)" class="text-red-500 text-sm mt-1" />
+                    </div>
+                </div>
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Agreement & Signatures</h2>
+                </div>
+
+
+                <div class="relative md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="debit-order-agree">Are you, or any of your immediate family members or close associates, a Politically Exposed Person (PEP) or a Prominent Influential Person (PIP), or related to one?</label>
+                        <DevExpress.Blazor.DxRadioGroup aria-labelledby="debit-order-agree-label"
+                                                        Enabled="false"
+                                                        Items="@YesNoOptions"
+                                                        @bind-Value="@additionalInfo.Peppip"
+                                                        ValueFieldName="Value"
+                                                        TextFieldName="Text"
+                                                        Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                        CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.Peppip)" class="text-red-500 text-sm mt-1" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="debit-order-agree">POPI Act Consent</label>
+                        <DevExpress.Blazor.DxRadioGroup aria-labelledby="debit-order-agree-label"
+                                                        Enabled="false"
+                                                        Items="@YesNoOptions"
+                                                        @bind-Value="@additionalInfo.PopiYes"
+                                                        ValueFieldName="Value"
+                                                        TextFieldName="Text"
+                                                        Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                        CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.PopiYes)" class="text-red-500 text-sm mt-1" />
+                    </div>
+                    <div class="relative">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="block text-gray-700 text-sm font-medium label-required">Debit Order Agreement</label>
+                            @if (!string.IsNullOrEmpty(GetFileUrl("CFDebitformSigned")))
+                            {
+                                <a href="@GetFileUrl("CFDebitformSigned")" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                            }
+                            else
+                            {
+                                <a href="https://wizard.challenorfinance.co.za/documents/DebitOrderForm.pdf" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                            }
+                        </div>
+                        <DevExpress.Blazor.DxRadioGroup aria-labelledby="debit-order-agree-label"
+                                                        Enabled="false"
+                                                        Items="@YesNoOptions"
+                                                        @bind-Value="@additionalInfo.DebitOrderAgree"
+                                                        ValueFieldName="Value"
+                                                        TextFieldName="Text"
+                                                        Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                        CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.DebitOrderAgree)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="block text-gray-700 text-sm font-medium label-required">T&C Agreement</label>
+                            @if (!string.IsNullOrEmpty(GetFileUrl("AgreementSigned")))
+                            {
+                                <a href="@GetFileUrl("AgreementSigned")" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                            }
+                            else
+                            {
+                                <a href="https://challenorfinance.co.za/wp-content/uploads/2024/05/240515-Credit-Agreement-Full-small.pdf" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                            }
+                        </div>
+                        <DevExpress.Blazor.DxRadioGroup aria-labelledby="t-and-c-agree-label"
+                                                        Enabled="false"
+                                                        Items="@YesNoOptions"
+                                                        @bind-Value="@additionalInfo.TandCAgree"
+                                                        ValueFieldName="Value"
+                                                        TextFieldName="Text"
+                                                        Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                        CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.TandCAgree)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="pre-agreement">Pre-Agreement</label>
+                            @if (!string.IsNullOrEmpty(GetFileUrl("CFApplicationForm")))
+                            {
+                                <a href="@GetFileUrl("CFApplicationForm")" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                            }
+                            else
+                            {
+                                <a href="https://challenorfinance.co.za/wp-content/uploads/2021/11/Pre-Agreement-and-Quotation-Form_2111.pdf" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                            }
+                        </div>
+                       
+                        <DevExpress.Blazor.DxRadioGroup aria-labelledby="pre-agreement-label"
+                                                        Enabled="false"
+                                                        Items="@YesNoOptions"
+                                                        @bind-Value="@additionalInfo.PreAgreement"
+                                                        ValueFieldName="Value"
+                                                        TextFieldName="Text"
+                                                        Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                        CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.PreAgreement)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="marketing-yes">Marketing Opt-in</label>
+                        <DevExpress.Blazor.DxRadioGroup aria-labelledby="marketing-yes-label"
+                                                        Enabled="false"
+                                                        Items="@YesNoOptions"
+                                                        @bind-Value="@additionalInfo.MarketingYes"
+                                                        ValueFieldName="Value"
+                                                        TextFieldName="Text"
+                                                        Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                        CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                        <ValidationMessage For="@(() => additionalInfo.MarketingYes)" class="text-red-500 text-sm mt-1" />
+                    </div>
+
+                </div>
+
+            </div>
+            <div class="md:col-span-3">
+                <p class="text-gray-700 mb-4">By signing below, I confirm that this is my electronic signature and that it has the same legal effect as a handwritten signature. I agree to all declarations and consents above.</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required">Client Signature</label>
+
+                    @if (!string.IsNullOrEmpty(additionalInfo.CustomerSig))
+                    {
+                        <div class="signature-section h-40 flex flex-col items-center justify-center border border-green-300 bg-green-50 rounded-lg">
+                            <img src="@additionalInfo.CustomerSig" alt="Client Signature" class="max-h-28 mb-2" />
+                            <div class="text-green-700 text-xs font-semibold">✓ Signature Captured</div>
+                        </div>
+                        <button type="button" @onclick="() => additionalInfo.CustomerSig = null" class="text-xs text-blue-600 hover:text-blue-800 underline mt-1">
+                            Redo Signature
+                        </button>
+                    }
+                    else
+                    {
+                        <div class="signature-section h-40">
+                            <SfSignature @ref="clientSignature" class="signature-pad-full" style="width: 100%; height: 100%;"></SfSignature>
+                        </div>
+                        <button type="button" @onclick="() => clientSignature.ClearAsync()" class="text-xs text-red-600 hover:text-red-800 underline">
+                            Clear Signature
+                        </button>
+                    }
+                </div>
+
+                @if (includeSpouse)
+                {
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1">Spouse Signature</label>
+
+                        @if (!string.IsNullOrEmpty(additionalInfo.SpouseSig))
+                        {
+                            <div class="signature-section h-40 flex flex-col items-center justify-center border border-green-300 bg-green-50 rounded-lg">
+                                <img src="@additionalInfo.SpouseSig" alt="Spouse Signature" class="max-h-28 mb-2" />
+                                <div class="text-green-700 text-xs font-semibold">✓ Signature Captured</div>
+                            </div>
+                            <button type="button" @onclick="() => additionalInfo.SpouseSig = null" class="text-xs text-blue-600 hover:text-blue-800 underline mt-1">
+                                Redo Signature
+                            </button>
+                        }
+                        else
+                        {
+                            <div class="signature-section h-40">
+                                <SfSignature @ref="spouseSignature" class="signature-pad-full" style="width: 100%; height: 100%;"></SfSignature>
+                            </div>
+                            <button type="button" @onclick="() => spouseSignature.ClearAsync()" class="text-xs text-red-600 hover:text-red-800 underline">
+                                Clear Signature
+                            </button>
+                        }
+                    </div>
+                }
+
+            </div>
+            <div class="pt-6">
+                <button type="submit" class="btn-primary w-full">
+                    Submit Additional Information
+                </button>
+            </div>
+        </EditForm>
+    </div>
+    <div class="mb-8">
+        <button @onclick="GoBack" class="btn-gray items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid Token { get; set; }
+
+
+    public string ApplicationID { get; set; }
+
+    private AdditionalInfoFormDto additionalInfo = new();
+    private List<UploadedFileDto> UploadedFiles = new();
+    private decimal TotalAllocated { get; set; }
+    private decimal RemainingToAllocate { get; set; }
+    private SfSignature clientSignature;
+    private SfSignature spouseSignature;
+    private bool includeSpouse = false; // Logic for checkbox
+
+    public class AccessTokenResponse
+    {
+        public int Id { get; set; }
+        public Guid Token { get; set; }
+        public long ApplicationId { get; set; }
+        public DateTime ExpiryDate { get; set; }
+    }
+
+    // Class for Marital Status Options
+    public class MaritalStatusOption
+    {
+        public string Text { get; set; }
+        public string Value { get; set; }
+    }
+
+    private DateTime? EmployerPayDateProxy
+    {
+        get
+        {
+            if (DateTime.TryParse(additionalInfo.EmployerPayDate, out DateTime result))
+                return result;
+            return null;
+        }
+        set
+        {
+            additionalInfo.EmployerPayDate = value?.ToString("yyyy-MM-dd");
+        }
+    }
+
+    private DateTime? SEmployerPayDateProxy
+    {
+        get
+        {
+            if (DateTime.TryParse(additionalInfo.SEmployerPayDate1, out DateTime result))
+                return result;
+            return null;
+        }
+        set
+        {
+            additionalInfo.SEmployerPayDate1 = value?.ToString("yyyy-MM-dd");
+        }
+    }
+    private async Task<bool> SaveSignatureAsync(string applicationId, string SignatureType, string signatureDataUrl)
+    {
+        var request = new RestRequest("UpdateApplicationSignature", Method.Post);
+        // Create the signature object (Ensure SharedModels is imported)
+        Signature sig = new Signature
+        {
+            ApplicationID = applicationId,
+            SignatureType = SignatureType,
+            SignatureBase64 = signatureDataUrl
+        };
+        // Add Authorization Header (Important: Re-use your existing token logic)
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddJsonBody(sig);
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            return response.IsSuccessful;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+    private string GetFileUrl(string docType) =>
+        UploadedFiles.FirstOrDefault(f => f.DocumentType == docType)?.URL;
+    private DateTime? DebitOrderDateProxy
+    {
+        get
+        {
+            if (DateTime.TryParse(additionalInfo.DebitOrderDate, out DateTime result))
+                return result;
+            return null;
+        }
+        set
+        {
+            // When the date picker changes, this updates the string in your model
+            additionalInfo.DebitOrderDate = value?.ToString("yyyy-MM-dd");
+        }
+    }
+
+    private List<MaritalStatusOption> MaritalStatusOptions = new() {
+        new MaritalStatusOption { Text = "Single", Value = "S" },
+        new MaritalStatusOption { Text = "Married", Value = "M" },
+        new MaritalStatusOption { Text = "Divorced", Value = "D" },
+        new MaritalStatusOption { Text = "Widowed", Value = "W" }
+    };
+    public class BooleanOption
+    {
+        public string Text { get; set; }
+        public bool? Value { get; set; }
+    }
+
+    // 2. Create the list of options replacing the old AgreementChoices
+    private List<BooleanOption> YesNoOptions = new() {
+        new BooleanOption { Text = "Yes", Value = true },
+        new BooleanOption { Text = "No", Value = false }
+    };
+    private IEnumerable<string> YesNo = new[] { "Yes", "No" };
+    private IEnumerable<string> DebtReviewChoices = new[] { "Yes", "No" };
+    private IEnumerable<bool?> AgreementChoices = new bool?[] { true, false };
+    private string debtReviewChoice { get; set; } = "No";
+    private LoanApplicationModel loanApplication = new();
+    UserProfileDto userProfileDto = new UserProfileDto();
+
+    IEnumerable<string> GoodsCash = new[] { "Goods", "Cash" };
+    IEnumerable<string> Genders = new[] { "Male", "Female" };
+    IEnumerable<string> Owner_Tenant = new[] { "Owner", "Tenant" };
+    IEnumerable<string> EmploymentType = new[] { "Permanent", "Contract" };
+    IEnumerable<string> Provances = new[] { "Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "North West", "Northern Cape", "Western Cape" };
+    IEnumerable<string> Years = new[] { "00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50" };
+    IEnumerable<string> Months = new[] { "00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11" };
+    IEnumerable<string> MarketingQ = new[] { "Customer Referral", "Dealer Merchant", "Internet", "Online Agent", "Pamphlet", "Repeat", "SMS", "Facebook", "WhatsApp" };
+    List<dto_SuburbCity> Suburbs = new List<dto_SuburbCity>();
+    string SelectedValue { get; set; } = null;
+
+    private async Task HandleValidSubmit()
+    {
+        // 1. Existing Custom Validation
+        // (Your existing custom validations here)
+
+        // 2. NEW: Save Signatures
+
+        // --- CLIENT SIGNATURE LOGIC ---
+        // Check if the signature pad is completely empty
+        bool isClientSigEmpty = await clientSignature.IsEmptyAsync();
+
+
+        if (isClientSigEmpty)
+        {
+            Console.WriteLine("Client signature is empty");
+
+            // Optional: If the signature is strictly required, you can stop the form from submitting here:
+            // await js.InvokeVoidAsync("alert", "Please provide a client signature.");
+            // return;
+        }
+        else
+        {
+            string base64 = await clientSignature.GetSignatureAsync();
+            try
+            {
+                if (base64.Length < 5000)
+                {
+                    await js.InvokeVoidAsync("alert", "Signature is too short. Please provide a full signature.");
+                    return;
+                }
+            }
+            catch
+            {
+                
+            }
+          
+            await SaveSignatureAsync(ApplicationID, "Customer", base64);
+            Console.WriteLine("Saving Client Signature...");
+        }
+
+        // --- SPOUSE SIGNATURE LOGIC ---
+        if (includeSpouse && spouseSignature != null)
+        {
+            try
+            {
+                bool isSpouseSigEmpty = await spouseSignature.IsEmptyAsync();
+
+                if (isSpouseSigEmpty)
+                {
+                    Console.WriteLine("Spouse signature is empty");
+                }
+                else
+                {
+                    string base64 = await spouseSignature.GetSignatureAsync();
+                    try
+                    {
+                        if (base64.Length < 5000)
+                        {
+                            await js.InvokeVoidAsync("alert", "Signature is too short. Please provide a full signature.");
+                            return;
+                        }
+                    }
+                    catch
+                    {
+                
+                    }
+                    await SaveSignatureAsync(ApplicationID, "Spouse", base64);
+                    Console.WriteLine("Saving Spouse Signature...");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error processing spouse signature: {ex.Message}");
+            }
+        }
+
+        // 3. Proceed with existing UpdateApplication logic
+        await UpdateApplication();
+    }
+
+
+    private async Task HandleValidSubmit_Old()
+    {
+        // 1. Existing Custom Validation
+        // COMMENTED OUT as Residential fields are now hidden, so this check would be confusing or fail.
+        /*
+        if (additionalInfo.HowLong.HasValue && additionalInfo.HowLong.Value < 5)
+        {
+            if (string.IsNullOrWhiteSpace(additionalInfo.PrevAddress1))
+            {
+                await js.InvokeVoidAsync("alert", "Since you have lived at your current address for less than 5 years, Previous Address 1 is required.");
+                return;
+                }
+            }
+        */
+
+                                                        // 2. NEW: Save Signatures
+                                                        // Client Signature (Required)
+                                                        // --- CLIENT SIGNATURE LOGIC ---
+                                                        // We attempt to get the signature
+                                                        var clientSigData = await clientSignature.GetSignatureAsync();
+        // Logic: If it has data (signed), send the data. If it is empty/blank, explicitly send NULL.
+        // This ensures the application saves a NULL value if the user clears the pad or doesn't sign.
+        string finalClientSignature = !string.IsNullOrEmpty(clientSigData) ? clientSigData : null;
+
+        // We await this call regardless of whether it is null or signed
+
+        string base64 = await clientSignature.GetSignatureAsync();
+        if (string.IsNullOrEmpty(base64) || base64 == "data:image/png;base64,")
+        {
+            // Do not save: show error or alert
+            Console.WriteLine("Signature is empty");
+        }
+        else
+        {
+            await SaveSignatureAsync(ApplicationID, "Customer", base64);
+            // Save the base64 string to your database
+            Console.WriteLine("Saving: " + base64.Substring(0, 20) + "...");
+        }
+
+        // if (!checksignatureEmpty(finalClientSignature))
+        // {
+        //     await SaveSignatureAsync(ApplicationID, "Customer", finalClientSignature);
+        //     await SubmitNotification(additionalInfo.ApplicationID.ToString(), "HUB APP Signature received");
+
+        // }
+
+        // --- SPOUSE SIGNATURE LOGIC ---
+        // Apply the same logic to the spouse (optional, but ensures consistency)
+        try
+        {
+            base64 = await spouseSignature.GetSignatureAsync();
+            if (string.IsNullOrEmpty(base64) || base64 == "data:image/png;base64,")
+            {
+                // Do not save: show error or alert
+                Console.WriteLine("Signature is empty");
+            }
+            else
+            {
+                await SaveSignatureAsync(ApplicationID, "Spouse", base64);
+                // Save the base64 string to your database
+                Console.WriteLine("Saving: " + base64.Substring(0, 20) + "...");
+            }
+
+            // var spouseSigData = await spouseSignature.GetSignatureAsync();
+            // string finalSpouseSignature = !string.IsNullOrEmpty(spouseSigData) ? spouseSigData : null;
+            // if (!checksignatureEmpty(finalSpouseSignature))
+            // {
+
+            //     await SaveSignatureAsync(ApplicationID, "Spouse", finalSpouseSignature);
+            // }
+
+        }
+        catch
+        {
+
+        }
+
+        // 3. Proceed with existing UpdateApplication logic
+        await UpdateApplication();
+    }
+
+    private bool checksignatureEmpty(string signaturePad)
+    {
+        
+
+        if (signaturePad == "data:image/png;base64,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")
+        {
+            return true;
+        }
+        else
+        {
+            return false;
+
+        }
+    }
+
+    private async Task HandleValidSubmit_old()
+    {
+        // Custom Validation Logic
+        if (additionalInfo.HowLong.HasValue && additionalInfo.HowLong.Value < 5)
+        {
+            if (string.IsNullOrWhiteSpace(additionalInfo.PrevAddress1))
+            {
+                await js.InvokeVoidAsync("alert", "Since you have lived at your current address for less than 5 years, Previous Address 1 is required.");
+                return; // Stop submission
+            }
+        }
+
+        await UpdateApplication();
+    }
+
+    private async Task LoadVettingUpdates()
+    {
+        try
+        {
+
+            AffordabilityReportDto affordabilityReportDto = new AffordabilityReportDto();
+            var request = CreateRequest($"GetVettingReport?applicationId={ApplicationID}");
+            var _affordabilityReportDto = new List<AffordabilityReportDto>();
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+                _affordabilityReportDto = JsonConvert.DeserializeObject<List<AffordabilityReportDto>>(response.Content) ?? new List<AffordabilityReportDto>();
+            affordabilityReportDto = _affordabilityReportDto.FirstOrDefault() ?? new AffordabilityReportDto();
+            if (affordabilityReportDto.FinalMaxInstallment != 0)
+            {
+                additionalInfo.AgreedLoanAmount = affordabilityReportDto.FinalMaxInstallment;
+            }
+
+
+        }
+        catch { }
+    }
+
+    private RestRequest CreateRequest(string resource)
+    {
+        var req = new RestRequest(resource, Method.Get);
+        // Note: In a real app, handle the async token retrieval better (e.g. via an interceptor or previously loaded token)
+        // For this snippet, we assume the token retrieval pattern from your code works.
+        return req;
+    }
+
+    private void CalculateTotals()
+    {
+        // Sum up the breakdown totals (handle nulls as 0)
+        TotalAllocated = (additionalInfo.Total1 ?? 0) +
+                         (additionalInfo.Total2 ?? 0) +
+                         (additionalInfo.Total3 ?? 0);
+
+        // Calculate remainder based on AgreedLoanAmount
+        // NOTE: Ensure 'AgreedLoanAmount' exists in your DTO.
+        // If it's null, we treat it as 0.
+        var targetAmount = additionalInfo.AgreedLoanAmount ?? 0;
+        RemainingToAllocate = targetAmount - TotalAllocated;
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+    protected override async Task OnInitializedAsync()
+    {
+
+        // var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        // if (!session.Success)
+        // {
+        //     navigationManager.NavigateTo("/account/login");
+        //     return;
+        // }
+    }
+    private async Task LoadAgreementFiles()
+    {
+        try
+        {
+            var request = new RestRequest($"/GetApplicationFilesClient/{ApplicationID}/files", Method.Get);
+            // Note: Token-based pages usually don't have local storage sessions, 
+            // but we use the existing restClient pattern.
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<List<UploadedFileDto>>>(response.Content);
+                UploadedFiles = result?.Data ?? new List<UploadedFileDto>();
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"Error loading files: {ex.Message}"); }
+    }
+
+    protected override async void OnInitialized()
+    {
+
+        await GetApplicationIdFromToken(Token.ToString());
+
+        await LoadApplication();
+        if(additionalInfo.CustomerSigDate != null)
+        {
+            if(additionalInfo.SpouseCell != null || additionalInfo.SpouseIDNo != null)
+            {
+                if(additionalInfo.SpouseSig != null)
+                {
+                    await js.InvokeVoidAsync("alert", "Application Signed allready!!");
+                    //navigationManager.NavigateTo($"https://c-f.co.za", true);
+                }
+
+            }
+            await js.InvokeVoidAsync("alert", "Application Signed allready!!");
+            //navigationManager.NavigateTo($"https://c-f.co.za", true);
+
+        }
+        await LoadVettingUpdates();
+        await LoadAgreementFiles();
+        cls_Globals cls = new cls_Globals();
+        CalculateTotals();
+        StateHasChanged();
+    }
+
+    private void SuburbChanged(string suburb)
+    {
+        Console.WriteLine($"Suburb changed to: {suburb}");
+    }
+    private async Task GetApplicationIdFromToken(string Token)
+    {
+        var request = new RestRequest($"ApplicationAccessTokens/{Token}", Method.Get);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var tokenData = JsonConvert.DeserializeObject<AccessTokenResponse>(response.Content);
+                if (tokenData != null) ApplicationID = tokenData.ApplicationId.ToString();
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"Token error: {ex.Message}"); }
+    }
+
+
+    private async Task LoadApplication()
+    {
+        var request = new RestRequest("GetApplicationDetails?applicationId=" + ApplicationID, Method.Get);
+       // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+                includeSpouse = additionalInfo.includeSpouse ?? (additionalInfo.SpouseCell != null || additionalInfo.SpouseIDNo != null);
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}");
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+      private async Task SubmitNotification(string ApplicationID, string NotificationName)
+    {
+       
+        var request = new RestRequest($"PostApplicationNotification?ApplicationID={ApplicationID}&TemplateName={NotificationName}&CellNo={"123"}&Button={true}&Par1={"1234"}", Method.Post);
+       // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+            }
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task UpdateApplication()
+    {
+        additionalInfo.Modifyed_by = "Customer";
+        additionalInfo.includeSpouse = includeSpouse;
+        var request = new RestRequest("UpdateApplicationDetails?userId=Customer", Method.Post);
+      //  request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(additionalInfo);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<bool> result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                await js.InvokeVoidAsync("alert", result.Message);
+                if (result.Success)
+                {
+                    await js.InvokeVoidAsync("alert", "Application Saved!!");
+                   
+                    navigationManager.NavigateTo($"https://c-f.co.za", true);
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Update failed.");
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+}
+
+<style>
+    .label-required {
+        color: #4b5563;
+    }
+
+        .label-required::after {
+            content: " *";
+            color: #fca5a5;
+            font-weight: bold;
+        }
+</style>

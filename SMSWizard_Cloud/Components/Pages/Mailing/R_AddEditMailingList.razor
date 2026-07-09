@@ -1,0 +1,799 @@
+﻿@page "/AddEditMailingTemplate/{MailingListName}"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SMSWizard_Cloud.Components.Data
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Inputs
+@using System.Text.RegularExpressions
+@using static SMSWizard_Cloud.Components.Pages.SendMsg.QuickMsg
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject NavigationManager navigationManager
+@inject CloudService cloudService
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Add / Edit Mailing Template</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Add / Edit Mailing Template</MudText>
+
+<MudCard Elevation="3">
+    <MudCardContent>
+        <MudText Typo="Typo.h4" Color="Color.Success">@model.Name</MudText>
+        <MudGrid>
+            <MudItem lg="6">
+                <MudTextField Label="Name" Class="mt-3" Disabled="@NameDis" Required="true"
+                @bind-Value="model.Name" For="@(() => model.Name)" />
+            </MudItem>
+            <MudItem lg="6">
+                <MudTextField Label="Subject" Class="mt-3"
+                @bind-Value="model.Subject" For="@(() => model.Subject)"  />
+            </MudItem>
+            <MudItem lg="6">
+                <MudText>Email Message</MudText>
+                <SfRichTextEditor @ref="RichTextEditorObj" @bind-Value="model.EMailMsg" >
+                    <RichTextEditorToolbarSettings Items="@Tools" />
+                </SfRichTextEditor>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2" OnClick="Reload">Reload Editor</MudButton>
+                @*   <MudExRichTextEdit
+                    @bind-Value="model.EMailMsg"
+                                   Height="444"
+                                   Class="m-2"
+                                   Placeholder="Edit html">
+
+                </MudExRichTextEdit>
+                 <MudTextField Label="WhatsApp Message" Disabled=true Class="mt-3" Lines="4" T="string" Immediate=true
+                              @bind-Value="model.EMailMsg" For="@(() => model.EMailMsg)"  /> *@
+            </MudItem>
+            <MudItem xs="12" lg="6">
+                <MudGrid Spacing="1">
+                    <MudItem lg="12">
+                        <MudText Typo="Typo.h6">WhatsApp Settings</MudText>
+                        <MudSelect Margin="_margin" T="string" Class="pt-1" Label="Meta Approved Template" Value="MetaTemplateID" ValueChanged="SelectedValueMeta" Variant="Variant.Outlined">
+                            @foreach (var template in templatesMeta)
+                            {
+                                <MudSelectItem T="string" Value="@template.TemplateID">@template.Name</MudSelectItem>
+                            }
+
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem lg="12">
+                        <MudTextField Margin="_margin" Lines="5" Label="Meta Message Preview" Class="mt-0" Variant="Variant.Outlined" Disabled="true"
+                        @bind-Value="Templatemsg" />
+                    </MudItem>
+                    <MudItem xs="12" lg="12">
+                        <MudText Typo="Typo.h6">Message Varables</MudText>
+                        <MudDataGrid Dense="@_dense" T="mod_TemplateParameters" ReadOnly=false RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" T="string" EditMode="MudBlazor.DataGridEditMode.Cell" Items="@modelpar" RowClick="OnRowClick" Hover="true" CommittedItemChanges="@CommittedItemChanges"
+                        EditTrigger="@(_editTriggerRowClick ? DataGridEditTrigger.OnRowClick : DataGridEditTrigger.Manual)">
+                            <Columns>
+                                <PropertyColumn Property="x => x.Id" Title="ID" Editable=false />
+                                <PropertyColumn Property="x => x.Description" Title="Column Name from Excel file">
+                                    <EditTemplate>
+                                        <MudSelect @bind-Value="context.Item.Description" Required RequiredError="You must select a Column!" Margin="@Margin.Dense">
+                                            @foreach (var template in Columns)
+                                            {
+                                                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    </EditTemplate>
+                                </PropertyColumn>
+                            </Columns>
+                            <PagerContent>
+                                <MudDataGridPager T="mod_TemplateParameters" />
+                            </PagerContent>
+                        </MudDataGrid>
+
+
+                    </MudItem>
+                    <MudItem xs="12" lg="12">
+                        <MudText Typo="Typo.h6">SMS Settings</MudText>
+                        <MudSelect Margin="_margin" T="string" Class="pt-1" Label="Template" Value="selectedMarket" ValueChanged="SelectedValue" Variant="Variant.Outlined">
+                            @foreach (var template in templates)
+                            {
+                                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+                            }
+
+                        </MudSelect>
+
+                    </MudItem>
+                    <MudItem lg="12">
+                        <MudTextField Margin="_margin" Lines="5" Label="SMS Message Preview" Class="mt-0" Variant="Variant.Outlined" Disabled="true"
+                        @bind-Value="TemplatemsgSMS" />
+                    </MudItem>
+                 
+                </MudGrid>
+
+
+
+            </MudItem>
+
+
+            <MudItem lg="6">
+                <MudText>Word document Upload</MudText>
+                <SfUploader AutoUpload="false">
+                    <UploaderEvents ValueChange="OnChange"></UploaderEvents>
+                </SfUploader>
+            </MudItem>
+            <MudItem lg="6"> 
+                <MudTextField Label="linked WordDoc" Class="mt-3" Disabled="true"
+                @bind-Value="model.WordDoc" For="@(() => model.WordDoc)" />
+            </MudItem>
+            <MudItem lg="6">
+                <MudTextField Label="PDF Name" Class="mt-3"
+                @bind-Value="model.PDFName" For="@(() => model.PDFName)"  />
+            </MudItem>
+            <MudItem lg="6">
+                <MudTextField Label="From Email Address" Class="mt-3"
+                @bind-Value="model.FromAddress" For="@(() => model.FromAddress)" />
+            </MudItem>
+            <MudItem lg="6">
+                <MudTextField Label="From Email UserName" Class="mt-3"
+                              @bind-Value="model.FromUserName" For="@(() => model.FromUserName)" />
+            </MudItem>
+            <MudItem lg="6">
+                <MudTextField Label="From Email Password" InputType="MudBlazor.InputType.Password" Class="mt-3"
+                              @bind-Value="model.FromPassword" For="@(() => model.FromPassword)" />
+            </MudItem>
+        </MudGrid>
+
+
+    </MudCardContent>
+    <MudCardActions>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="ml-2" OnClick="AddNew">Save</MudButton>
+
+    </MudCardActions>
+</MudCard>
+
+@code {
+    [Parameter]
+    public string? MailingListName { get; set; }
+
+    private bool _editTriggerRowClick;
+    private bool _dense = true;
+    string RichText = "";
+    SfRichTextEditor RichTextEditorObj;
+    bool NameDis = false;
+    MailingList model = new MailingList();
+    List<string> Columns = new List<string>();
+    string Meta_TemplateName;
+
+    string Templatemsg;
+    string TemplatemsgSMS;
+    List<string> templates = new List<string>();
+    string TemplateHeader;
+    string selectedMarket;
+    string TemplatemsgPreview;
+    string MetaTemplateID;
+    int selectedThing;
+    private Margin _margin = Margin.Dense;
+    SendMsgForm modelSMS = new SendMsgForm();
+    List<Templates> templatesMeta = new List<Templates>();
+    List<mod_TemplateParameters> modelparSMS = new List<mod_TemplateParameters>();
+
+    List<mod_TemplateParameters> modelpar = new List<mod_TemplateParameters>();
+    List<mod_TemplateParameters> modelparHeader = new List<mod_TemplateParameters>();
+    private List<ToolbarItemModel> Tools = new List<ToolbarItemModel>()
+{
+    new ToolbarItemModel() { Command = ToolbarCommand.Bold },
+    new ToolbarItemModel() { Command = ToolbarCommand.Italic },
+    new ToolbarItemModel() { Command = ToolbarCommand.Underline },
+    new ToolbarItemModel() { Command = ToolbarCommand.Separator },
+    new ToolbarItemModel() { Command = ToolbarCommand.Formats },
+    new ToolbarItemModel() { Command = ToolbarCommand.Alignments },
+    new ToolbarItemModel() { Command = ToolbarCommand.Separator },
+    new ToolbarItemModel() { Command = ToolbarCommand.CreateLink },
+    new ToolbarItemModel() { Command = ToolbarCommand.Image },
+    new ToolbarItemModel() { Command = ToolbarCommand.CreateTable },
+    new ToolbarItemModel() { Command = ToolbarCommand.Separator },
+    new ToolbarItemModel() { Command = ToolbarCommand.SourceCode },
+    new ToolbarItemModel() { Command = ToolbarCommand.Separator },
+    new ToolbarItemModel() { Command = ToolbarCommand.Undo },
+    new ToolbarItemModel() { Command = ToolbarCommand.Redo }
+};
+    private List<ToolbarItemModel> ToolsWH = new List<ToolbarItemModel>()
+{
+    new ToolbarItemModel() { Command = ToolbarCommand.Undo },
+    new ToolbarItemModel() { Command = ToolbarCommand.Redo }
+};
+
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        // execute conditionally for loading data, otherwise this will load
+        // every time the page refreshes
+        if (firstRender)
+        {
+
+
+            try
+            {
+                if (MailingListName != "New")
+                {
+                    NameDis = true;
+                }
+                await LoadDropdownMeta();
+                getColumns();
+                await LoadDropdown();
+                await GetMailingList();
+                //await Ssignature.LoadAsync(signatureCust);
+
+                StateHasChanged();
+            }
+            catch
+            {
+
+            }
+
+
+            // Do work to load page data and set properties
+        }
+    }
+
+    void getColumns()
+    {
+        Columns.Add("Account No");
+        Columns.Add("Name");
+        Columns.Add("Overdue");
+        Columns.Add("First Payment Date");
+        Columns.Add("Item Desc");
+        Columns.Add("Monthly Install");
+        Columns.Add("Current_Balance");
+        Columns.Add("Total_Due");
+        Columns.Add("SA_ID_No");
+        Columns.Add("Cellphone");
+        Columns.Add("Home_Tel");
+        Columns.Add("Work_Tel");
+        Columns.Add("WhatsApp_No");
+        Columns.Add("Email");
+        Columns.Add("Letter Date");
+
+    }
+
+    private async Task LoadDropdown()
+    {
+
+        clsGlobals _clG = new clsGlobals();
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+       var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string url;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        url = serverUrl + "GetTemplateNames?UserName=" + await _clG.getLogedinUserEmail(authStateProvider);
+
+
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                // selectedMarket = "";
+                foreach (var template in MyAccount)
+                {
+
+                    templates.Add(template.Name);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+    private async Task SelectedValue(string selectedValue)
+    {
+        // templatesMeta.Clear();
+        // await LoadDropdownMeta();
+        selectedMarket = selectedValue;
+
+        LoadMessage();
+        StateHasChanged();
+    }
+    private async Task LoadMessage()
+    {
+        modelparSMS.Clear();
+        modelparHeader.Clear();
+        var MyAccount = new List<Templates>();
+       var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetTemplateMsg?Name=" + selectedMarket;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                //  selectedMarket = "";
+
+                TemplatemsgSMS = MyAccount[0].Msg;
+                modelSMS.Message = MyAccount[0].Msg;
+                model.SMSTemplate = MyAccount[0].Name;
+                StateHasChanged();
+
+                List<string> variables = GetWhatsAppTemplateVariables(Templatemsg);
+                List<int> variableNumbers = new List<int>();
+                foreach (string variable in variables)
+                {
+                    if (int.TryParse(variable.Trim('{', '}'), out int number))
+                    {
+                        variableNumbers.Add(number);
+                    }
+                }
+
+                variableNumbers.Sort();
+                modelparSMS.Clear();
+                foreach (int _var in variableNumbers)
+                {
+                    mod_TemplateParameters _TemplateParameters = new mod_TemplateParameters();
+                    _TemplateParameters.Id = _var;
+                    _TemplateParameters.Description = "";
+                    modelparSMS.Add(_TemplateParameters);
+                }
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+    void CommittedItemChanges(mod_TemplateParameters item)
+    {
+        List<string> varables = new List<string>();
+        foreach (mod_TemplateParameters items in modelpar)
+        {
+            varables.Add(items.Description);
+        }
+        TemplatemsgPreview = FormatWhatsAppTemplate(Templatemsg, varables);
+    }
+    private async Task LoadDropdownMeta()
+    {
+
+        clsGlobals _clG = new clsGlobals();
+
+        var MyAccount = new List<MetaTemplates>();
+       var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string url;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        url = serverUrl + "GetMetaTemplates";
+
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<MetaTemplates>>(content);
+                // selectedMarket = "";
+                foreach (var template in MyAccount)
+                {
+                    Templates _temp = new Templates();
+                    _temp.TemplateID = template.MetaMessageID.ToString();
+                    _temp.Name = template.Name;
+                    _temp.Msg = template.Body;
+
+                    templatesMeta.Add(_temp);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+    public string FormatWhatsAppTemplate(string message, List<string> variables)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return string.Empty;
+        }
+
+        if (variables == null || variables.Count == 0)
+        {
+            return message; // No variables to replace
+        }
+
+        string pattern = @"\{\{(\d+)\}\}";
+        MatchEvaluator evaluator = match =>
+        {
+            if (int.TryParse(match.Groups[1].Value, out int variableIndex))
+            {
+                // Adjust index to be 0-based
+                int zeroBasedIndex = variableIndex - 1;
+                if (zeroBasedIndex >= 0 && zeroBasedIndex < variables.Count)
+                {
+                    return variables[zeroBasedIndex];
+                }
+            }
+            // If the variable number is invalid or out of range, keep the original placeholder
+            return match.Value;
+        };
+
+        return Regex.Replace(message, pattern, evaluator);
+    }
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<mod_TemplateParameters> args)
+    {
+        // modelItems = args.Item;
+        selectedThing = args.Item.Id;
+        StateHasChanged();
+    }
+    private async Task SelectedValueMeta(string selectedValue)
+    {
+        MetaTemplateID = selectedValue;
+
+        selectedMarket = "";
+        TemplatemsgPreview = "";
+        await LoadMessageMeta();
+        StateHasChanged();
+    }
+
+    private string TblRowStyle(mod_TemplateParameters thing, int index)
+    {
+        // if (thing.Id == selectedThing)
+        // {
+        //     return $"background: #eeeeee";
+        // }
+        // else
+        // {
+        if (index % 2 == 0)
+        {
+            return $"background: #d8e6ff";
+        }
+        else
+        {
+            return "";
+        }
+        // }
+        //return "";
+    }
+    private async Task LoadMessageMeta()
+    {
+
+        var MyAccount = new MetaTemplates();
+       var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetMetaTemplate?MetaMessageID=" + MetaTemplateID;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<MetaTemplates>(content);
+                // selectedMarket = "";
+
+                Templatemsg = MyAccount.Body;
+                Meta_TemplateName = MyAccount.Name;
+                model.MetaTemplate = MyAccount.Name;
+                TemplateHeader = MyAccount.Header;
+                // model.Message = MyAccount.Msg;
+                StateHasChanged();
+                List<string> variables = GetWhatsAppTemplateVariables(Templatemsg);
+                List<int> variableNumbers = new List<int>();
+                foreach (string variable in variables)
+                {
+                    if (int.TryParse(variable.Trim('{', '}'), out int number))
+                    {
+                        variableNumbers.Add(number);
+                    }
+                }
+
+                variableNumbers.Sort();
+                modelpar.Clear();
+                foreach (int _var in variableNumbers)
+                {
+                    mod_TemplateParameters _TemplateParameters = new mod_TemplateParameters();
+                    _TemplateParameters.Id = _var;
+                    _TemplateParameters.Description = "";
+                    modelpar.Add(_TemplateParameters);
+                }
+
+
+                List<string> variablesHeader = GetWhatsAppTemplateVariables(TemplateHeader);
+                List<int> variableNumbersHeader = new List<int>();
+                foreach (string variable in variablesHeader)
+                {
+                    if (int.TryParse(variable.Trim('{', '}'), out int number))
+                    {
+                        variableNumbersHeader.Add(number);
+                    }
+                }
+
+                variableNumbersHeader.Sort();
+                modelparHeader.Clear();
+                foreach (int _var in variableNumbersHeader)
+                {
+                    mod_TemplateParameters _TemplateParameters = new mod_TemplateParameters();
+                    _TemplateParameters.Id = _var;
+                    _TemplateParameters.Description = "";
+                    modelparHeader.Add(_TemplateParameters);
+                }
+
+                StateHasChanged();
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+    public static List<string> GetWhatsAppTemplateVariables(string message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return new List<string>();
+        }
+
+        MatchCollection matches = Regex.Matches(message, @"\{\{\d+\}\}");
+        List<string> variables = new List<string>();
+        foreach (Match match in matches)
+        {
+            variables.Add(match.Value);
+        }
+        return variables;
+    }
+
+    private async Task GetMailingList()
+    {
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetMailingList?Name=" + MailingListName);
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            var MyMsg = new MailingList();
+            model = JsonConvert.DeserializeObject<MailingList>(response.Content);
+            if (model.MetaParameters != "")
+            {
+                modelpar = JsonConvert.DeserializeObject<List<mod_TemplateParameters>>(model.MetaParameters);
+                MetaTemplateID = model.MetaTemplate;
+            }
+           
+           
+                if (model.SMSParameters != "")
+                {
+                      modelparSMS = JsonConvert.DeserializeObject<List<mod_TemplateParameters>>(model.SMSParameters);
+                      selectedMarket = model.SMSTemplate;
+                }
+            
+           
+
+            RichText = model.EMailMsg;
+            await RichTextEditorObj.RefreshUIAsync();
+            await LoadMessageMeta();
+            StateHasChanged();
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+        }
+    }
+
+    private async void OnChange(UploadChangeEventArgs args)
+    {
+        if (MailingListName == "New")
+        {
+            MessagePut _addnew = await AddNewMailingList();
+            if (_addnew.success == true)
+            {
+                MailingListName = model.Name;
+                NameDis = true;
+            }
+        }
+        else
+        {
+            await UpdateMailingList();
+        }
+        foreach (var file in args.Files)
+        {
+            var path = @"Documents\MailingList\" + file.FileInfo.Name;
+
+            model.WordDoc = file.FileInfo.Name;
+            //get local wwwroot path of application
+            var check = cloudService.GetPath(path);
+            //create new filestream into above path
+            FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+            //write the uploaded memorystream to file stream
+            //file.Stream.WriteTo(openFileStream);
+            await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+            openFileStream.Close();
+            //again open the filstream from that path
+            FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            await UpdateDocumentName();
+            await InvokeAsync(StateHasChanged);
+        }
+
+    }
+
+    private async Task AddNew()
+    {
+        if(MailingListName == "New")
+        {
+            MessagePut _addnew = await AddNewMailingList();
+            if (_addnew.success == true)
+            {
+                MailingListName = model.Name;
+                NameDis = true;
+            }
+
+        }
+        else
+        {
+            await UpdateMailingList();
+        }
+        navigationManager.NavigateTo($"/MailingTemplates", true);
+    }
+
+    private async Task Reload()
+    {
+        model.EMailMsg = RichText;
+        await  RichTextEditorObj.RefreshUIAsync();
+        StateHasChanged();
+    }
+
+
+
+    private async Task<MessagePut> AddNewMailingList()
+    {
+        model.MetaParameters = JsonConvert.SerializeObject(modelpar,
+        Newtonsoft.Json.Formatting.None,
+                        new JsonSerializerSettings
+                            {
+                                NullValueHandling = NullValueHandling.Ignore
+                            });
+        model.SMSParameters = JsonConvert.SerializeObject(modelparSMS,
+Newtonsoft.Json.Formatting.None,
+       new JsonSerializerSettings
+       {
+           NullValueHandling = NullValueHandling.Ignore
+       });
+        string output = JsonConvert.SerializeObject(model,
+        Newtonsoft.Json.Formatting.None,
+                        new JsonSerializerSettings
+                            {
+                                NullValueHandling = NullValueHandling.Ignore
+                            });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                            var options = new RestClientOptions(serverUrl + "PostNewMalingList");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            return JsonConvert.DeserializeObject<MessagePut>(response.Content);
+
+        }
+        catch
+        {
+            MessagePut _mp = new MessagePut();
+            _mp.success = false;
+            return _mp;
+        }
+    }
+
+
+    private async Task UpdateMailingList()
+    {
+        model.MetaParameters = JsonConvert.SerializeObject(modelpar,
+        Newtonsoft.Json.Formatting.None,
+                        new JsonSerializerSettings
+                            {
+                                NullValueHandling = NullValueHandling.Ignore
+                            });
+        model.SMSParameters = JsonConvert.SerializeObject(modelparSMS,
+Newtonsoft.Json.Formatting.None,
+       new JsonSerializerSettings
+       {
+           NullValueHandling = NullValueHandling.Ignore
+       });
+        string output = JsonConvert.SerializeObject(model,
+        Newtonsoft.Json.Formatting.None,
+                        new JsonSerializerSettings
+                            {
+                                NullValueHandling = NullValueHandling.Ignore
+                            });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                            var options = new RestClientOptions(serverUrl + "PostUpdateMalingList");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task UpdateDocumentName()
+    {
+        string output = JsonConvert.SerializeObject(model,
+        Newtonsoft.Json.Formatting.None,
+                        new JsonSerializerSettings
+                            {
+                                NullValueHandling = NullValueHandling.Ignore
+                            });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                            var options = new RestClientOptions(serverUrl + "PostUpdateMalingListDoc");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+        }
+        catch
+        {
+
+        }
+    }
+
+}

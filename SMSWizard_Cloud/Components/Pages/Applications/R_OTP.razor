@@ -1,0 +1,121 @@
+﻿@layout ApplicationLayout
+@page "/OTP/{ApplicationID}"
+@using Syncfusion.Blazor.Inputs
+
+@inject NavigationManager navigationManager
+
+@inject IConfiguration Configuration
+
+<h3>Authenticate for Signing</h3>
+
+<MudGrid>
+    <MudItem xs="12" sm="12">
+        <MudTimeline TimelineOrientation="_orientation" TimelinePosition="_position" Reverse="_reverse">
+            <MudTimelineItem Color="Color.Success" Variant="Variant.Filled">
+                <ItemContent>
+                    <MudAlert Severity="Severity.Success">Application Form Details</MudAlert>
+                </ItemContent>
+                <ItemOpposite>
+                    <MudText Color="Color.Success"></MudText>
+                </ItemOpposite>
+            </MudTimelineItem>
+            <MudTimelineItem Color="Color.Warning" Variant="Variant.Filled">
+                <ItemContent>
+                    <MudAlert Severity="Severity.Warning">OTP For Signing</MudAlert>
+                </ItemContent>
+                <ItemOpposite>
+                    <MudText Color="Color.Warning"></MudText>
+                </ItemOpposite>
+            </MudTimelineItem>
+            <MudTimelineItem Color="Color.Surface" Variant="Variant.Filled">
+                <ItemContent>
+                    <MudAlert Severity="Severity.Normal">Sign and Complete</MudAlert>
+                </ItemContent>
+                <ItemOpposite>
+                    <MudText Color="Color.Surface"></MudText>
+                </ItemOpposite>
+            </MudTimelineItem>
+
+        </MudTimeline>
+    </MudItem>
+    <MudItem lg="6">
+        <p>Please provide the OTP Send to SMS</p>
+        <SfOtpInput Length=6 CssClass="@OtpCSS" OnInput="@CheckValue"></SfOtpInput>
+    </MudItem>
+</MudGrid>
+
+
+
+
+
+@code {
+    [Parameter]
+    public string ApplicationID { get; set; }
+    string OtpCSS = "e-warning";
+    string OTPCode;
+
+    private TimelinePosition _position { get; set; } = TimelinePosition.Top;
+    private TimelineOrientation _orientation { get; set; } = TimelineOrientation.Horizontal;
+    private bool _reverse { get; set; } = false;
+
+    private void CheckValue(OtpInputEventArgs args)
+    {
+        if (args.Value == OTPCode)
+        {
+            OtpCSS = "e-success";
+            navigationManager.NavigateTo($"/SignApplication/" + ApplicationID, true);
+
+        }
+    }
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        // execute conditionally for loading data, otherwise this will load
+        // every time the page refreshes
+        if (firstRender)
+        {
+
+
+            try
+            {
+                OTPCode = await GetWhatsApps();
+            }
+            catch
+            {
+
+            }
+
+
+            // Do work to load page data and set properties
+        }
+    }
+
+    private async Task<string> GetWhatsApps()
+    {
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetApplicationAuthGUID?ApplicationID=" + ApplicationID);
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            string MyMsg;
+            MyMsg = JsonConvert.DeserializeObject<string>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+
+
+}

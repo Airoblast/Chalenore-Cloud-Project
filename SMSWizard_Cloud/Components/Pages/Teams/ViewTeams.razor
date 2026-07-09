@@ -1,0 +1,1013 @@
+﻿@page "/Teams"
+@using SharedModels.Model
+@using SharedModels.Models
+@using System.Collections.ObjectModel
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Navigations
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject NavigationManager navigationManager
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+
+<title>View Teams</title>
+<MudText Align="Align.Center" Typo="Typo.h3">View Teams</MudText>
+
+<MudGrid Justify="Justify.Center" Class="pa-3">
+
+    <MudItem xs="12" lg="4">
+        <SfListView ID="listTeam"
+        DataSource="@DataSource[0].Team"
+        ShowHeader="true"
+        Height="520px"
+        HeaderTitle="Teams">
+            <ListViewFieldSettings TValue="Team" Id="Id" Text="Text"></ListViewFieldSettings>
+            <ListViewTemplates TValue="Team">
+                <Template>
+                    @{
+                        Team currentData = context as Team;
+
+                        <div class="flex flex__8 vertical padding" @onclick="(e => OnSelect(currentData))">
+                            <div class="bold">@currentData.TeamID</div>
+                            <div class="bold">@currentData.Name</div>
+                            <div class="bold">@currentData.Email</div>
+                            <div class="bold">@currentData.Email2</div>
+
+                        </div>
+                    }
+                </Template>
+            </ListViewTemplates>
+        </SfListView>
+        <SfPager @ref="@Page" PageSize=@_requestDto.PageSize NumericItemsCount=4 TotalItemsCount=@_requestDto.TotalRecords ItemClick="Click">
+        </SfPager>
+        <MudDivider DividerType="DividerType.Middle" Class="my-3" />
+        <MudText>Add New Team</MudText>
+        <MudTextField Label="Team Name" Class="mt-3" Variant="Variant.Outlined"
+        @bind-Value="NewTeamName" />
+        <MudButton @onclick="@AddTeam" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add Team</MudButton>
+
+    </MudItem>
+    <MudItem xs="12" lg="4">
+        <SfListView ID="listTeam"
+        DataSource="@DataSourceUsers"
+        ShowHeader="true"
+        Height="520px"
+        HeaderTitle="@TeamName">
+            <ListViewFieldSettings TValue="TeamUsers" Id="Id" Text="Text"></ListViewFieldSettings>
+            <ListViewTemplates TValue="TeamUsers">
+                <Template>
+                    @{
+                        TeamUsers currentData = context as TeamUsers;
+                        <div class="flex vertical " @onclick="(e => OnSelectUser(currentData))">
+                            <MudBadge Content="@currentData.Manager" Color="Color.Primary" Overlap="true" Class="mx-6 my-4">
+
+
+                                <div class="bold">@currentData.TeamID</div>
+                                <div class="bold">@currentData.Name</div>
+
+
+                            </MudBadge>
+                        </div>
+                    }
+                </Template>
+            </ListViewTemplates>
+        </SfListView>
+
+        <MudDivider DividerType="DividerType.Middle" Class="my-3" />
+        <MudText>Update Team</MudText>
+        <MudTextField Label="Team Name" Class="mt-3" Variant="Variant.Outlined"
+        @bind-Value="selectedThingName" />
+        <MudTextField Label="Team Sales Code" Class="mt-3" Variant="Variant.Outlined"
+        @bind-Value="selectedThingSalesCode" />
+        <MudButton @onclick="@btnUpdateTeam" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Update</MudButton>
+        <MudButton @onclick="@btnDeleteTeam" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Delete Team</MudButton>
+
+
+    </MudItem>
+    <MudItem xs="12" lg="4">
+        <MudText>Add User To Team</MudText>
+        <MudSelect T="string" Class="pt-1" Label="Users" ValueChanged="SelectedValue" Variant="Variant.Outlined">
+            @foreach (var template in templates)
+            {
+                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+            }
+
+        </MudSelect>
+        <MudButton @onclick="@AddUser" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add User</MudButton>
+
+        <MudDivider DividerType="DividerType.Middle" Class="my-6" />
+        <MudText>Mark Selected User as Manager</MudText>
+        <MudButton @onclick="@UpdateManager" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add as Manager</MudButton>
+        <MudButton @onclick="@DeleteManager" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Delete as Manager</MudButton>
+        <MudDivider DividerType="DividerType.Middle" Class="my-6" />
+        <MudText>Delete Selected User From Team</MudText>
+        <MudButton @onclick="@DeleteUser" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Delete User</MudButton>
+        <MudPaper Elevation="4" Class="p-2 mt-10">
+
+
+            <MudText>Team Linked Email Addresses</MudText>
+            <MudDataGrid ServerData="LoadGridData"
+            T="TeamEmails" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+                <Columns>
+                    <PropertyColumn Property="@(item => item.Email)" Title="Email Address" />
+                </Columns>
+
+
+            </MudDataGrid>
+            <MudButton @onclick="@DelEmail" Variant="Variant.Outlined" Color="Color.Error" Class="mt-3">Del Selected Email Address</MudButton>
+            <MudText>Add New Email Address</MudText>
+            <MudTextField Label="Team Name" Class="mt-3" Variant="Variant.Outlined"
+            @bind-Value="NewEmail" />
+            <MudButton @onclick="@AddEmail" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add Email Address</MudButton>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" lg="4">
+
+    </MudItem>
+</MudGrid>
+
+@code {
+    private MudDataGrid<TeamEmails>? _dataGrid;
+    ObservableCollection<Teams> DataSource = new ObservableCollection<Teams>();
+    ObservableCollection<TeamUsers> DataSourceUsers = new ObservableCollection<TeamUsers>();
+    Team Selected;
+    TeamUsers SelectedUserManager;
+    string selectedThing;
+    string selectedThingName;
+    string selectedThingSalesCode;
+    string selectedThingEmail;
+    string selectedThingEmailList;
+    string selectedThingEmail2;
+    string TeamName;
+    string SelectedUser;
+    string NewTeamName;
+    string NewEmail;
+    string ManagerID;
+    SfPager Page;
+    private GridDataRequestDto _requestDto = new();
+    TeamEmails model = new TeamEmails();
+    List<string> templates = new List<string>();
+
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 10; // The number of items per page
+        public int TotalRecords { get; set; } = 0;
+
+    }
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<TeamEmails> args)
+    {
+        model.Email = args.Item.Email;
+        selectedThingEmailList = args.Item.Email;
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+    private string TblRowStyle(TeamEmails thing, int index)
+    {
+        if (thing.Email == selectedThingEmailList)
+        {
+            return $"background: #fbf9d5";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private void SelectedValue(string selectedValue)
+    {
+        SelectedUser = selectedValue;
+
+        StateHasChanged();
+    }
+
+    private async Task<GridData<TeamEmails>> LoadGridData(GridState<TeamEmails> state)
+    {
+        List<TeamEmails> apiResponse1 = new List<TeamEmails>();
+        TeamEmails _new = new TeamEmails();
+        _new.Email = "No Email Found";
+        apiResponse1.Add(_new);
+
+        try
+        {
+            List<TeamEmails> apiResponse = await GetEmails();
+            if (apiResponse == null)
+            {
+                GridData<TeamEmails> data = new()
+                    {
+                        Items = apiResponse1
+
+                    };
+                return data;
+            }
+            else
+            {
+                GridData<TeamEmails> data = new()
+                    {
+                        Items = apiResponse
+
+                    };
+                return data;
+            }
+
+
+
+        }
+        catch
+        {
+
+
+            return null;
+        }
+
+    }
+
+    private async Task<List<TeamEmails>> GetEmails()
+    {
+        RestClientOptions options;
+
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetTeamEmails?TeamID=" + selectedThing);
+
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // request.AddHeader("Authorization", "Bearer " + @Configuration["SiteConfiguration:Token"]);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new List<TeamEmails>();
+            MyMsg = JsonConvert.DeserializeObject<List<TeamEmails>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task LoadDropdown()
+    {
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+       var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];        
+string url = serverUrl + "GetUserNames";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                SelectedUser = "";
+                foreach (var template in MyAccount)
+                {
+
+                    templates.Add(template.Name);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+
+    protected override async void OnInitialized()
+    {
+
+        List<Team> _lConv = new List<Team>();
+
+        Team _conv = new Team();
+        _conv.Name = "Loading ...";
+        _lConv.Add(_conv);
+        DataSource.Add(new Teams
+            {
+                Team = _lConv
+
+
+
+
+            });
+        await LoadDropdown();
+        await GetTeams();
+
+    }
+
+    public async void Click(PagerItemClickEventArgs args)
+    {
+        _requestDto.Page = args.CurrentPage - 1;
+        _requestDto.PageSize = Page.PageSize;
+        await GetTeams();
+    }
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await GetTeams();
+        }
+    }
+
+
+    private async Task GetTeams()
+    {
+
+
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetTeams?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new ObservableCollection<Teams>();
+            DataSource = JsonConvert.DeserializeObject<ObservableCollection<Teams>>(response.Content);
+
+            _requestDto.TotalRecords = DataSource[0].TotalCount;
+            await InvokeAsync(StateHasChanged);
+
+        }
+        catch(Exception ex)
+        {
+
+        }
+    }
+
+    private async Task GetTeamUsers(string TeamID)
+    {
+
+
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetTeamUsers?TeamID=" + TeamID);
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            DataSourceUsers = JsonConvert.DeserializeObject<ObservableCollection<TeamUsers>>(response.Content);
+            await InvokeAsync(StateHasChanged);
+
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
+
+    async void OnSelect(Team listData)
+    {
+        Selected = listData;
+        selectedThing = Selected.TeamID;
+        selectedThingName = Selected.Name;
+        selectedThingEmail = Selected.Email;
+        selectedThingEmail2 = Selected.Email2;
+        selectedThingSalesCode = Selected.SalesCode;
+        TeamName = "Team: " + Selected.Name;
+        await GetTeamUsers(Selected.TeamID);
+
+        await _dataGrid.ReloadServerData();
+    }
+
+    void OnSelectUser(TeamUsers listData)
+    {
+        SelectedUserManager = listData;
+        selectedThing = SelectedUserManager.TeamID;
+        ManagerID = SelectedUserManager.Name;
+    }
+
+    async Task AddUser()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await SendUser(SelectedUser, selectedThing);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "User Added to Team");
+            await GetTeamUsers(selectedThing);
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "User allready in an Team");
+        }
+
+    }
+
+    private async Task<List<MessagePut>> SendUser(string UserName, string TeamID)
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostNewTeamUser?TeamID=" + TeamID + "&UserID=" + UserName + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    async Task AddTeam()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await SendTeam(NewTeamName);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "New team added");
+            await GetTeamUsers(selectedThing);
+            GetTeams();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "Team Name Allready Added");
+        }
+
+    }
+
+    async Task AddEmail()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await SendEmial();
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Email Address Added");
+            await _dataGrid.ReloadServerData();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "Email Address Allready Added");
+        }
+
+    }
+
+    async Task DelEmail()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await DelEmial();
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Email Address Deleted");
+            await _dataGrid.ReloadServerData();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+           // await js.InvokeVoidAsync("alert", "Email Address Allready Added");
+        }
+
+    }
+
+    async Task btnUpdateTeam()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        Team _team = new Team()
+            {
+                TeamID = selectedThing,
+                Name = selectedThingName,
+                Email = selectedThingEmail,
+                Email2 = selectedThingEmail2,
+                SalesCode = selectedThingSalesCode
+                
+    };
+        List<MessagePut> _Success = await UpdateTeam(_team);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "New team added");
+            await GetTeamUsers(selectedThing);
+            GetTeams();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "Team Name Allready Added");
+        }
+
+    }
+
+    async Task btnDeleteTeam()
+    {
+
+        Team _team = new Team()
+            {
+                TeamID = selectedThing,
+                Name = selectedThingName
+            };
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await DeleteTeam(_team);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "New team added");
+            await GetTeamUsers(selectedThing);
+            GetTeams();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "Team Name Allready Added");
+        }
+
+    }
+
+    private async Task<List<MessagePut>> SendTeam(string TeamName)
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostNewTeam?TeamName=" + TeamName + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<List<MessagePut>> SendEmial()
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostAddTeamEmail?Email=" + NewEmail + "&TeamID=" + selectedThing);
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<List<MessagePut>> DelEmial()
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostDelTeamEmail?Email=" + selectedThingEmailList + "&TeamID=" + selectedThing);
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async Task<List<MessagePut>> DeleteTeam(Team _Team)
+    {
+        string output = JsonConvert.SerializeObject(_Team,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostDeleteTeam");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<List<MessagePut>> UpdateTeam(Team _Team)
+    {
+        string output = JsonConvert.SerializeObject(_Team,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostUpdateTeam");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    async Task UpdateManager()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await SendManagerUpdate(selectedThing, ManagerID);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "User Updated To Manager");
+            await GetTeamUsers(selectedThing);
+            GetTeams();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+           // await js.InvokeVoidAsync("alert", "Team Name Allready Added");
+        }
+
+    }
+
+    async Task DeleteManager()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await SendManagerDelete(selectedThing, ManagerID);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "User Deleted As Manager");
+            await GetTeamUsers(selectedThing);
+            GetTeams();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            // await js.InvokeVoidAsync("alert", "Team Name Allready Added");
+        }
+
+    }
+
+    private async Task<List<MessagePut>> SendManagerUpdate(string TeamID, string UserID)
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostUpdateTeamManager?TeamID=" + TeamID + "&UserID=" + UserID + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async Task<List<MessagePut>> SendManagerDelete(string TeamID, string UserID)
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostDeleteTeamManager?TeamID=" + TeamID + "&UserID=" + UserID + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    async Task DeleteUser()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await DeleteUser(selectedThing, ManagerID);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "User Deleted");
+            await GetTeamUsers(selectedThing);
+            GetTeams();
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            // await js.InvokeVoidAsync("alert", "Team Name Allready Added");
+        }
+
+    }
+
+    private async Task<List<MessagePut>> DeleteUser(string TeamID, string UserID)
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "DeleteTeamUser?TeamID=" + TeamID + "&UserID=" + UserID + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            var response = await client.DeleteAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+}
+
+<style>
+
+
+
+    #list {
+        box-shadow: 0 1px 4px #ddd;
+        border-bottom: 1px solid #ddd;
+    }
+
+    #sample {
+        height: 220px;
+        margin: 0 auto;
+        display: block;
+        max-width: 350px;
+    }
+
+    #list {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #listTeam {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #list .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 22px;
+        padding: 8px;
+    }
+
+    #listTeam .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 15px;
+        padding: 3px;
+    }
+
+    #list.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #listTeam.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #list .e-list-item.e-active {
+        background-color: transparent;
+    }
+
+    #list .e-list-item.e-hover {
+        background-color: transparent;
+    }
+
+    .padding {
+        padding: 4px;
+    }
+
+    .right__align {
+        text-align: right;
+        margin-right: 8px;
+        padding-right: 8px;
+        justify-content: flex-end;
+    }
+
+    .left__align {
+        margin-left: 8px;
+        padding-left: 8px;
+    }
+
+    .content__container {
+        background-color: lightgoldenrodyellow;
+    }
+
+    .flex {
+        display: flex;
+        margin-right: 25px;
+    }
+
+    .flex__center {
+        justify-content: center;
+    }
+
+    .vertical__center {
+        align-items: center;
+    }
+
+    .vertical {
+        flex-direction: column;
+    }
+
+    .flex__order__1 {
+        order: 1;
+    }
+
+    .flex__order__2 {
+        order: 2;
+    }
+
+    .flex__1 {
+        flex: 1;
+    }
+
+    .flex__2 {
+        flex: 2;
+    }
+
+    .flex__3 {
+        flex: 3;
+    }
+
+    .flex__5 {
+        flex: 5;
+    }
+
+    .flex__8 {
+        flex: 8;
+    }
+
+    .bold {
+        font-weight: 500;
+    }
+
+    .margin {
+        margin: 10px;
+        width: 350px;
+    }
+
+    .small__font {
+        font-size: 13px;
+        margin: 2px 0;
+    }
+
+    .pic01 {
+        background-image: url("https://smswizard.challenorfinance.co.za/images/site-icon.png");
+    }
+
+    .pic02 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/3.png");
+    }
+
+    .pic03 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/5.png");
+    }
+
+    .pic04 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/2.png");
+    }
+</style>

@@ -1,0 +1,196 @@
+﻿@page "/ViewWebDealers"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Dealers</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Web Dealers</MudText>
+
+
+<MudGrid Justify="Justify.FlexStart" Class="pa-3">
+
+    <MudItem xs="12" lg="12">
+        <MudDataGrid ServerData="LoadGridData"
+                     T="WebDealer" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.Code)" Title="Code" />
+                <PropertyColumn Property="@(item => item.StoreName)" Title="Store Name" />
+                <PropertyColumn Property="@(item => item.TelNo)" Title="Tel No" />
+                <PropertyColumn Property="@(item => item.Email)" Title="Email" />
+                <PropertyColumn Property="@(item => item.Owner)" Title="Store Owner" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="WebDealer" />
+            </PagerContent>
+            <ToolBarContent>
+                <EditForm Model="@model" OnValidSubmit="SearchText">
+                    <MudGrid>
+                        <MudItem>
+                            <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+                            <MudSpacer />
+
+                        </MudItem>
+                        <MudItem>
+                            <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+
+                        </MudItem>
+
+                    </MudGrid>
+
+                </EditForm>
+            </ToolBarContent>
+        </MudDataGrid>
+    </MudItem>
+    <MudButton ButtonType="MudBlazor.ButtonType.Submit" @onclick="AddNew" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2 ml-6">Add New Dealer</MudButton>
+  
+</MudGrid>
+
+@code {
+    private MudDataGrid<WebDealer>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    WebDealer model = new WebDealer();
+    string selectedThing;
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 25; // The number of items per page
+    }
+    private string TblRowStyle(WebDealer thing, int index)
+    {
+        if (thing.Code == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private async Task<GridData<WebDealer>> LoadGridData(GridState<WebDealer> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+
+        List<WebDealers> apiResponse = await GetWhatsApps();
+        GridData<WebDealer> data = new();
+        // {
+        //     Items = apiResponse[0].Dealer,
+        //     TotalItems = apiResponse[0].TotalCount
+
+        // };
+        data.Items = apiResponse[0].WebDealer;
+        data.TotalItems = apiResponse[0].TotalCount;
+
+        return data;
+    }
+
+    private async Task<List<WebDealers>> GetWhatsApps()
+    {
+        RestClientOptions options;
+        if (searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetWebDealers?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetWebDealers?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Search=" + searchString + "");
+
+        }
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            var MyMsg = new List<WebDealers>();
+            MyMsg = JsonConvert.DeserializeObject<List<WebDealers>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<string> GetEntryCode(WebDealer _dealer)
+    {
+        string output = JsonConvert.SerializeObject(_dealer,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetWebDealerEntryCode");
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await Dealer.PostAsync(request);
+            string MyMsg = JsonConvert.DeserializeObject<string>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<WebDealer> args)
+    {
+        model.Code = args.Item.Code;
+        model.StoreName = args.Item.StoreName;
+        model.TelNo = args.Item.TelNo;
+        model.Email = args.Item.Email;
+        model.Owner = args.Item.Owner;
+        selectedThing = args.Item.Code;
+
+        string entrycode = await GetEntryCode(args.Item);
+        navigationManager.NavigateTo($"/EditWebDealer/" + entrycode, true);
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+    public async Task AddNew()
+    {
+        navigationManager.NavigateTo($"/EditWebDealer/AddNew", true);
+    }
+
+}

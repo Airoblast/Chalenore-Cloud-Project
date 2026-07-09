@@ -1,0 +1,6 @@
+@HeroHubRest_HostAddress = http://localhost:5003
+
+GET {{HeroHubRest_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

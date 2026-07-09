@@ -1,0 +1,250 @@
+@page "/change-dealer/{ApplicationId}"
+
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.DTO
+@using SMSWizard_Cloud.Components.Scripts
+@using Microsoft.AspNetCore.Components.Forms
+@using SharedModels.Models
+
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject AuthenticationStateProvider authStateProvider
+@inject ISnackbar Snackbar
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .btn-save {
+        background-color: #10b981;
+        color: white;
+    }
+
+        .btn-save:hover {
+            background-color: #059669;
+        }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+
+    @* Header with Application ID, Name, Surname, and ID Number *@
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-4xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">CHANGE DEALER CODE</h1>
+        <div class="text-center text-lg sm:text-xl font-light text-white space-y-1">
+            <p>Application ID: <strong>@ApplicationId</strong></p>
+            <p>Client: <strong>@additionalInfo.Firstname1 @additionalInfo.Surname</strong></p>
+            <p>ID Number: <strong>@additionalInfo.Id_number</strong></p>
+        </div>
+    </div>
+
+    <div class="max-w-4xl mx-auto mb-8">
+        <button @onclick="GoBack" class="bg-white px-4 py-2 rounded-lg text-lg font-semibold shadow-md transform hover:scale-105 transition-transform">
+            &larr; Back
+        </button>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-lg p-8 max-w-4xl mx-auto">
+        <div class="space-y-6">
+            <h2 class="text-2xl font-semibold text-gray-800 pb-2 border-b-2 border-gray-200">Dealer Assignment</h2>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                @* Current Dealer Display *@
+                <div class="bg-gray-50 p-6 rounded-lg border-2 border-gray-200">
+                    <label class="block text-sm font-bold text-gray-500 uppercase mb-2">Current Dealer Code</label>
+                    <p class="text-2xl font-bold text-gray-900">@currentDealerCode</p>
+                </div>
+
+                @* New Dealer Selection *@
+                <div class="bg-white p-6 rounded-lg border-2 border-yellow-300 shadow-sm">
+                    <label class="block text-sm font-bold text-gray-700 mb-2">Select New Dealer</label>
+                    <DevExpress.Blazor.DxComboBox Data="@dealerList"
+                                                  @bind-Value="@selectedDealerCode"
+                                                  ListRenderMode="ListRenderMode.Virtual"
+                                                  EditFormat="{0}"
+                                                  ValueFieldName="@nameof(DealerWithCode.Dealer_Code)"
+                                                  SelectedDataItemChanged="(SelectedDataItemChangedEventArgs<DealerWithCode> args) =>
+                                                                                                                                   OnSelectedFromChanged(args)"
+                                                  SearchMode="@ListSearchMode.AutoSearch"
+                                                  SearchFilterCondition="@ListSearchFilterCondition.Contains"
+                                                  DropDownWidthMode="DropDownWidthMode.ContentWidth"
+                                                  InputId="cbMultiColumn"
+                                                  CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                        <Columns>
+                            <DevExpress.Blazor.DxListEditorColumn FieldName="@nameof(DealerWithCode.Dealer_Code)" Caption="Dealer Code" />
+                            <DevExpress.Blazor.DxListEditorColumn FieldName="@nameof(DealerWithCode.Name)" Caption="DealerName" />
+                        </Columns>
+                    </DevExpress.Blazor.DxComboBox>
+                   @*  <select @bind="selectedDealerCode" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                        <option value="">-- Select a Dealer --</option>
+                        @foreach (var dealer in dealerList)
+                        {
+                            <option value="@dealer.DealerCode">@dealer.DealerName (@dealer.DealerCode)</option>
+                        }
+                    </select> *@
+                </div>
+            </div>
+
+            <div class="pt-6 border-t border-gray-200">
+                <button @onclick="UpdateDealerCode" disabled="@(string.IsNullOrEmpty(selectedDealerCode) || isSaving)"
+                        class="w-full md:w-auto px-12 py-4 text-white font-bold rounded-lg shadow-lg btn-save transition-all transform hover:scale-105 disabled:opacity-50">
+                    @(isSaving ? "SAVING..." : "UPDATE DEALER CODE")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string ApplicationId { get; set; }
+
+    private AdditionalInfoFormDto additionalInfo = new();
+    private List<DealerWithCode> dealerList = new();
+    private string currentDealerCode = "Loading...";
+    private string selectedDealerCode = string.Empty;
+    private bool isSaving = false;
+    private RestClient clientHero;
+    private LoginResponceModel sessionState;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        clientHero = new RestClient(optionsHero);
+        clientHero.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+
+        await LoadApplicationData();
+        await GetDealers();
+    }
+
+    private async Task OnSelectedFromChanged(SelectedDataItemChangedEventArgs<DealerWithCode> args)
+    {
+        selectedDealerCode = args.DataItem?.Dealer_Code ?? string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task<List<DealersWithCodes>> GetDealers()
+    {
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetDealersWithCodes?Page=0&perPage=111111");
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("", Method.Get);
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        try
+        {
+            var response = await Dealer.ExecuteAsync(request);
+            var MyMsg = new List<DealersWithCodes>();
+            var dealerList1 = JsonConvert.DeserializeObject<List<DealersWithCodes>>(response.Content);
+            dealerList = dealerList1[0].Dealer;
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch (Exception ex)
+        {
+            return null;
+        }
+    }
+
+    private async Task LoadApplicationData()
+    {
+        try
+        {
+            var request = new RestRequest("GetApplicationDetails?applicationId=" + ApplicationId, Method.Get);
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+                // Assuming DealerCode is part of additionalInfo or needs a separate fetch
+                currentDealerCode = additionalInfo.Dealer_code ?? "Not Assigned";
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Error loading application data", Severity.Error);
+        }
+    }
+
+    
+
+    private async Task UpdateDealerCode()
+    {
+        isSaving = true;
+        try
+        {
+            if (int.TryParse(ApplicationId, out int appId))
+            {
+                var reassignDto = new ReassignApplicationDto
+                {
+                    ApplicationID = appId,
+                    NewDealerCode = selectedDealerCode
+                };
+
+                var request = new RestRequest("UpdateApplicationDealercode", Method.Post);
+                request.AddJsonBody(reassignDto);
+
+                var response = await clientHero.ExecuteAsync(request);
+                if (response.IsSuccessful)
+                {
+                    currentDealerCode = selectedDealerCode;
+                    Snackbar.Add("Dealer Code updated successfully!", Severity.Success);
+                }
+                else
+                {
+                    Snackbar.Add($"Failed to update Dealer Code: {response.StatusDescription}", Severity.Error);
+                }
+            }
+            else
+            {
+                Snackbar.Add("Invalid Application ID", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task GoBack() => await js.InvokeVoidAsync("history.back");
+
+    // Sample Dealer DTO - Update based on your actual DTO structure
+    public class DealerDto
+    {
+        public string DealerCode { get; set; }
+        public string DealerName { get; set; }
+    }
+}

@@ -1,0 +1,173 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.SignalR.Client
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+
+@inject IJSRuntime JSRuntime
+@inject NavigationManager navigationManager
+
+<PageTitle>Wizard - Home</PageTitle>
+
+<!-- Tailwind CSS CDN and Custom Styles (Inheriting Wizard Theme) -->
+
+<style>
+    :root {
+        /* Wizard Theme Colors based on Challenger Finance Logo */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        --color-text-dark: #1f2937; /* Dark Gray for text */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .hover-shadow {
+        transition: box-shadow 0.3s ease, transform 0.2s ease;
+    }
+
+        .hover-shadow:hover {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            transform: translateY(-2px);
+        }
+
+    /* FIX: Force the custom border colors to ensure they override utility classes */
+    .border-left-primary {
+        border-left-color: var(--color-primary-wizard) !important;
+        border-left-width: thick !important;
+    }
+
+    .border-left-accent {
+        border-left-color: var(--color-accent-wizard) !important;
+        border-left-width: thick !important;
+    }
+
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+    <!-- Header Section (Matching Login Header Style) -->
+    <div class="bg-primary-wizard rounded-xl shadow-lg p-8 mb-12 transform transition-transform duration-300">
+        <h2 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center tracking-wider mb-2 text-accent-wizard">Welcome to the Wizard</h2>
+        <p class="text-center text-lg sm:text-xl font-light text-accent-wizard">
+            Cloud Messenger Service Console
+        </p>
+    </div>
+
+    <!-- Main Welcome Card -->
+    <div class=" mx-auto bg-white dark:bg-gray-800 rounded-xl shadow-lg p-8 mb-10 border border-gray-200">
+        <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-4">Challenor Finance Cloud Messenger Service</h2>
+        <p class="text-gray-600 dark:text-gray-400 mb-6">
+            Please log in if you are a Challenor Finance Employee. If not, please visit our public website:
+            <a href="https://www.challenorfinanace.co.za" target="_blank" class="text-blue-600 hover:text-blue-800 font-medium transition-colors">www.challenorfinanace.co.za</a>
+        </p>
+    </div>
+
+    <!-- Chatbot Links Section -->
+    <div class=" mx-auto">
+        <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-6 border-b pb-2">Quick Chatbot Access Links</h2>
+
+        <!-- Team Links Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+
+            <!-- General Link -->
+            <a href="https://wa.me/27647929419?text=Hi" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-md hover-shadow border border-gray-200 border-l-8 border-left-primary">
+                <p class="text-lg font-semibold text-gray-800 dark:text-gray-100">General Enquiries</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Default chatbot link</p>
+            </a>
+
+            <!-- Sales - Team 1 Link -->
+            <a href="https://wa.me/27647929419?text=Sales" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-md hover-shadow border border-gray-200 border-l-8 border-left-accent">
+                <p class="text-lg font-semibold text-gray-800 dark:text-gray-100">Sales - Team 1</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Initiate a Sales conversation.</p>
+            </a>
+
+            <!-- Applications - Team 2 Link -->
+            <a href=" https://wa.me/27647929419?text=Applications" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-md hover-shadow border border-gray-200 border-l-8 border-left-primary">
+                <p class="text-lg font-semibold text-gray-800 dark:text-gray-100">Applications - Team 2</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Follow up on applications.</p>
+            </a>
+
+            <!-- Collections - Team 3 Link -->
+            <a href="https://wa.me/27647929419?text=Accounts" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-md hover-shadow border border-gray-200 border-l-8 border-left-accent">
+                <p class="text-lg font-semibold text-gray-800 dark:text-gray-100">Collections - Team 3</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Contact the Collections department.</p>
+            </a>
+
+            <!-- Dealers - Team Deli Link -->
+            <a href="https://wa.me/27647929419?text=Deli" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-md hover-shadow border border-gray-200 border-l-8 border-left-primary">
+                <p class="text-lg font-semibold text-gray-800 dark:text-gray-100">Dealers - Team Deli</p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Dealer support channel.</p>
+            </a>
+
+        </div>
+
+        <!-- Individual Sales Reps Section -->
+        <h3 class="text-xl font-semibold text-gray-700 dark:text-gray-200 mt-8 mb-4">Individual Sales Agents</h3>
+
+        <!-- Agent Links Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+
+            <a href="https://wa.me/27647929419?text=Jabu" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-sm hover-shadow border border-gray-200 border-l-8 border-left-accent">
+                <p class="font-medium text-gray-800 dark:text-gray-100">Sales - Jabu</p>
+            </a>
+            <a href="https://wa.me/27647929419?text=Nontokozo" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-sm hover-shadow border border-gray-200 border-l-8 border-left-primary">
+                <p class="font-medium text-gray-800 dark:text-gray-100">Sales - Nontokozo</p>
+            </a>
+            <a href="https://wa.me/27647929419?text=Unathi" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-sm hover-shadow border border-gray-200 border-l-8 border-left-accent">
+                <p class="font-medium text-gray-800 dark:text-gray-100">Sales - Unathi</p>
+            </a>
+            <a href="https://wa.me/27647929419?text=Nomfa" target="_blank"
+               class="link-card block bg-white dark:bg-gray-800 py-2 px-6 rounded-lg shadow-sm hover-shadow border border-gray-200 border-l-8 border-left-primary">
+                <p class="font-medium text-gray-800 dark:text-gray-100">Sales - Nomfa</p>
+            </a>
+
+        </div>
+    </div>
+</div>
+
+@code {
+    // Original C# code block retained but commented out since SignalR code cannot run in the environment
+    /*
+    private ElementReference audioPlayer;
+    private HubConnection? _hubConnection;
+    string AudioFile;
+    private readonly List<string> _message = new();
+
+    protected async override void OnInitialized()
+    {
+       // GetConversationsMsges();
+
+
+        //     _hubConnection = new HubConnectionBuilder()
+        // .WithUrl(serverUrl + "notifications")
+        // .Build();
+
+        //     _hubConnection.On<string>("ReceiveNotification", async message =>
+        //     {
+        //         _message.Add(message);
+
+
+        //         await InvokeAsync(StateHasChanged);
+        //     });
+        //     await _hubConnection.StartAsync();
+        // In the background, ask if they want to be notified about order updates
+        // _ = RequestNotificationSubscriptionAsync();
+    }
+    // ... (rest of the original code)
+    */
+}

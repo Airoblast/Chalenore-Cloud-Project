@@ -1,0 +1,178 @@
+@page "/creditreporthistory/{ApplicationId:int}"
+@using SMSWizard_Cloud.Components.Dto
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto.Experian
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+
+
+@inject NavigationManager navigationManager
+@inject IConfiguration Configuration
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider authStateProvider
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 font-sans">
+    <div class="max-w-3xl mx-auto">
+
+        @* Header Section *@
+        <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-6" style="background-color: #004685;">
+            <h1 class="text-white text-3xl sm:text-4xl font-extrabold text-center mb-2">Available Credit Reports</h1>
+            <p class="text-center text-lg font-light text-white">
+                Select a report for Application: <strong>@ApplicationId</strong> 
+            </p>
+        </div>
+
+        @* Action Row - Fixed Spacing *@
+        <div class="flex justify-start mb-6">
+            <div class="flex flex-col sm:flex-row justify-between items-center mb-8 gap-4">
+                @* BACK BUTTON *@
+            <button @onclick="GoBack" 
+                    class="btn-wizard-primary px-6 py-2.5 rounded-lg font-bold shadow-md transform hover:scale-105 transition-all flex items-center gap-2 w-full sm:w-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd" />
+                </svg>
+                Back to Vetting
+            </button>
+
+                @* PULL NEW REPORT BUTTON *@
+           <button @onclick="RequestNewReport" disabled="@isPulling" 
+            class="bg-yellow-500 hover:bg-yellow-600 text-blue-900 px-8 py-2.5 rounded-lg font-bold shadow-md transform hover:scale-105 transition-all flex items-center gap-2 w-full sm:w-auto justify-center whitespace-nowrap min-w-[200px]">
+                    @if (isPulling)
+                    {
+                <div class="animate-spin h-5 w-5 border-2 border-blue-900 border-t-transparent rounded-full"></div>
+                <span>Requesting...</span>
+                    }
+                    else
+                    {
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 110 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+                </svg>
+                <span>Pull New Report</span>
+                    }
+    </button>
+        </div>
+        </div>
+
+        @if (isLoading)
+        {
+                <div class="flex flex-col justify-center items-center py-12">
+                    <div class="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-800"></div>
+                    <p class="mt-4 text-gray-600">Loading history...</p>
+                </div>
+        }
+        else if (reportHistory == null || !reportHistory.Any())
+        {
+                <div class="bg-white p-10 rounded-xl shadow-lg text-center border border-gray-200">
+                    <p class="text-gray-500 text-lg">No credit reports have been pulled for this application yet.</p>
+                </div>
+        }
+        else
+        {
+            @* List Container *@
+                <div class="space-y-4">
+                @foreach (var report in reportHistory)
+                {
+                            <div @onclick="() => ViewReport(report.EnquiryId)"
+                                 class="bg-white hover:bg-gray-50 border border-gray-100 p-6 rounded-xl shadow-sm cursor-pointer transform hover:translate-x-2 transition-all flex justify-between items-center group">
+                                <div>
+                                    <p class="text-xs text-gray-400 font-bold uppercase tracking-widest mb-1">Report Pulled On</p>
+                                    <h3 class="text-xl font-bold text-gray-800">@report.DatePulled.ToString("dd MMMM yyyy HH:mm")</h3>
+                                    <p class="text-sm text-blue-600 font-mono mt-1">Ref: @report.EnquiryId</p>
+                                </div>
+                                <div class="text-gray-300 group-hover:text-blue-800 transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                    </svg>
+                                </div>
+                            </div>
+                }
+                </div>
+        }
+    </div>
+</div>
+
+<style>
+    .bg-gradient-header { background-color: #004685; }
+    .btn-wizard-primary { background-color: #004685; color: white; }
+    .hover\:scale-102:hover { transform: scale(1.02); }
+</style>
+
+@code {
+    [Parameter] public int ApplicationId { get; set; }
+    private List<CreditReportHeaderDto> reportHistory;
+    private bool isLoading = true;
+    private RestClient client;
+    private RestClient clientHero;
+    private bool isPulling = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success) { navigationManager.NavigateTo("/account/login"); return; }
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        client = new RestClient(serverUrl);
+        client.AddDefaultHeader("Authorization", "Bearer " + session.Value.Token);
+        string serverUrlHero = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        clientHero = new RestClient(serverUrlHero);
+        clientHero.AddDefaultHeader("Authorization", "Bearer " + session.Value.Token);
+        await LoadHistory();
+    }
+
+    private async Task LoadHistory()
+    {
+        try
+        {
+            var request = new RestRequest($"GetCreditReportHistory?ApplicationID={ApplicationId}", Method.Get);
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                reportHistory = JsonConvert.DeserializeObject<List<CreditReportHeaderDto>>(response.Content);
+            }
+        }
+        finally { isLoading = false; }
+    }
+
+    private async Task RequestNewReport()
+    {
+        try
+        {
+            isPulling = true;
+            StateHasChanged();
+
+            clsGlobals _clG = new clsGlobals();
+            string UserID = await _clG.getLogedinUserEmail(authStateProvider);
+
+            // Endpoint as requested from HeroHub
+            var request = new RestRequest($"/RequestNewCreditReport?ApplicationID={ApplicationId}&userId={UserID}", Method.Post);
+            var response = await clientHero.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                Snackbar.Add("New report pulled successfully!", Severity.Success);
+                await LoadHistory(); // Refresh the list to show the newest report
+
+            }
+            else
+            {
+                Snackbar.Add($"Failed to pull report: {response.StatusCode}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isPulling = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ViewReport(string enquiryId) => navigationManager.NavigateTo($"/creditreport/{enquiryId}");
+    private async Task GoBack() => await js.InvokeVoidAsync("history.back");
+}

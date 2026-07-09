@@ -1,0 +1,264 @@
+﻿@page "/wizard/debicheck-installments/{RecordId}"
+
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+@using RestSharp
+@using DevExpress.Blazor
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Wizard - Installments</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .status-badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .status-active {
+        background-color: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-suspended {
+        background-color: #fee2e2;
+        color: #991b1b;
+    }
+
+    .status-tracking {
+        background-color: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-default {
+        background-color: #f3f4f6;
+        color: #374151;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-8 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <!-- Standard Wizard Header -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-6 mb-8 max-w-6xl mx-auto text-center transform transition-transform duration-300">
+        <h1 class="text-3xl font-extrabold text-accent-wizard mb-1">INSTALLMENT SCHEDULE</h1>
+        <p class="text-lg text-white font-light">
+            Viewing details for Mandate Record: <strong>@RecordId</strong>
+        </p>
+    </div>
+
+    <!-- Actions Row (Back & Sync) -->
+    <div class="max-w-6xl mx-auto mb-6 flex justify-between items-center">
+        <button @onclick="GoBack" class="inline-flex items-center px-4 py-2 bg-gray-600 text-white font-semibold rounded-lg shadow-md hover:bg-gray-700 focus:outline-none transition-colors duration-200">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back to Mandates
+        </button>
+
+        <button @onclick="SyncInstallments" class="inline-flex items-center px-4 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 focus:outline-none transition-colors duration-200">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Sync from Amplifin
+        </button>
+    </div>
+
+    <!-- Main Content Card -->
+    <div class="max-w-6xl mx-auto bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+
+        <div class="p-0">
+            @if (isLoading)
+            {
+                <div class="flex justify-center items-center h-64">
+                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
+                </div>
+            }
+            else if (Installments.Count == 0)
+            {
+                <div class="p-12 text-center flex flex-col items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-gray-300 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                    <p class="text-gray-500 text-lg font-medium">No installments found locally.</p>
+                    <p class="text-gray-400 text-sm mt-1">Click the "Sync from Amplifin" button to fetch data.</p>
+                </div>
+            }
+            else
+            {
+                <DxGrid Data="@Installments" PageSize="20" ShowGroupPanel="false" ShowSearchBox="true">
+                    <Columns>
+                        <DxGridDataColumn FieldName="InstalmentNumber" Caption="#" Width="60px" TextAlignment="GridTextAlignment.Center" />
+
+                        <DxGridDataColumn FieldName="ActionDate" Caption="Action Date" DisplayFormat="d" Width="120px" />
+
+                        <DxGridDataColumn FieldName="Amount" Caption="Amount" DisplayFormat="C2" Width="120px">
+                            <CellDisplayTemplate>
+                                @{
+                                    var inst = (AmplifinInstallmentDto)context.DataItem;
+                                }
+                                <span class="font-bold text-gray-700">@((inst.Amount ?? 0).ToString("C2"))</span>
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn Caption="Status" Width="140px" TextAlignment="GridTextAlignment.Center">
+                            <CellDisplayTemplate>
+                                @{
+                                    var inst = (AmplifinInstallmentDto)context.DataItem;
+                                    string badge = GetStatusClass(inst.Status);
+                                }
+                                <span class="status-badge @badge">@inst.Status</span>
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="TrackingCode" Caption="Track Code" Width="100px" TextAlignment="GridTextAlignment.Center" />
+
+                        <DxGridDataColumn FieldName="PaymentStream" Caption="Stream" Width="100px" TextAlignment="GridTextAlignment.Center">
+                            <CellDisplayTemplate>
+                                @{
+                                    var inst = (AmplifinInstallmentDto)context.DataItem;
+                                }
+                                <span class="text-xs font-mono text-gray-500">@inst.PaymentStream</span>
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="Disputable" Caption="Disputable" Width="120px" />
+                    </Columns>
+                </DxGrid>
+            }
+        </div>
+    </div>
+</div>
+
+
+@code {
+    [Parameter] public string RecordId { get; set; }
+
+    private List<AmplifinInstallmentDto> Installments = new List<AmplifinInstallmentDto>();
+    private bool isLoading = true;
+    private RestClient _restClient;
+    private LoginResponceModel sessionState;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        _restClient = new RestClient(optionsHero);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+        await LoadInstallments();
+    }
+
+     private string GetStatusClass(string status)
+    {
+        if (string.IsNullOrEmpty(status)) return "status-default";
+        status = status.ToUpper();
+        if (status.Contains("ACTIVE") || status.Contains("COMPLETE")) return "status-active";
+        if (status.Contains("SUSPEND") || status.Contains("CANCEL")) return "status-suspended";
+        if (status.Contains("TRACK")) return "status-tracking";
+        return "status-default";
+    }
+
+    private async Task LoadInstallments()
+    {
+        isLoading = true;
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) { navigationManager.NavigateTo("/login"); return; }
+
+            var request = new RestRequest($"Amplifin/GetInstallments/{RecordId}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+
+            var response = await _restClient.ExecuteAsync<ServiceResponse<List<AmplifinInstallmentDto>>>(request);
+
+            if (response.IsSuccessful && response.Data.Success)
+            {
+                Installments = response.Data.Data;
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SyncInstallments()
+    {
+        isLoading = true;
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            var request = new RestRequest($"Amplifin/SyncInstalments/{RecordId}", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+
+            var response = await _restClient.ExecuteAsync<ServiceResponse<string>>(request);
+
+            if (response.IsSuccessful && response.Data.Success)
+            {
+                await LoadInstallments(); // Reload grid
+                await js.InvokeVoidAsync("alert", response.Data.Message);
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Sync Failed: " + (response.Data?.Message ?? "Unknown Error"));
+            }
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+       // navigationManager.NavigateTo("/wizard/debicheck-mandates");
+    }
+
+    public class AmplifinInstallmentDto
+    {
+        public int ID { get; set; }
+        public string RecordID { get; set; }
+        public int InstalmentNumber { get; set; }
+        public DateTime? ActionDate { get; set; }
+        public decimal? Amount { get; set; }
+        public string Status { get; set; }
+        public string TrackingCode { get; set; }
+        public string PaymentStream { get; set; }
+        public string Disputable { get; set; }
+    }
+}

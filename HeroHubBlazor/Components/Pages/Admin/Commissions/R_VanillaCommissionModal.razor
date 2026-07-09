@@ -1,0 +1,470 @@
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.Commission
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject RestClient _restClient
+@inject IConfiguration Configuration
+
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50 flex items-center justify-center p-4 backdrop-blur-sm transition-all duration-300">
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-750 max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 animate-fade-in">
+            
+            <!-- Modal Header -->
+            <div class="flex justify-between items-center border-b pb-4 mb-6 dark:border-gray-700">
+                <div>
+                    <h3 class="text-2xl font-bold text-gray-850 dark:text-white">Manage Commissions</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Recipient: <span class="font-semibold text-gray-700 dark:text-gray-300">@RecipientName (@RecipientID)</span></p>
+                </div>
+                <button type="button" @onclick="CloseModal" class="text-gray-400 hover:text-gray-650 dark:hover:text-gray-300 font-extrabold text-2xl transition-colors">&times;</button>
+            </div>
+
+            @if (Loading)
+            {
+                <div class="flex flex-col items-center justify-center py-16">
+                    <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+                    <p class="mt-4 text-sm text-gray-500 dark:text-gray-400">Fetching commission profile...</p>
+                </div>
+            }
+            else if (Profile == null)
+            {
+                <div class="text-center py-12">
+                    <p class="text-red-500 font-semibold">Failed to initialize commission profile.</p>
+                </div>
+            }
+            else
+            {
+                <!-- Form Content -->
+                <EditForm Model="@Profile" OnValidSubmit="SaveProfile">
+                    <DataAnnotationsValidator />
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-2">Recipient Type</label>
+                            <input type="text" value="@Profile.RecipientType" readonly class="w-full px-3 py-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-300 cursor-not-allowed" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-2">Commission Email</label>
+                            <input type="email" @bind="Profile.CommunicationEmail" placeholder="e.g. finance@dealer.com" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-400 dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-2">WhatsApp Cell No</label>
+                            <input type="text" @bind="Profile.CommunicationCell" placeholder="e.g. 0821234567" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-400 dark:bg-gray-700 dark:border-gray-600 dark:text-white" />
+                        </div>
+
+                        <div class="flex items-center mt-6">
+                            <label class="inline-flex items-center cursor-pointer">
+                                <input type="checkbox" @bind="Profile.IsActive" class="sr-only peer" />
+                                <div class="relative w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-blue-600"></div>
+                                <span class="ms-3 text-sm font-bold text-gray-700 dark:text-gray-300">Profile Enabled</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-gray-200 dark:border-gray-700 pt-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h4 class="text-lg font-bold text-gray-800 dark:text-white">Rules Configurations</h4>
+                            <button type="button" @onclick="AddRule" class="btn-secondary text-xs py-1.5 px-3">➕ Add Payout Rule</button>
+                        </div>
+
+                        @if (!Profile.Rules.Any())
+                        {
+                            <div class="text-center p-6 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg text-gray-400 dark:text-gray-500">
+                                No active rules defined. Click "Add Payout Rule" to configure payouts.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="space-y-6">
+                                @foreach (var rule in Profile.Rules)
+                                {
+                                    var localRule = rule;
+                                    <div class="bg-gray-50 dark:bg-gray-750 border border-gray-200 dark:border-gray-700 rounded-xl p-5 relative">
+                                        <button type="button" @onclick="() => RemoveRule(localRule)" class="absolute top-4 right-4 text-red-500 hover:text-red-700 text-xs font-bold transition-colors">Remove</button>                                        <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">Rule Recipient</label>
+                                                <select @bind="localRule.ConsultantID" class="w-full px-3 py-1.5 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white text-xs">
+                                                    <option value="">Dealer Store (Default)</option>
+                                                    @foreach (var consultant in ConsultantsList)
+                                                    {
+                                                        <option value="@consultant.UserID">Consultant: @consultant.PName (@consultant.UserID)</option>
+                                                    }
+                                                </select>
+                                            </div>
+
+                                            <div>
+                                                <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">Rule Type</label>
+                                                <select @bind="localRule.RuleType" class="w-full px-3 py-1.5 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white text-xs">
+                                                    <option value="WeeklyWages">Weekly Wages (Periodic Static)</option>
+                                                    <option value="FixedRandValue">Fixed Rand Value (Flat OSpv / deal)</option>
+                                                    <option value="PercentageWithThresholds">Percentage with Thresholds & Fallbacks</option>
+                                                    <option value="TieredDealArrangement">Tiered Sliding Scale arrangements</option>
+                                                    <option value="TargetBasedCompetition">Target-Based volume competitions</option>
+                                                </select>
+                                            </div>
+
+                                            @if (localRule.RuleType != "TieredDealArrangement" && localRule.RuleType != "TargetBasedCompetition")
+                                            {
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase mb-2">
+                                                        @(localRule.RuleType == "PercentageWithThresholds" ? "Percentage (e.g. 0.03 for 3%)" : "Payout Value (ZAR)")
+                                                    </label>
+                                                    <input type="number" step="0.0001" @bind="localRule.Value" class="w-full px-3 py-1.5 border rounded-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white text-xs" />
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div></div>
+                                            }
+
+                                            <div class="flex items-center mt-6">
+                                                <label class="inline-flex items-center cursor-pointer">
+                                                    <input type="checkbox" @bind="localRule.GoodsCheck" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" />
+                                                    <span class="ms-2 text-xs font-bold text-gray-655 dark:text-gray-300">Goods Check</span>
+                                                </label>
+                                            </div>
+                                        </div>
+
+                                        @if (localRule.GoodsCheck && localRule.RuleType != "TieredDealArrangement" && localRule.RuleType != "TargetBasedCompetition")
+                                        {
+                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3 p-3 bg-yellow-50/30 dark:bg-yellow-900/5 border border-yellow-200/55 dark:border-yellow-900/30 rounded-lg">
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-gray-550 dark:text-gray-400 uppercase mb-1">
+                                                        Rate with Goods (e.g. 0.04 for 4% / ZAR 100)
+                                                    </label>
+                                                    <input type="number" step="0.0001" @bind="localRule.GoodsValue" class="w-full px-3 py-1 border rounded-lg dark:bg-gray-750 dark:border-gray-600 dark:text-white text-xs" />
+                                                </div>
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-gray-550 dark:text-gray-400 uppercase mb-1">
+                                                        Rate NO Goods (e.g. 0.05 for 5% / ZAR 150)
+                                                    </label>
+                                                    <input type="number" step="0.0001" @bind="localRule.NoGoodsValue" class="w-full px-3 py-1 border rounded-lg dark:bg-gray-750 dark:border-gray-600 dark:text-white text-xs" />
+                                                </div>
+                                            </div>
+                                        }
+
+                                        @if (localRule.RuleType == "PercentageWithThresholds")
+                                        {
+                                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-3 p-3 border border-gray-200 dark:border-gray-650 rounded-lg bg-white dark:bg-gray-800">
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-gray-550 dark:text-gray-400 uppercase mb-1">Min Monthly T/O (Min_T/O_PM)</label>
+                                                    <input type="number" step="0.01" @bind="localRule.MinTurnover" class="w-full px-3 py-1 border rounded-lg dark:bg-gray-750 dark:text-white text-xs" />
+                                                </div>
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-gray-550 dark:text-gray-400 uppercase mb-1">Max Cap Per Deal (Capped_PD)</label>
+                                                    <input type="number" step="0.01" @bind="localRule.CappedPerDeal" class="w-full px-3 py-1 border rounded-lg dark:bg-gray-750 dark:text-white text-xs" />
+                                                </div>
+                                                <div>
+                                                    <label class="block text-[10px] font-bold text-gray-550 dark:text-gray-400 uppercase mb-1">Fallback Flat OSpv (ZAR)</label>
+                                                    <input type="number" step="0.01" @bind="localRule.FallbackFlatRate" class="w-full px-3 py-1 border rounded-lg dark:bg-gray-750 dark:text-white text-xs" />
+                                                </div>
+                                            </div>
+                                        }
+
+                                        @if (localRule.RuleType == "TieredDealArrangement")
+                                        {
+                                            <div class="mt-3 p-3 border border-gray-200 dark:border-gray-650 rounded-lg bg-white dark:bg-gray-800">
+                                                <div class="flex justify-between items-center mb-2">
+                                                    <h5 class="text-[10px] font-bold text-gray-600 dark:text-gray-400 uppercase">Sliding Scale Brackets</h5>
+                                                    <button type="button" @onclick="() => AddBracket(localRule)" class="text-[10px] bg-indigo-600 hover:bg-indigo-755 text-white py-0.5 px-2 rounded font-bold transition-colors">➕ Add Row</button>
+                                                </div>
+                                                <div class="overflow-x-auto">
+                                                    <table class="w-full text-[10px] text-left border">
+                                                        <thead>
+                                                            <tr class="bg-gray-50 dark:bg-gray-700 font-bold text-gray-600 dark:text-gray-300">
+                                                                <th class="p-1.5 border">Min Sum</th>
+                                                                <th class="p-1.5 border">Max Sum</th>
+                                                                <th class="p-1.5 border">Pct (e.g. 0.03 for 3%)</th>
+                                                                <th class="p-1.5 border">Max Cap</th>
+                                                                <th class="p-1.5 border text-center">Action</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @if (!localRule.TierBrackets.Any())
+                                                            {
+                                                                <tr>
+                                                                    <td colspan="5" class="p-3 text-center text-gray-400">No brackets defined.</td>
+                                                                </tr>
+                                                            }
+                                                            else
+                                                            {
+                                                                @foreach (var b in localRule.TierBrackets)
+                                                                {
+                                                                    var localBracket = b;
+                                                                    <tr>
+                                                                        <td class="p-1 border"><input type="number" step="0.01" @bind="localBracket.MinAmount" class="w-full p-1 border dark:bg-gray-750 dark:text-white" /></td>
+                                                                        <td class="p-1 border"><input type="number" step="0.01" @bind="localBracket.MaxAmount" class="w-full p-1 border dark:bg-gray-750 dark:text-white" /></td>
+                                                                        <td class="p-1 border"><input type="number" step="0.0001" @bind="localBracket.Percentage" class="w-full p-1 border dark:bg-gray-750 dark:text-white" /></td>
+                                                                        <td class="p-1 border"><input type="number" step="0.01" @bind="localBracket.CappedPerDeal" class="w-full p-1 border dark:bg-gray-750 dark:text-white" /></td>
+                                                                        <td class="p-1 border text-center">
+                                                                            <button type="button" @onclick="() => localRule.TierBrackets.Remove(localBracket)" class="text-red-500 hover:text-red-755 font-bold">Del</button>
+                                                                        </td>
+                                                                    </tr>
+                                                                }
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        }
+
+                                        @if (localRule.RuleType == "TargetBasedCompetition")
+                                        {
+                                            <div class="mt-3 p-3 border border-gray-200 dark:border-gray-650 rounded-lg bg-white dark:bg-gray-800">
+                                                <div class="flex justify-between items-center mb-2">
+                                                    <h5 class="text-[10px] font-bold text-gray-600 dark:text-gray-400 uppercase">Volume Performance Targets</h5>
+                                                    <button type="button" @onclick="() => AddVolumeTarget(localRule)" class="text-[10px] bg-indigo-600 hover:bg-indigo-755 text-white py-0.5 px-2 rounded font-bold transition-colors">➕ Add Row</button>
+                                                </div>
+                                                <div class="overflow-x-auto">
+                                                    <table class="w-full text-[10px] text-left border">
+                                                        <thead>
+                                                            <tr class="bg-gray-50 dark:bg-gray-700 font-bold text-gray-600 dark:text-gray-300">
+                                                                <th class="p-1.5 border">Min Volume (Approved Deals Count)</th>
+                                                                <th class="p-1.5 border">Payout Per Deal (ZAR)</th>
+                                                                <th class="p-1.5 border text-center">Action</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @if (!localRule.VolumeTargets.Any())
+                                                            {
+                                                                <tr>
+                                                                    <td colspan="3" class="p-3 text-center text-gray-400">No targets defined.</td>
+                                                                </tr>
+                                                            }
+                                                            else
+                                                            {
+                                                                @foreach (var vt in localRule.VolumeTargets)
+                                                                {
+                                                                    var localTarget = vt;
+                                                                    <tr>
+                                                                        <td class="p-1 border"><input type="number" @bind="localTarget.MinDeals" class="w-full p-1 border dark:bg-gray-750 dark:text-white" /></td>
+                                                                        <td class="p-1 border"><input type="number" step="0.01" @bind="localTarget.PayoutPerDeal" class="w-full p-1 border dark:bg-gray-750 dark:text-white" /></td>
+                                                                        <td class="p-1 border text-center">
+                                                                            <button type="button" @onclick="() => localRule.VolumeTargets.Remove(localTarget)" class="text-red-500 hover:text-red-755 font-bold">Del</button>
+                                                                        </td>
+                                                                    </tr>
+                                                                }
+                                                            }
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Modal Actions -->
+                    <div class="flex justify-end gap-4 border-t border-gray-200 dark:border-gray-700 pt-6 mt-8">
+                        <button type="button" @onclick="CloseModal" class="btn-gray">Cancel</button>
+                        <button type="submit" class="btn-primary">Save Commission Profile</button>
+                    </div>
+                </EditForm>
+            }
+        </div>
+    </div>
+}
+
+<style>
+    .animate-fade-in { animation: fadeIn 0.25s ease-out forwards; }
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: scale(0.97); }
+        to { opacity: 1; transform: scale(1); }
+    }
+</style>
+
+@code {
+    [Parameter] public string RecipientID { get; set; } = string.Empty;
+    [Parameter] public string RecipientName { get; set; } = string.Empty;
+    [Parameter] public string RecipientType { get; set; } = "Dealer";
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback<bool> OnClose { get; set; }
+
+    private CommissionProfileDto? Profile { get; set; }
+    private bool Loading { get; set; } = true;
+
+    private List<HierarchyNodeDto> ConsultantsList { get; set; } = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsOpen && Profile == null)
+        {
+            Loading = true;
+            await LoadProfile();
+            await LoadConsultants();
+            Loading = false;
+        }
+        else if (!IsOpen)
+        {
+            Profile = null; // Reset when closed
+            ConsultantsList.Clear();
+        }
+    }
+
+    private async Task LoadConsultants()
+    {
+        try
+        {
+            string token = await GetTokenAsync();
+            var request = new RestRequest($"GetUserHierarchy?userId={RecipientID}&getChildren=true", Method.Get);
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.AddHeader("Authorization", "Bearer " + token);
+            }
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var list = JsonConvert.DeserializeObject<List<HierarchyNodeDto>>(response.Content);
+                if (list != null)
+                {
+                    ConsultantsList = list.Where(n => n.Role.Equals("Consultant", StringComparison.OrdinalIgnoreCase)).ToList();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading consultants for dealer commission: {ex.Message}");
+        }
+    }
+
+    private async Task LoadProfile()
+    {
+        try
+        {
+            string token = await GetTokenAsync();
+            var request = new RestRequest($"api/commissions/profiles/recipient/{RecipientID}", Method.Get);
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.AddHeader("Authorization", "Bearer " + token);
+            }
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<CommissionProfileDto>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    Profile = serviceResponse.Data;
+                }
+                else
+                {
+                    InitializeDefaultProfile();
+                }
+            }
+            else
+            {
+                InitializeDefaultProfile();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading user commission profile: {ex.Message}");
+        }
+    }
+
+    private void InitializeDefaultProfile()
+    {
+        Profile = new CommissionProfileDto
+        {
+            RecipientID = RecipientID,
+            RecipientName = RecipientName,
+            RecipientType = RecipientType,
+            SplitType = 'S',
+            IsActive = true,
+            Rules = new List<CommissionRuleDto>()
+        };
+    }
+
+    private void AddRule()
+    {
+        if (Profile != null)
+        {
+            Profile.Rules.Add(new CommissionRuleDto
+            {
+                RuleType = "FixedRandValue",
+                Value = 0.00m,
+                IsActive = true,
+                TierBrackets = new List<CommissionTierBracketDto>(),
+                VolumeTargets = new List<CommissionVolumeTargetDto>()
+            });
+        }
+    }
+
+    private void RemoveRule(CommissionRuleDto rule)
+    {
+        Profile?.Rules.Remove(rule);
+    }
+
+    private void AddBracket(CommissionRuleDto rule)
+    {
+        rule.TierBrackets.Add(new CommissionTierBracketDto { IsActive = true });
+    }
+
+    private void AddVolumeTarget(CommissionRuleDto rule)
+    {
+        rule.VolumeTargets.Add(new CommissionVolumeTargetDto { IsActive = true });
+    }
+
+    private async Task SaveProfile()
+    {
+        if (Profile == null) return;
+        try
+        {
+            string token = await GetTokenAsync();
+            var method = Profile.ProfileID == 0 ? Method.Post : Method.Put;
+            string endpoint = Profile.ProfileID == 0 ? "api/commissions/profiles" : $"api/commissions/profiles/{Profile.ProfileID}";
+
+            var request = new RestRequest(endpoint, method);
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.AddHeader("Authorization", "Bearer " + token);
+            }
+            request.AddJsonBody(Profile);
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<dynamic>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    await js.InvokeVoidAsync("alert", "Commission settings updated successfully!");
+                    await OnClose.InvokeAsync(true);
+                }
+                else
+                {
+                    string errMsg = serviceResponse?.Message ?? "Unknown API error.";
+                    await js.InvokeVoidAsync("alert", $"Failed to save commissions: {errMsg}");
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Failed to save commissions: {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error saving commissions: {ex.Message}");
+        }
+    }
+
+    private async Task CloseModal()
+    {
+        await OnClose.InvokeAsync(false);
+    }
+
+    private async Task<string> GetTokenAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        return session.Success && session.Value != null ? session.Value.Token : string.Empty;
+    }
+}

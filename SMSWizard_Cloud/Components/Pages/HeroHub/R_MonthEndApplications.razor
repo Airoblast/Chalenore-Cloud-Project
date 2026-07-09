@@ -1,0 +1,194 @@
+@page "/wizard/month-end-applications/{MonthEnd}"
+
+@using DevExpress.Blazor
+@using SharedModels.DTO
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using Newtonsoft.Json
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SharedModels.Model
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.75rem;
+        }
+
+        .status-badge-approved { background-color: #4ade80; color: #166534; }
+        .status-badge-declined { background-color: #fca5a5; color: #b91c1c; }
+        .status-badge-cancelled { background-color: #e87223; color: white; }
+    </style>
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-6 mb-8 flex justify-between items-center max-w-7xl mx-auto">
+        <div>
+            <h1 class="header-title text-2xl font-extrabold mb-1">Month End Details: @MonthEnd</h1>
+            <p class="text-sm font-light text-white opacity-90">Historical record of all applications for this period.</p>
+        </div>
+        <button @onclick="GoBack" class="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded font-bold text-sm transition-all border border-white/20">
+            &larr; Back to Management
+        </button>
+    </div>
+
+    <!-- SUMMARY BLOCKS -->
+    <div class="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <!-- APPROVED -->
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-md p-6 border-l-4 border-green-500 flex flex-col justify-between h-32 transform transition-all hover:scale-105">
+            <span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Total Approved</span>
+            <div class="flex items-baseline gap-2">
+                <span class="text-3xl font-black text-gray-800 dark:text-white">@Applications.Count(a => a.Appr_Decl == "A")</span>
+                <span class="text-xs font-semibold text-green-600">Applications</span>
+            </div>
+        </div>
+
+        <!-- DECLINED -->
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-md p-6 border-l-4 border-red-500 flex flex-col justify-between h-32 transform transition-all hover:scale-105">
+            <span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Total Declined</span>
+            <div class="flex items-baseline gap-2">
+                <span class="text-3xl font-black text-gray-800 dark:text-white">@Applications.Count(a => a.Appr_Decl == "D")</span>
+                <span class="text-xs font-semibold text-red-600">Applications</span>
+            </div>
+        </div>
+
+        <!-- CANCELLED -->
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-md p-6 border-l-4 border-orange-500 flex flex-col justify-between h-32 transform transition-all hover:scale-105">
+            <span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Total Cancelled</span>
+            <div class="flex items-baseline gap-2">
+                <span class="text-3xl font-black text-gray-800 dark:text-white">@Applications.Count(a => a.Appr_Decl == "C")</span>
+                <span class="text-xs font-semibold text-orange-600">Applications</span>
+            </div>
+        </div>
+
+        <!-- APPROVED VALUE -->
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-md p-6 border-l-4 border-blue-600 flex flex-col justify-between h-32 transform transition-all hover:scale-105">
+            <span class="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Approved Rand Value</span>
+            <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-black text-gray-800 dark:text-white">@Applications.Where(a => a.Appr_Decl == "A").Sum(a => a.DealTotalValue ?? 0).ToString("C0", new System.Globalization.CultureInfo("en-ZA"))</span>
+                <span class="text-xs font-semibold text-blue-600">Total</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden max-w-7xl mx-auto">
+        <DxGrid Data="@Applications"
+                ShowSearchBox="true"
+                ShowFilterRow="true"
+                PageSize="50"
+                CssClass="w-full border-none">
+            <Columns>
+                <DxGridDataColumn FieldName="ApplicationID" Caption="ID" Width="100px" DisplayFormat="D" />
+                <DxGridDataColumn FieldName="Authno" Caption="Auth No" Width="120px" />
+                <DxGridDataColumn FieldName="ClientName" Caption="Client" />
+                <DxGridDataColumn FieldName="Status" Caption="Status" Width="120px">
+                    <CellDisplayTemplate>
+                         @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            var statusClass = app.Appr_Decl switch {
+                                "A" => "status-badge-approved",
+                                "D" => "status-badge-declined",
+                                "C" => "status-badge-cancelled",
+                                _ => ""
+                            };
+                            <span class="status-badge @statusClass">@app.Status</span>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="DealTotalValue" Caption="Approved Value" DisplayFormat="C2" Width="150px" />
+                <DxGridDataColumn FieldName="DateApplyed" Caption="Date Applied" DisplayFormat="yyyy-MM-dd HH:mm" />
+                <DxGridDataColumn FieldName="CreatorName" Caption="Consultant" />
+                <DxGridDataColumn Caption="Actions" Width="140px">
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="flex flex-col items-start gap-1 py-1">
+                                <button @onclick="() => ViewFullDetails(app)" class="text-blue-600 hover:underline text-xs font-bold">View Application</button>
+                                
+                                @if (app.Appr_Decl == "D" || app.Appr_Decl == "C")
+                                {
+                                    <button @onclick='() => navigationManager.NavigateTo($"/Wizard/ReinstateApplication/{app.ApplicationID}")' 
+                                            class="text-emerald-600 hover:text-emerald-800 transition-colors duration-200 text-[10px] font-bold uppercase tracking-tight">
+                                        Reinstate Application
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+            </Columns>
+        </DxGrid>
+
+        @if (IsLoading)
+        {
+            <div class="flex justify-center p-12">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string MonthEnd { get; set; }
+
+    private List<HeroHubApplicationGridDto> Applications { get; set; } = new();
+    private bool IsLoading { get; set; } = true;
+    private RestClient clientWizard;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+
+        // Setup RestClient
+        RestClientOptions options = new RestClientOptions(Configuration["SiteConfiguration:WizardServerUrl"]);
+        clientWizard = new RestClient(options);
+        clientWizard.AddDefaultHeader("Authorization", "Bearer " + session.Value.Token);
+        
+        await LoadApplications();
+        IsLoading = false;
+    }
+
+    private async Task LoadApplications()
+    {
+        var request = new RestRequest($"GetApplicationsByMonthEnd?monthEnd={MonthEnd}", Method.Get);
+        var response = await clientWizard.ExecuteAsync(request);
+        if (response.IsSuccessful && response.Content != null)
+        {
+            Applications = JsonConvert.DeserializeObject<List<HeroHubApplicationGridDto>>(response.Content) ?? new();
+        }
+    }
+
+    private void GoBack() => navigationManager.NavigateTo("/wizard/month-end-management");
+    private void ViewFullDetails(object dataItem)
+    {
+         var app = (HeroHubApplicationGridDto)dataItem;
+         navigationManager.NavigateTo($"/wizard/application-steps/{app.ApplicationID}", true);
+    }
+}

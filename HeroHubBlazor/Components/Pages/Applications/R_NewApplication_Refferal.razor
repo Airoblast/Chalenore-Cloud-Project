@@ -1,0 +1,1500 @@
+@layout ApplicationLayout
+@page "/apply/{refferalGuid:guid}"
+
+@using System.ComponentModel.DataAnnotations
+@using HeroHubBlazor.Components.Layout
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.Dealers
+@using SharedModels.DTO.Experian
+@using SharedModels.DTO.Refferals
+@using SharedModels.DTO.Rules
+@using SharedModels.Modles
+@using System.Globalization
+
+@inject NavigationManager Navigation
+@inject IJSRuntime js
+@inject RestClient _restClient
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject NavigationManager navigationManager
+
+<div class="min-h-screen bg-gray-50 dark:bg-gray-900 font-sans transition-colors duration-300">
+    @* Adaptive Header *@
+    <div class="bg-gradient-to-br from-blue-800 to-blue-600 text-white px-4 py-8 sm:py-12 shadow-md">
+        <div class="max-w-7xl mx-auto text-center">
+            <h1 class="text-2xl sm:text-4xl lg:text-5xl font-extrabold mb-2 tracking-tight">New Loan Application</h1>
+            <p class="text-sm sm:text-lg font-light opacity-90">Start a new application for a client quickly and securely.</p>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6 pb-12">
+        @if (!showMainContent)
+        {
+            @* Verification Modal - Optimized for Mobile *@
+            <div class="fixed inset-0 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl p-6 sm:p-8 w-full max-w-md transform transition-all">
+                    <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2">
+                        <span class="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg">🛡️</span>
+                        Verification & Consent
+                    </h2>
+                    @if (ReferrerModel != null && !string.IsNullOrEmpty(ReferrerModel.FirstName))
+                    {
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6 px-1">
+                            Referred by: <span class="font-semibold text-blue-600">@ReferrerModel.FirstName</span>
+                        </p>
+                    }
+
+                    <EditForm Model="@quickCheckModel" OnValidSubmit="VerifyAndProceed">
+                        <DataAnnotationsValidator />
+                        <div class="space-y-5">
+                            <div class="relative">
+                                <label class="block text-gray-700 dark:text-gray-300 text-sm font-bold mb-2 tracking-wide" for="id_number">
+                                    Customer RSA ID Number
+                                </label>
+                                <div class="relative group">
+                                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                        <span class="text-gray-400 group-focus-within:text-blue-500 transition-colors">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+                                            </svg>
+                                        </span>
+                                    </div>
+
+                                    <InputText @bind-Value="quickCheckModel.IdNumber"
+                                               id="id_number"
+                                               maxlength="13"
+                                               placeholder="e.g., 9012315000087"
+                                               class="block w-full pl-10 pr-3 py-4 text-lg font-mono bg-white dark:bg-gray-800 border-2 border-gray-300 dark:border-gray-600 rounded-xl leading-5 placeholder-gray-400 focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-600 dark:focus:border-blue-400 transition-all shadow-sm text-gray-900 dark:text-white" />
+                                </div>
+                                <ValidationMessage For="@(() => quickCheckModel.IdNumber)" class="text-red-500 text-xs mt-2 font-semibold" />
+                            </div>
+
+                            <div class="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl">
+                                <DxCheckBox @bind-Checked="quickCheckModel.HasConsented" CssClass="items-start">
+                                    <span class="text-sm text-gray-700 dark:text-gray-300 leading-tight">
+                                        I agree to the Privacy Policy and consent to a Credit Check.
+                                    </span>
+                                </DxCheckBox>
+                                <ValidationMessage For="@(() => quickCheckModel.HasConsented)" class="text-red-500 text-xs mt-1" />
+                            </div>
+
+                            <button type="submit" class="btn-primary w-full" disabled="@isLoading">
+                                @(isLoading ? "Processing..." : "Continue")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        }
+        else
+        {
+            @if (isDeclined)
+            {
+                @* Decline State *@
+                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 sm:p-10 max-w-lg mx-auto border border-red-100 dark:border-red-900/30 text-center">
+                    <div class="w-20 h-20 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-6 text-red-600">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">Application Declined</h2>
+                    <p class="text-gray-600 dark:text-gray-400 mb-6">@declineReason</p>
+                    <button @onclick="ReloadPage" class="btn-light w-full">Close</button>
+                </div>
+            }
+            else if (isSuccess)
+            {
+                @* Success State *@
+                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 sm:p-10 max-w-lg mx-auto border border-green-100 dark:border-green-900/30 text-center">
+                    <div class="w-20 h-20 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-6 text-green-600">
+                        <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-900 dark:text-white mb-2">Application Approved</h2>
+                    <p class="text-gray-600 dark:text-gray-400 mb-6">
+                        Your application has been submitted successfully. More information will follow shortly via WhatsApp or SMS.
+                    </p>
+                    <button @onclick="ReloadPage" class="btn-success w-full">
+                        Finish
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="grid grid-cols-1 lg:grid-cols-1 gap-6 lg:gap-8">
+                    @* Left Column: History Data *@
+                   @*  <div class="lg:col-span-5 space-y-6">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 overflow-hidden">
+                            <h2 class="text-lg font-bold text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-700 pb-4 mb-4 flex items-center gap-2">
+                                <span class="w-2 h-6 bg-yellow-400 rounded-full"></span> Previous Application Data
+                            </h2>
+
+                            @if (previousApplication != null)
+                            {
+                                <div class="space-y-4">
+                                    <div class="bg-gray-50 dark:bg-gray-700/50 p-4 rounded-xl">
+                                        <p class="text-xs font-semibold text-gray-500 uppercase">Client Name</p>
+                                        <p class="text-lg font-bold text-blue-600 dark:text-blue-400">@previousApplication.Name @previousApplication.Surname</p>
+                                    </div>
+
+                                    <div class="grid grid-cols-2 gap-4">
+                                        <div class="p-3 border border-gray-100 dark:border-gray-700 rounded-lg">
+                                            <p class="text-[10px] uppercase font-bold text-gray-400">Net Salary</p>
+                                            <p class="font-mono font-bold text-sm">@previousApplication.Salary.ToString("C0")</p>
+                                        </div>
+                                        <div class="p-3 border border-gray-100 dark:border-gray-700 rounded-lg">
+                                            <p class="text-[10px] uppercase font-bold text-gray-400">Cell</p>
+                                            <p class="font-mono font-bold text-sm">@previousApplication.CellNumber</p>
+                                        </div>
+                                    </div>
+
+                                    <button @onclick="SubmitPreviousApplication" class="btn-success w-full">
+                                        Copy Previous Data
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="text-center py-12">
+                                    <div class="text-4xl mb-2 opacity-20">🔎</div>
+                                    <p class="text-gray-400 text-sm">No record found for ID: @quickCheckModel.IdNumber</p>
+                                </div>
+                            }
+                        </div>
+                    </div> *@
+
+                    @* Right Column: Main Form - Fixed for Mobile *@
+                    <div class="lg:col-span-7 space-y-6">
+                        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6 space-y-6 border border-gray-200 dark:border-gray-700">
+                            <h2 class="text-xl font-bold text-gray-800 dark:text-white pb-3 border-b-2 border-blue-500 mb-2">
+                                Start New Application
+                            </h2>
+
+                            <EditForm Model="@newApplication" OnValidSubmit="SubmitNewApplication" class="space-y-6">
+                                <DataAnnotationsValidator />
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+                                    @* Name & Surname *@
+                                    <div class="flex flex-col">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300" for="new_name">Name</label>
+                                        <DxTextBox @bind-Text="newApplication.Name" InputId="new_name" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.Name)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+                                    <div class="flex flex-col">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300" for="new_surname">Surname</label>
+                                        <DxTextBox @bind-Text="newApplication.Surname" InputId="new_surname" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.Surname)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+
+                                    @* Cell Number - Full width on small screens *@
+                                    <div class="sm:col-span-2 flex flex-col">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300" for="new_cell">Cell Number</label>
+                                        <DxTextBox @bind-Text="newApplication.CellNumber" InputId="new_cell" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.CellNumber)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+
+                                    @* Employment & Salary *@
+                                    <div class="flex flex-col">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300" for="emp_status">Employment Status</label>
+                                        <DxComboBox Data="@EmploymentStatusOptions" @bind-Value="newApplication.EmployerStatus" InputId="emp_status" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.EmployerStatus)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+                                    <div class="flex flex-col">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300" for="new_salary">Net Salary</label>
+                                        <DxSpinEdit @bind-Value="SalaryBinding" InputId="new_salary" ShowSpinButtons="false" DisplayFormat="C0" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.Salary)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+
+                                    @* Income & Rent *@
+                                    <div class="relative">
+                                        <label class="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-1" for="new_income">Additional Income</label>
+                                        <DxSpinEdit @bind-Value="AdditionalIncomeBinding"
+                                                    InputId="new_income"
+                                                    ShowSpinButtons="false"
+                                                    DisplayFormat="C0"
+                                                    NullText="R 0"
+                                                    CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.AdditionalIncome)" class="text-red-500 text-sm mt-1" />
+                                    </div>
+                                    <div class="relative">
+                                        <label class="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-1" for="new_rent">Rent Amount</label>
+                                        <DxSpinEdit @bind-Value="RentAmountBinding"
+                                                    InputId="new_rent"
+                                                    ShowSpinButtons="false"
+                                                    DisplayFormat="C0"
+                                                    NullText="R 0"
+                                                    CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.RentAmount)" class="text-red-500 text-sm mt-1" />
+                                    </div>
+
+                                    @* Address Section *@
+                                    <div class="sm:col-span-2 flex flex-col pt-2 border-t border-gray-100 dark:border-gray-700">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300" for="new_addr">Street Address</label>
+                                        <DxTextBox @bind-Text="newApplication.Address" InputId="new_addr" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                        <ValidationMessage For="@(() => newApplication.Address)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+
+                                    @* Suburb Selection *@
+                                    <div class="sm:col-span-2 flex flex-col">
+                                        <div class="flex justify-between items-center mb-1">
+                                            <label class="text-sm font-semibold text-gray-600 dark:text-gray-300">Suburb</label>
+                                            <button type="button" @onclick="ToggleSuburbMode" class="text-[11px] text-blue-600 font-bold hover:underline">
+                                                @(IsManualSuburb ? "Select from List" : "Suburb not listed?")
+                                            </button>
+                                        </div>
+                                        @if (IsManualSuburb)
+                                        {
+                                            <DxTextBox @bind-Text="newApplication.Suburb" CssClass="w-full p-1.5 rounded-lg border border-gray-300" NullText="Type manually..." />
+                                        }
+                                        else
+                                        {
+                                            <DxComboBox Data="@Suburbs" TData="dto_SuburbCity" TValue="string" @bind-Text="@newApplication.Suburb"
+                                                        TextFieldName="Suburb" ValueFieldName="Suburb" SearchMode="ListSearchMode.AutoSearch" ListRenderMode="ListRenderMode.Virtual"
+                                                        CssClass="w-full p-1.5 rounded-lg border border-gray-300" SelectedDataItemChanged="OnSelectedFromChanged">
+                                                <Columns>
+                                                    <DxListEditorColumn FieldName="Suburb" Caption="Suburb" />
+                                                    <DxListEditorColumn FieldName="City" Caption="City" />
+                                                </Columns>
+                                            </DxComboBox>
+                                        }
+                                        <ValidationMessage For="@(() => newApplication.Suburb)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+
+                                    @* City & Postal Code *@
+                                    <div class="flex flex-col">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300">City</label>
+                                        <DxTextBox @bind-Text="newApplication.City" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                    </div>
+                                    <div class="flex flex-col">
+                                        <label class="text-sm font-semibold mb-1 text-gray-600 dark:text-gray-300">Postal Code</label>
+                                        <DxTextBox @bind-Text="newApplication.PostalCode" CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                                    </div>
+
+                                    @* Choice Groups *@
+                                    <div class="sm:col-span-2 space-y-4 pt-4">
+                                        <div class="p-3 bg-gray-50 dark:bg-gray-700/30 rounded-xl border border-gray-100 dark:border-gray-600">
+                                            <label class="block text-sm font-bold mb-3">Under or considering Debt Review?</label>
+                                            <DxRadioGroup TData="string" TValue="string" Items="@(new[] { "Yes", "No" })"
+                                                          @bind-Value="newApplication.DebtReviewChoice" Layout="RadioGroupLayout.Horizontal" />
+                                            @if (newApplication.DebtReviewChoice == "Yes")
+                                            {
+                                                <p class="text-[11px] text-red-600 font-semibold mt-2">Note: This may lead to an automatic decline.</p>
+                                            }
+                                        </div>
+
+                                        <div class="p-3 bg-gray-50 dark:bg-gray-700/30 rounded-xl border border-gray-100 dark:border-gray-600">
+                                            <label class="block text-sm font-bold mb-3">Consent to WhatsApp updates?</label>
+                                            <DxRadioGroup TData="string" TValue="string" Items="@(new[] { "Yes", "No" })"
+                                                          @bind-Value="newApplication.WhatsappChoice" Layout="RadioGroupLayout.Horizontal" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="pt-4">
+                                    <button type="submit"
+                                            class="w-full py-3 px-6 text-white font-semibold rounded-lg shadow-md transition-colors duration-200
+                                   @(newApplication.DebtReviewChoice == "Yes" || isLoading ? "bg-gray-500 cursor-not-allowed" : "bg-blue-600 hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50")"
+                                            disabled="@(isLoading || string.IsNullOrEmpty(newApplication.DebtReviewChoice) || newApplication.DebtReviewChoice == "Yes")">
+                                        @(isLoading ? "Processing Application..." : "Submit New Application")
+                                    </button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+<style>
+    /* Global fixes for DevExpress mobile appearance */
+    .w-full p-1.5 rounded-lg border border-gray-300 {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+    }
+
+        .w-full p-1.5 rounded-lg border border-gray-300 .dxbl-input {
+            padding: 0.75rem 1rem !important; /* Larger touch area */
+            font-size: 16px !important; /* Prevent iOS zoom */
+            background-color: transparent !important;
+        }
+
+    /* Remove Spin Buttons */
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+
+    input[type=number] {
+        -moz-appearance: textfield;
+    }
+
+    /* Fix radio group alignment */
+    .dxbl-radio-group {
+        display: flex;
+        gap: 2rem;
+    }
+
+    /* Local Button Styles for Older Browsers */
+    .btn-primary {
+        background-color: #2563eb;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-primary:hover {
+            background-color: #1d4ed8;
+        }
+
+    .btn-secondary {
+        background-color: #eab308;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-secondary:hover {
+            background-color: #ca8a04;
+        }
+
+    .btn-success {
+        background-color: #16a34a;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-success:hover {
+            background-color: #15803d;
+        }
+
+    .btn-danger {
+        background-color: #dc2626;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-danger:hover {
+            background-color: #b91c1c;
+        }
+
+    .btn-gray {
+        background-color: #6b7280;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-gray:hover {
+            background-color: #4b5563;
+        }
+
+    .btn-light {
+        background-color: #f3f4f6;
+        color: #1f2937;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-light:hover {
+            background-color: #e5e7eb;
+        }
+</style>
+
+@code {
+    [Parameter] public Guid refferalGuid { get; set; }
+
+
+    // Models
+    private QuickCheckModel quickCheckModel = new();
+    private ClientApplicationModel? previousApplication;
+    private ClientApplicationModel newApplication = new();
+
+    private ReferrerDto ReferrerModel = new();
+    // UI State
+    private bool showMainContent = false;
+    private bool isLoading = false;
+    private bool isDeclined = false; // New state for decline status
+    private bool isSuccess = false;
+    private string declineReason = string.Empty; // New state for decline reason
+    private string? currentUserID; // To store the logged-in UserID
+    List<dto_SuburbCity> Suburbs = new List<dto_SuburbCity>();
+    private bool IsManualSuburb { get; set; } = false;
+    private string dealercode = string.Empty;
+    private List<string> EmploymentStatusOptions = new List<string>
+    {
+        "Contract",
+        "Permanent",
+        "Self-employed",
+        "SASSA",
+        "Retired"
+    };
+
+    private void ToggleSuburbMode()
+    {
+        IsManualSuburb = !IsManualSuburb;
+
+        // Optional: Clear the suburb field when switching to avoid confusion.
+        // We keep City/Code in case they want to keep the auto-filled values while correcting the suburb name.
+        newApplication.Suburb = ""; 
+        StateHasChanged();
+    }
+
+    private async Task LoadReferrer()
+    {
+
+        var request = new RestRequest($"Referral/GetByGuid/{refferalGuid}", Method.Get);
+        request.AddHeader("accept", "application/json");
+        //  request.AddJsonBody(_account); // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ReferrerModel = JsonConvert.DeserializeObject<ReferrerDto>(response.Content);
+                //return MyData;
+            }
+            else
+            {
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+                // return null; // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch (HttpRequestException ex) // Catch network errors (DNS, connection issues)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+            //return null;
+        }
+        catch (JsonException ex) // Catch deserialization errors
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+            //return null;
+        }
+        catch (Exception ex) // Catch any other unexpected exceptions
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            // return null;
+        }
+
+
+
+    }
+
+    private decimal? RentAmountBinding
+    {
+        get => newApplication.RentAmount == 0 ? null : newApplication.RentAmount;
+        set => newApplication.RentAmount = value ?? 0;
+    }
+
+    private decimal? SalaryBinding
+    {
+        get => newApplication.Salary == 0 ? null : newApplication.Salary;
+        set => newApplication.Salary = value ?? 0;
+    }
+
+    private decimal? AdditionalIncomeBinding
+    {
+        get => newApplication.AdditionalIncome == 0 ? null : newApplication.AdditionalIncome;
+        set => newApplication.AdditionalIncome = value ?? 0;
+    }
+
+    // Lifecycle hook to get the UserID once
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await authStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        await LoadSuburbs();
+        await LoadReferrer();
+        // Assuming UserID is stored in a claim named "UserID"
+        //currentUserID = user.FindFirst("UserID")?.Value;
+        dealercode = ReferrerModel.DealerCode;
+        // Populate the newApplication model with the UserID for submission
+        if (!string.IsNullOrEmpty(ReferrerModel.ReferrerID.ToString()))
+        {
+            newApplication.CreatedByUserID = ReferrerModel.ReferrerID.ToString();
+        }
+    }
+    private async Task LoadSuburbs()
+    {
+
+        var request = new RestRequest("GetSuburbsFull", Method.Get);
+        request.AddHeader("accept", "application/json");
+        //  request.AddJsonBody(_account); // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                Suburbs = JsonConvert.DeserializeObject<List<dto_SuburbCity>>(response.Content);
+                //return MyData;
+            }
+            else
+            {
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+                // return null; // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch (HttpRequestException ex) // Catch network errors (DNS, connection issues)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+            //return null;
+        }
+        catch (JsonException ex) // Catch deserialization errors
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+            //return null;
+        }
+        catch (Exception ex) // Catch any other unexpected exceptions
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            // return null;
+        }
+    }
+    private async Task VerifyAndProceed()
+    {
+        isDeclined = false;
+        declineReason = string.Empty;
+        previousApplication = null;
+        isLoading = true;
+
+        // Ensure ID is available
+        if (string.IsNullOrWhiteSpace(quickCheckModel.IdNumber))
+        {
+            isLoading = false;
+            return;
+        }
+
+        await LoadApplication();
+
+        newApplication.IDNo = quickCheckModel.IdNumber;
+        isLoading = false;
+        showMainContent = true;
+        StateHasChanged();
+
+
+        // 1. Fetch Previous Application Data (REPLACING SIMULATION)
+        //  previousApplication = await _applicationService.GetLastApplicationByClientIDAsync(quickCheckModel.IdNumber);
+
+        // 2. Perform Simulated Credit Check (Retaining the simulated business logic)
+        // Check for decline based on ID number prefix
+        if (previousApplication != null)
+        {
+            if (previousApplication.Appr_Decl == null || previousApplication.Appr_Decl == "")
+            {
+                isDeclined = true;
+                declineReason = "There is currently a Application in Progress";
+                isLoading = false;
+                showMainContent = true;
+                StateHasChanged();
+                return;
+            }
+        }
+
+
+        // 3. Populate New Application model with ID and DealerCode if available
+        // This ensures the IDNo is passed to the new application form.
+
+        // Optionally fetch and set the DealerCode from the user's profile or config here if needed
+        // newApplication.DealerCode = "...";
+
+        return;
+
+    }
+
+    private async Task OnSelectedFromChanged(SelectedDataItemChangedEventArgs<dto_SuburbCity> args)
+    {
+        if (args.DataItem != null)
+        {
+            newApplication.Suburb = args.DataItem.Suburb;
+            newApplication.City = args.DataItem.City;
+            newApplication.PostalCode = args.DataItem.PostalCode;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<RuleEngineResult> RunRuleEngin(int ApplicationID, string CheckName)
+    {
+
+        var request = new RestRequest($"ProcessApplication?applicationID={ApplicationID}&CheckName={CheckName}", Method.Post);
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        //  request.AddJsonBody(_account);
+        // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await _restClient.ExecuteAsync(request);
+
+            // Deserializes to the new, larger DTO (assuming it was updated correctly in LoanApplication.cs)
+            return JsonConvert.DeserializeObject<RuleEngineResult>(response.Content);
+
+            //return MyData;
+
+        }
+        catch (HttpRequestException ex) // Catch network errors (DNS, connection issues)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+            return null;
+        }
+        catch (JsonException ex) // Catch deserialization errors
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+            return null;
+        }
+        catch (Exception ex) // Catch any other unexpected exceptions
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            return null;
+        }
+    }
+
+
+    private async Task LoadApplication()
+    {
+
+        var request = new RestRequest("GetLastApplicationByClientID?ClientID=" + quickCheckModel.IdNumber, Method.Get);
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        //  request.AddJsonBody(_account);
+        // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                // Deserializes to the new, larger DTO (assuming it was updated correctly in LoanApplication.cs)
+                var result = JsonConvert.DeserializeObject<ClientApplicationModel>(response.Content);
+                previousApplication = result;
+                //return MyData;
+            }
+            else
+            {
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+                // return null;
+                // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch (HttpRequestException ex) // Catch network errors (DNS, connection issues)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+            //return null;
+        }
+        catch (JsonException ex) // Catch deserialization errors
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+            //return null;
+        }
+        catch (Exception ex) // Catch any other unexpected exceptions
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            // return null;
+        }
+    }
+
+    private async Task SubmitPreviousApplication()
+    {
+        if (previousApplication != null)
+        {
+            // Set IDNo for submission
+            newApplication.Suburb = previousApplication.Suburb;
+            newApplication.CellNumber = previousApplication.CellNumber;
+            newApplication.IDNo = quickCheckModel.IdNumber ?? string.Empty;
+            newApplication.Name = previousApplication.Name;
+            newApplication.Surname = previousApplication.Surname;
+            newApplication.Address = previousApplication.Address;
+            newApplication.City = previousApplication.City;
+            newApplication.PostalCode = previousApplication.PostalCode;
+            newApplication.Salary = previousApplication.Salary;
+            newApplication.AdditionalIncome = previousApplication.AdditionalIncome;
+
+        }
+    }
+
+    private async Task SubmitNewApplicationOld()
+    {
+
+        if (isLoading) return;
+
+        isLoading = true;
+        StateHasChanged();
+        try
+        {
+            // Set IDNo and UserID before submission (these are not captured on the small form)
+            newApplication.IDNo = quickCheckModel.IdNumber ?? string.Empty;
+
+            cls_Globals _clG = new cls_Globals();
+            string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
+            newApplication.CreatedByUserID = UserID;
+
+            newApplication.DealerCode = dealercode;
+
+
+            // Check Debt Review status before submission (Business Rule Enforcement)
+            if (newApplication.DebtReviewChoice == "Yes")
+            {
+                isDeclined = true;
+                declineReason = "Cannot submit application for a client currently under debt review.";
+                showMainContent = true;
+                StateHasChanged();
+                return;
+            }
+            bool experianstatus = await Checkexperian();
+            if (experianstatus == false)
+            {
+                isDeclined = true;
+                declineReason = "Applications cannot be submitted at this time because the Experian service is currently offline. Please try again in a few minutes.";
+                showMainContent = true;
+                StateHasChanged();
+                return;
+            }
+
+            // Logic to submit the new application data.
+            await SubmitApplicationData(newApplication);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error submitting application: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "An unexpected error occurred. Please try again.");
+        }
+        finally
+        {
+            // 3. Re-enable button (unless navigated away)
+            isLoading = false;
+            StateHasChanged();
+        }
+
+    }
+    private async Task<bool> Checkexperian()
+    {
+        RestClientOptions options;
+
+        var request = new RestRequest($"PingExperianServer", Method.Get);
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            var UserProfile = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+            if (UserProfile.Message.Contains("Experian Server is Online"))
+            {
+                return true;
+            }
+            else
+            {
+
+                return false;
+            }
+            //return UserProfile.Data;
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+            return false;
+
+        }
+    }
+
+
+    private async Task<string> LoadUserDataAsync(string UserID)
+    {
+        RestClientOptions options;
+
+        var request = new RestRequest($"GetUserAsync?UserID={UserID}", Method.Get);
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            var UserProfile = JsonConvert.DeserializeObject<UserProfileDto>(response.Content);
+            if(UserProfile.RepID != "")
+            {
+                return UserProfile.RepID;
+            }
+            else if ( UserProfile.DealerID != "")
+            {
+                return UserProfile.DealerID;
+            }
+            else
+            {
+                return UserProfile.ConsultentID;
+            }
+            return UserProfile.ConsultentID;
+
+
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+            return string.Empty;
+
+        }
+    }
+
+    private async Task ReloadPage()
+    {
+        navigationManager.NavigateTo(navigationManager.Uri, forceLoad: true);
+    }
+
+    private async Task SubmitNewApplication()
+    {
+        if (isLoading) return;
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            // 1. Prepare Data
+            newApplication.IDNo = quickCheckModel.IdNumber ?? string.Empty;
+            newApplication.DealerCode = dealercode;
+            newApplication.ReferrerGuid = refferalGuid;
+            cls_Globals _clG = new cls_Globals();
+            string UserID = ReferrerModel.ReferrerID.ToString();
+            newApplication.CreatedByUserID = UserID;
+
+            // 2. Pre-Checks (Client Side only)
+            if (newApplication.DebtReviewChoice == "Yes")
+            {
+                isDeclined = true;
+                declineReason = "Cannot submit application for a client currently under debt review.";
+                showMainContent = true;
+                isLoading = false;
+                StateHasChanged();
+                return;
+            }
+
+            // 3. Prepare DTO
+            SubmitApplicationRequestDto requestDto = new SubmitApplicationRequestDto
+        {
+            ApplicationData = newApplication,
+            UserID = UserID,
+            DealerCode = dealercode
+            
+            
+        };
+            string output = JsonConvert.SerializeObject(requestDto,
+             Newtonsoft.Json.Formatting.None,
+                             new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+            // 4. Call the Single Endpoint
+            var request = new RestRequest("SubmitFullApplication", Method.Post);
+            //  request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddJsonBody(requestDto);
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<int>>(response.Content);
+
+                if (result.Success)
+                {
+                    // Success! Navigate to next screen
+                    await SubmitNotification(result.Data.ToString());
+                    isSuccess = true;
+                    showMainContent = true; // Ensures we are in the main content area to show the message
+                    isLoading = false;
+                    StateHasChanged();
+                    // navigationManager.NavigateTo($"/accept-installment/" + result.Data.ToString(), true);
+                }
+                else
+                {
+                    // Logic Failure (Rule failed, or Experian failed)
+                    // The server rolled back, so we show the error and stay here/show decline
+                    if (result.Message.Contains("Failed")) // Simple check, refine based on your error messages
+                    {
+                        isDeclined = true;
+                        declineReason = result.Message;
+                        showMainContent = true; 
+                    }
+                    else
+                    {
+                        await js.InvokeVoidAsync("alert", "Submission failed: " + result.Message);
+                    }
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Server Error: " + response.StatusDescription);
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "An unexpected error occurred: " + ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+     private async Task SubmitNotification(string ApplicationID)
+    {
+        // var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        // if (!session.Success)
+        // {
+        //     navigationManager.NavigateTo("/account/login");
+        // }
+        var request = new RestRequest($"PostApplicationNotification?ApplicationID={ApplicationID}&TemplateName={"HUB APP quick check approved"}&CellNo={"123"}&Button={true}&Par1={"1234"}", Method.Post);
+       // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+            }
+        }
+        catch
+        {
+
+        }
+    }
+
+
+
+    private async Task SubmitApplicationData(ClientApplicationModel applicationToSubmit)
+    {
+
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+        }
+        string output = JsonConvert.SerializeObject(applicationToSubmit,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        var request = new RestRequest("PostNewApplication", Method.Post);
+       // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(applicationToSubmit);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<int> additionalInfo = JsonConvert.DeserializeObject<ServiceResponse<int>>(response.Content);
+                if (additionalInfo.Success == true)
+                {
+                    await AddLog(additionalInfo.Data);
+
+                    //////////// Check Experian Score
+                    ///
+                    RuleEngineResult _ApplicationRulesResultPre = new RuleEngineResult();
+                    _ApplicationRulesResultPre = await RunRuleEngin(additionalInfo.Data, "Pre-Credit Check");
+                    if (_ApplicationRulesResultPre.Passed == false)
+                    {
+                        // await js.InvokeVoidAsync("alert", _ApplicationRulesResultPre.Reason);
+                        // navigationManager.NavigateTo($"/", true);
+                        isDeclined = true;
+                        declineReason = _ApplicationRulesResultPre.Reason;
+                        return;
+                    }
+                    else
+                    {
+                        //await js.InvokeVoidAsync("alert", additionalInfo.Message);
+                        // navigationManager.NavigateTo($"/", true);
+                    }
+
+                    GetPersonScore_Request _Request = new GetPersonScore_Request();
+                    _Request.IdNumber = quickCheckModel.IdNumber;
+                    _Request.ApplicationID = additionalInfo.Data.ToString();
+                    bool QuickCheck = await CheckExperianQuickCheck(_Request);
+
+
+                    ///////////////Precheck Application Rules
+                    ///
+                    if (QuickCheck)
+                    {
+                        RuleEngineResult _ApplicationRulesResultScorecardLookup = new RuleEngineResult();
+                        _ApplicationRulesResultScorecardLookup = await RunRuleEngin(additionalInfo.Data, "Scorecard Lookup");
+                        if (_ApplicationRulesResultScorecardLookup.Passed == false)
+                        {
+                            await js.InvokeVoidAsync("alert", _ApplicationRulesResultScorecardLookup.Reason);
+                            navigationManager.NavigateTo($"/", true);
+                            return;
+                        }
+                        else
+                        {
+                            //await js.InvokeVoidAsync("alert", additionalInfo.Message);
+                            // navigationManager.NavigateTo($"/", true);
+                        }
+                    }
+
+
+                    ///////////////Pull Full Credit Report
+                    Gender gender = GetGenderFromId(quickCheckModel.IdNumber);
+                    NS_Request _Request1 = new NS_Request();
+                    _Request1.Address1 = applicationToSubmit.Address;
+                    _Request1.Address2 = applicationToSubmit.City;
+                    _Request1.Address3 = applicationToSubmit.Suburb;
+                    _Request1.Identity_number = quickCheckModel.IdNumber;
+                    _Request1.Forename = applicationToSubmit.Name;
+                    _Request1.Surname = applicationToSubmit.Surname;
+                    _Request1.CellTelNo = applicationToSubmit.CellNumber;
+                    _Request1.DateOfBirth = GetDateOfBirthFromIdstring(quickCheckModel.IdNumber);
+                    _Request1.Gender = gender.ToString();
+                    _Request1.ClientRef = additionalInfo.Data.ToString();
+                    _Request1.PostalCode = applicationToSubmit.PostalCode;
+                    bool FullReport = await CheckExperianFullCheck(_Request1, additionalInfo.Data.ToString());
+                    //Task.Delay(1000).Wait();
+                    ///////////////Precheck Application Rules
+                    ///
+                    // await js.InvokeVoidAsync("alert", FullReport);
+                    if (FullReport)
+                    {
+                        // Task.Delay(1000).Wait();
+                        ///////////////Preapproval Application Rules
+                        // await js.InvokeVoidAsync("alert", additionalInfo.Data.ToString());
+                        // DealerDto dealer = new DealerDto();
+                         decimal totalincome = 0;
+                        var authState = await authStateProvider.GetAuthenticationStateAsync();
+                        var user = authState.User;
+                        applicationToSubmit.DealerCode = user.FindFirst("DealerCode")?.Value;
+
+                        try
+                        {
+                            
+                            await GetIntrestrate(dealercode, applicationToSubmit.Salary.ToString(), additionalInfo.Data.ToString());
+                            totalincome = applicationToSubmit.AdditionalIncome + applicationToSubmit.Salary;
+                        }
+                        catch(Exception ex)
+                        {
+                            await js.InvokeVoidAsync("alert", "Intrestrate " + ex.Message);
+                        }
+                         try
+                        {
+                             await GetPreApprovalSurplus(additionalInfo.Data.ToString(), totalincome.ToString());
+                        }
+                        catch(Exception ex)
+                        {
+                            await js.InvokeVoidAsync("alert", "Add Preaproval Amount " + ex.Message);
+                        }
+                    
+                       
+
+                       
+
+                        RuleEngineResult _ApplicationRulesResultSecondCBF = new RuleEngineResult();
+                        _ApplicationRulesResultSecondCBF = await RunRuleEngin(additionalInfo.Data, "Credit Bureau (Full)");
+
+
+                        if (_ApplicationRulesResultSecondCBF.Passed == false)
+                        {
+                            await js.InvokeVoidAsync("alert", _ApplicationRulesResultSecondCBF.Reason);
+                            navigationManager.NavigateTo($"/", true);
+                            return;
+                        }
+                        else
+                        {
+                            //await js.InvokeVoidAsync("alert", additionalInfo.Message);
+                        }
+                    }
+
+                    navigationManager.NavigateTo($"/accept-installment/" + additionalInfo.Data.ToString(), true);
+                }
+                //return MyData;
+            }
+            else
+            {
+                ServiceResponse<bool> additionalInfo = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                await js.InvokeVoidAsync("alert", additionalInfo.Message);
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+                // return null;
+                // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch (HttpRequestException ex) // Catch network errors (DNS, connection issues)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+            //return null;
+        }
+        catch (JsonException ex) // Catch deserialization errors
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+            //return null;
+        }
+        catch (Exception ex) // Catch any other unexpected exceptions
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            await js.InvokeVoidAsync("alert", ex.Message);
+            // return null;
+        }
+    }
+
+    private async Task<bool> CheckExperianQuickCheck(GetPersonScore_Request requestJson)
+    {
+        // var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        // if (!session.Success)
+        // {
+        //     navigationManager.NavigateTo("/account/login");
+        // }
+        var request = new RestRequest("CreditGetPersonScore", Method.Post);
+      //  request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(requestJson);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+                return true;
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<bool> GetIntrestrate(string Dlr_Type, string NettIncome, string ApplicationID)
+    {
+        // var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        // if (!session.Success)
+        // {
+        //     navigationManager.NavigateTo("/account/login");
+        // }
+        var request = new RestRequest($"GetInterestRate?dlrType={Dlr_Type}&nettIncome={NettIncome}&ApplicationID={ApplicationID}", Method.Get);
+       // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+                return true;
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<bool> GetPreApprovalSurplus(string ApplicationID, string Sallery)
+    {
+        // var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        // if (!session.Success)
+        // {
+        //     navigationManager.NavigateTo("/account/login");
+        // }
+        var request = new RestRequest($"UpdatePreApprovalSurplus/{ApplicationID}/{Sallery}", Method.Post);
+       // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+                return true;
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<bool> CheckExperianFullCheck(NS_Request requestJson, string ApplicationID)
+    {
+        // var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        // if (!session.Success)
+        // {
+        //     navigationManager.NavigateTo("/account/login");
+        // }
+        var request = new RestRequest($"FullCreditReport?ApplicationID={ApplicationID}", Method.Post);
+        //request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(requestJson);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+                return true;
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<DealerDto> GetDealerInfo(string DealerID)
+    {
+        // var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        // if (!session.Success)
+        // {
+        //     navigationManager.NavigateTo("/account/login");
+        // }
+        var request = new RestRequest($"GetDealer?dealerCode={DealerID}", Method.Get);
+        //request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var DealerInfo = JsonConvert.DeserializeObject<ServiceResponse<DealerDto>>(response.Content);
+                return DealerInfo.Data;
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                return null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            return null;
+        }
+    }
+
+    private async Task AddLog(decimal ApplicationID)
+    {
+        ApplicationProgressLogDto _ApplicationCreatedLog = new ApplicationProgressLogDto();
+        _ApplicationCreatedLog.ApplicationID = ApplicationID;
+        _ApplicationCreatedLog.Status = "Application Created";
+        _ApplicationCreatedLog.Notes = "New Application Created by User";
+        cls_Globals _cls = new cls_Globals();
+        string userID = await _cls.getLogedinClaim(authStateProvider, "UserID");
+        _ApplicationCreatedLog.UserID = userID ?? string.Empty;
+        _ApplicationCreatedLog.StartDate = DateTime.Now.AddSeconds(-10);
+        _ApplicationCreatedLog.EndDate = DateTime.Now;
+        _ApplicationCreatedLog.StepName = "Application Created";
+        string output = JsonConvert.SerializeObject(_ApplicationCreatedLog,
+  Newtonsoft.Json.Formatting.None,
+                  new JsonSerializerSettings
+                  {
+                      NullValueHandling = NullValueHandling.Ignore
+                  });
+        var request = new RestRequest("CreateProgressLog", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(_ApplicationCreatedLog);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            { }
+        }
+        catch { }
+
+    }
+
+    private static DateTime? GetDateOfBirthFromId(string idNumber)
+    {
+        if (string.IsNullOrWhiteSpace(idNumber) || idNumber.Length != 13 || !long.TryParse(idNumber, out _))
+        {
+            // Invalid format for a standard SA ID
+            return null;
+        }
+
+        // The date of birth is contained in the first 6 digits (YYMMDD)
+        string dateString = idNumber.Substring(0, 6);
+
+        // Try to parse the date. We use "yyMMdd" format and guess the century.
+        // SA IDs typically use the current century for dates after the year 30 (to account for older citizens),
+        // but since 1981-08-21 is before 2000, we expect it to be 19XX.
+        // DateTimeStyles.AssumeLocal will handle the date, but Calendar.TwoDigitYearMax controls the century.
+        // By default, C# handles two-digit years from Date.Now - 100 to Date.Now + 1.
+        // This usually means any year >= 30 is 20th century. We use a custom setting for robustness.
+
+        DateTime dob;
+
+        // Use a culture that doesn't interfere with date format (like InvariantCulture)
+        // and specify how to interpret the two-digit year.
+        if (DateTime.TryParseExact(
+                dateString,
+                "yyMMdd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out dob))
+        {
+            // Handle the century explicitly based on standard SA ID conventions.
+            // If the parsed year is greater than or equal to a cutoff (e.g., current year - 100),
+            // the system assumes the current century. We correct it to 19XX if necessary.
+
+            int currentYear = DateTime.Now.Year;
+            int century = dob.Year > (currentYear % 100) ? 1900 : 2000;
+
+            // An ID number date like '000101' can represent 2000-01-01 or 1900-01-01.
+            // In SA IDs, a date representing a living person born in the 20th century (1900s)
+            // will typically have a 2-digit year greater than the current 2-digit year (e.g., '81' > '25').
+
+            // Let's use a simpler logic relying on .NET's ability to interpret 'yy' correctly
+            // for the last 100 years, which is usually sufficient for ID parsing.
+            // For the example 810821, .NET correctly interprets it as 1981.
+
+            return dob;
+        }
+
+        return null; // Parsing failed for any reason
+    }
+
+    private static string GetDateOfBirthFromIdstring(string idNumber)
+    {
+        if (string.IsNullOrWhiteSpace(idNumber) || idNumber.Length != 13 || !long.TryParse(idNumber, out _))
+        {
+            // Invalid format for a standard SA ID
+            return null;
+        }
+
+        // The date of birth is contained in the first 6 digits (YYMMDD)
+        string dateString = idNumber.Substring(0, 6);
+
+        // Try to parse the date. We use "yyMMdd" format and guess the century.
+        // SA IDs typically use the current century for dates after the year 30 (to account for older citizens),
+        // but since 1981-08-21 is before 2000, we expect it to be 19XX.
+        // DateTimeStyles.AssumeLocal will handle the date, but Calendar.TwoDigitYearMax controls the century.
+        // By default, C# handles two-digit years from Date.Now - 100 to Date.Now + 1.
+        // This usually means any year >= 30 is 20th century. We use a custom setting for robustness.
+
+        DateTime dob;
+
+        // Use a culture that doesn't interfere with date format (like InvariantCulture)
+        // and specify how to interpret the two-digit year.
+        if (DateTime.TryParseExact(
+                dateString,
+                "yyMMdd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out dob))
+        {
+            // Handle the century explicitly based on standard SA ID conventions.
+            // If the parsed year is greater than or equal to a cutoff (e.g., current year - 100),
+            // the system assumes the current century. We correct it to 19XX if necessary.
+
+            int currentYear = DateTime.Now.Year;
+            int century = dob.Year > (currentYear % 100) ? 1900 : 2000;
+
+            // An ID number date like '000101' can represent 2000-01-01 or 1900-01-01.
+            // In SA IDs, a date representing a living person born in the 20th century (1900s)
+            // will typically have a 2-digit year greater than the current 2-digit year (e.g., '81' > '25').
+
+            // Let's use a simpler logic relying on .NET's ability to interpret 'yy' correctly
+            // for the last 100 years, which is usually sufficient for ID parsing.
+            // For the example 810821, .NET correctly interprets it as 1981.
+
+            return dob.ToString("yyyyMMdd");
+        }
+
+        return null; // Parsing failed for any reason
+    }
+    public enum Gender
+    {
+        U,
+        M,
+        F
+    }
+    public static Gender GetGenderFromId(string idNumber)
+    {
+        // 1. Basic validation
+        if (string.IsNullOrEmpty(idNumber) || idNumber.Length != 13)
+        {
+            return Gender.U;
+        }
+
+        // 2. Ensure all characters are digits
+        if (!idNumber.All(char.IsDigit))
+        {
+            return Gender.U;
+        }
+
+        // 3. Get the 7th character (at index 6)
+        char genderChar = idNumber[6];
+
+        // 4. Parse the character to an integer
+        if (!int.TryParse(genderChar.ToString(), out int genderDigit))
+        {
+            return Gender.U; // Should not happen if .All(char.IsDigit) passed
+        }
+
+        // 5. Determine gender
+        if (genderDigit >= 5 && genderDigit <= 9)
+        {
+            return Gender.M;
+        }
+        else if (genderDigit >= 0 && genderDigit <= 4)
+        {
+            return Gender.F;
+        }
+        else
+        {
+            return Gender.U; // Should not be possible with a single digit
+        }
+    }
+}

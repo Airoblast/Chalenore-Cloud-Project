@@ -1,0 +1,1040 @@
+@page "/upload-files/{ApplicationID}"
+@using System
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using MudBlazor
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.Modles
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject RestClient _restClient
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Upload Documents</title>
+
+<div class="upload-container">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <!-- Header Section with Title -->
+        <div class="page-header">
+            <h1 class="page-title">Upload Documents</h1>
+            <p class="page-subtitle">
+                Application ID: <span class="font-extrabold">@ApplicationID</span>
+                @if (applicationModel != null && !string.IsNullOrEmpty(applicationModel.Firstname1))
+                {
+                    <span> | Name: <span class="font-extrabold">@applicationModel.Firstname1 @applicationModel.Surname</span> | ID: <span class="font-extrabold">@applicationModel.Id_number</span></span>
+                }
+            </p>
+        </div>
+
+        @* Required Documents Card *@
+        @if (applicationModel != null && !string.IsNullOrEmpty(applicationModel.Permanent_contract))
+        {
+            <div class="alert-card bg-blue-50 border border-blue-200 rounded-2xl p-5 mb-8">
+                <h3 class="text-blue-900 font-extrabold text-sm mb-2.5 flex items-center gap-2 font-Montserrat">
+                    <span>📋</span> REQUIRED DOCUMENTS FOR: <span class="underline">@applicationModel.Permanent_contract</span>
+                </h3>
+                <ul class="list-disc list-inside space-y-1.5 text-xs text-blue-800 font-bold ml-2 font-Montserrat">
+                    @foreach (var doc in GetRequiredDocs(applicationModel.Permanent_contract))
+                    {
+                        <li>@doc</li>
+                    }
+                </ul>
+            </div>
+        }
+        else if (applicationModel == null && !isLoading)
+        {
+            <div class="alert-card bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-8">
+                <p class="text-amber-700 text-xs font-bold font-Montserrat">Loading application requirements...</p>
+            </div>
+        }
+
+        @* Add New Document Card *@
+        <div class="upload-card bg-white p-5 sm:p-8 mb-8">
+            <h2 class="section-title text-sm mb-6">
+                <span>📤</span> Add New Document
+            </h2>
+
+            <div class="space-y-6">
+                @* Document Type Selection *@
+                <div>
+                    <label class="field-label">Document Type</label>
+                    <div class="dx-input-custom">
+                        <DevExpress.Blazor.DxComboBox Data="@DocumentTypes"
+                                                      @bind-Value="@selectedDocumentType"
+                                                      NullText="Select document type..."
+                                                      CssClass="w-full" />
+                    </div>
+                </div>
+
+                @* File Selection Area *@
+                <div class="dropzone relative p-6 border-2 border-dashed border-slate-200 rounded-2xl text-center hover:border-blue-400 transition-colors bg-slate-50/50">
+                    <InputFile OnChange="LoadFiles" id="mobile-file-upload" class="hidden" />
+                    <label for="mobile-file-upload" class="cursor-pointer block">
+                        <div class="text-3xl mb-2">📄</div>
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">Drag and drop file here, or</span>
+                        <span class="text-sm font-extrabold text-blue-600 hover:text-blue-800 transition-colors">
+                            @(selectedFile != null ? selectedFile.Name : "Choose file from device")
+                        </span>
+                    </label>
+                </div>
+
+                @if (selectedFile != null)
+                {
+                    <button @onclick="SubmitImg" disabled="@isLoading" class="btn-primary-action w-full py-4 flex items-center justify-center gap-2">
+                        @if (isLoading)
+                        {
+                            <svg class="animate-spin h-4 w-4 text-slate-800" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>Uploading File...</span>
+                        }
+                        else
+                        {
+                            <span>Confirm Upload</span>
+                        }
+                    </button>
+                }
+            </div>
+        </div>
+
+        @* Responsive History Section *@
+        @if (UploadedFiles != null)
+        {
+            <div class="flex items-center justify-between mb-4 mt-10">
+                <h2 class="section-title text-sm">Upload History</h2>
+                <span class="px-3 py-1 bg-slate-100 text-slate-600 text-xs font-extrabold rounded-full font-Montserrat">
+                    @UploadedFiles.Count total files
+                </span>
+            </div>
+
+            @if (!UploadedFiles.Any())
+            {
+                <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 text-center text-slate-400 font-semibold font-Montserrat text-sm">
+                    No documents uploaded yet.
+                </div>
+            }
+            else
+            {
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    @foreach (var file in UploadedFiles)
+                    {
+                        <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 hover:shadow-md hover:border-blue-200 transition-all duration-200 flex flex-col justify-between">
+                            <div>
+                                <!-- Top header: Type & Date -->
+                                <div class="flex justify-between items-start gap-2 mb-3">
+                                    <span class="px-2.5 py-0.5 bg-blue-50 border border-blue-100 text-blue-700 text-[9px] font-black uppercase rounded font-Montserrat">
+                                        @file.DocumentType
+                                    </span>
+                                    <span class="text-[9px] text-slate-400 font-bold font-Montserrat whitespace-nowrap">
+                                        @file.DateUploaded.ToString("MMM dd, yyyy")
+                                    </span>
+                                </div>
+
+                                <!-- Center: File Icon & Name -->
+                                <div class="flex items-center gap-3 mb-4">
+                                    <div class="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-xl shrink-0">
+                                        @GetFileIcon(file.DocumentType)
+                                    </div>
+                                    <div class="min-w-0 flex-1">
+                                        <h5 class="text-slate-800 font-extrabold text-xs truncate font-Montserrat" title="@file.FileName">@file.FileName</h5>
+                                        <p class="text-[9px] text-slate-400 font-bold font-Montserrat">@file.DateUploaded.ToString("HH:mm")</p>
+                                    </div>
+                                </div>
+
+                                <!-- Error Box -->
+                                @if (isAdmin && !string.IsNullOrEmpty(file.ErrorMessage))
+                                {
+                                    <p class="text-[9px] text-red-500 font-bold mb-3 bg-red-50 border border-red-100 px-2 py-1 rounded">@file.ErrorMessage</p>
+                                }
+
+                                <!-- Surname Mismatch Box -->
+                                @if (isAdmin && IsBankStatement(file.DocumentType) && IsSurnameMismatch(file))
+                                {
+                                    <div class="mb-4 bg-amber-50/50 border border-amber-200 rounded-xl p-3">
+                                        <p class="text-[10px] font-extrabold text-amber-805 mb-2 flex items-center gap-1">
+                                            <span>⚠️</span> Surname Mismatch
+                                        </p>
+                                        <div class="flex flex-col gap-2">
+                                            <input type="text" @bind="surnameCorrectionValue"
+                                                   class="w-full px-2.5 py-1.5 text-[10px] border border-slate-200 rounded-lg focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 font-bold text-slate-700"
+                                                   placeholder="Correct surname" disabled="@isSurnameSaving" />
+                                            <button @onclick="SaveSurnameAndResubmit" disabled="@isSurnameSaving"
+                                                    class="w-full py-1.5 text-[9px] font-extrabold text-white bg-amber-500 hover:bg-amber-600 rounded-lg transition-all disabled:opacity-50 flex items-center justify-center gap-1 uppercase">
+                                                @if (isSurnameSaving)
+                                                {
+                                                    <span>Saving...</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>Save & Resubmit</span>
+                                                }
+                                            </button>
+                                        </div>
+                                        @if (surnameSaveMessage != null)
+                                        {
+                                            <p class="mt-2 text-[9px] font-bold @(surnameSaveSuccess == true ? "text-green-600" : "text-red-600")">
+                                                @surnameSaveMessage
+                                            </p>
+                                        }
+                                    </div>
+                                }
+                            </div>
+
+                            <!-- Actions Row -->
+                            <div class="border-t border-slate-100 pt-3 mt-4 flex items-center justify-between gap-2">
+                                <button @onclick="() => ViewFile(file.URL)" class="btn-light flex-1 py-1.5 text-[10px] text-center justify-center flex items-center">
+                                    View File
+                                </button>
+                                @if (isAdmin && !string.IsNullOrEmpty(file.ErrorMessage) && !IsBankStatement(file.DocumentType))
+                                {
+                                    <button @onclick="() => OverrideError(file.FileId)" class="btn-orange-action py-1.5 px-3 text-[9px]">
+                                        Override
+                                    </button>
+                                }
+                                @if (CanShowResubmitOCR(file))
+                                {
+                                    <button @onclick="() => ResubmitOCR(file.FileId)" class="btn-success-action py-1.5 px-3 text-[9px]">
+                                        Resubmit
+                                    </button>
+                                }
+                                @if (canDelete && !IsRestrictedFile(file.FileName, file.DocumentType))
+                                {
+                                    <button @onclick="() => DeleteFile(file.FileId)" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-100 shrink-0">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <div class="flex flex-col items-center justify-center py-12">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Medium" Indeterminate="true" />
+                <p class="mt-3 text-slate-500 font-bold font-Montserrat text-xs">Loading uploaded files history...</p>
+            </div>
+        }
+
+        @* SASSA Letter warning banner *@
+        @if (IsSassaUnder60() && !HasSassaLetter)
+        {
+            <div class="mt-6 bg-amber-50 border border-amber-350 rounded-2xl p-4 flex items-start gap-3">
+                <span class="text-2xl">⚠️</span>
+                <div class="font-Montserrat">
+                    <p class="font-extrabold text-amber-900 text-sm">SASSA Letter Required</p>
+                    <p class="text-xs text-amber-800 font-bold mt-1">This applicant is under 60 with SASSA employment type. A <strong>SASSA Letter</strong> must be uploaded before proceeding to the next step.</p>
+                </div>
+            </div>
+        }
+
+        @* Navigation Row *@
+        <div class="mt-8 flex flex-col sm:flex-row justify-center sm:justify-start gap-3">
+            <button @onclick="GoBack" class="btn-back flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                Back
+            </button>
+            <button @onclick="ProceedToNextStep" class="btn-success-action flex items-center gap-2 py-3 px-6 text-xs uppercase font-extrabold tracking-wider">
+                Proceed to Next Step
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                </svg>
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .upload-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 2.5rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .section-title {
+        font-size: 1rem !important;
+        font-weight: 850 !important;
+        color: #0c2b4c !important;
+        border-bottom: 2px solid #facc15;
+        padding-bottom: 0.25rem;
+        display: inline-block;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .field-label {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 700 !important;
+        font-size: 0.75rem !important;
+        color: #475569 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        margin-bottom: 0.35rem !important;
+        display: block;
+    }
+
+    .upload-card {
+        border-radius: 1.25rem !important;
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.006) !important;
+    }
+
+    /* DevExpress ComboBox Custom Styling */
+    .dx-input-custom .dxbl-input-edit-container {
+        border-radius: 0.75rem !important;
+        border: 1px solid #cbd5e1 !important;
+        background-color: #ffffff !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 600 !important;
+        transition: all 0.2s ease-in-out !important;
+        padding: 0.25rem 0.5rem !important;
+    }
+
+    .dx-input-custom .dxbl-input-edit-container:focus-within {
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    /* Premium Buttons */
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        padding: 0.75rem 1.5rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 750 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-primary-action:hover {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-success-action {
+        background-color: #10b981 !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 750 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-success-action:hover {
+        background-color: #059669 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-orange-action {
+        background-color: #f97316 !important;
+        color: white !important;
+        padding: 0.5rem 1rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(249, 115, 22, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.7rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-orange-action:hover {
+        background-color: #ea580c !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-back {
+        background-color: #ffffff !important;
+        color: #475569 !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #e2e8f0 !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+        transition: all 0.2s !important;
+        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+    }
+
+    .btn-back:hover {
+        background-color: #f8fafc !important;
+        border-color: #cbd5e1 !important;
+        color: #0f172a !important;
+    }
+
+    .btn-light {
+        background-color: #f1f5f9 !important;
+        color: #334155 !important;
+        padding: 0.5rem 1rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        transition: all 0.2s !important;
+        border: 1px solid #e2e8f0 !important;
+        font-size: 0.7rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-light:hover {
+        background-color: #e2e8f0 !important;
+    }
+</style>
+
+
+@code {
+    [Parameter]
+    public string? ApplicationID { get; set; }
+
+    private bool isAdmin = false;
+    private List<string> DocumentTypes
+    {
+        get
+        {
+            var types = new List<string>
+            {
+                "Bank Statements",
+                "ID Document",
+                "Selfie With ID",
+                "Spouse/Other Bank statement",
+                "Other"
+            };
+
+            if (applicationModel?.Permanent_contract == "Self-employed")
+            {
+                // Business-related docs only for self-employed
+                if (!types.Contains("Business Bank Statements")) types.Add("Business Bank Statements");
+                if (!types.Contains("Company Registration Document")) types.Add("Company Registration Document");
+                if (!types.Contains("Letter of Drawings from Accounting Officer")) types.Add("Letter of Drawings from Accounting Officer");
+            }
+            else if (applicationModel?.Permanent_contract == "SASSA")
+            {
+                // SASSA Letter only for SASSA recipients
+                if (!types.Contains("SASSA Letter")) types.Add("SASSA Letter");
+            }
+            else
+            {
+                if (!types.Contains("Pay Slips / Letter from employer")) types.Add("Pay Slips / Letter from employer");
+            }
+
+            return types;
+        }
+    }
+    private string? selectedDocumentType;
+    private List<UploadedFileDto> UploadedFiles = new();
+    private DxUpload dxUpload; // Reference to the DxUpload component
+    private List<UploadFileInfo> filesToUpload = new(); // Stores info about selected files
+    private ApplicationImageDtoUpload ApplicationimgDto = new ApplicationImageDtoUpload();
+    ApplicationImageDtoUpload _file = new ApplicationImageDtoUpload();
+    private IBrowserFile selectedFile;
+    private bool isLoading = false;
+    private const long MaxFileSize = 20971520;
+    private AdditionalInfoFormDto applicationModel;
+    private bool canDelete = false;
+    private bool canResubmitOCR = false;
+    private string surnameCorrectionValue = "";
+    private bool isSurnameSaving = false;
+    private string? surnameSaveMessage = null;
+    private bool? surnameSaveSuccess = null;
+
+    public class AccessTokenResponse
+    {
+        public int Id { get; set; }
+        public Guid Token { get; set; }
+        public long ApplicationId { get; set; }
+        public DateTime ExpiryDate { get; set; }
+    }
+
+
+    private List<string> GetRequiredDocs(string status)
+    {
+        return status switch
+        {
+            "Contract" => new() { "3 months bank statements", "Pay slip/letter from employer", "ID document" },
+            "Permanent" => new() { "3 months bank statements", "Pay slip/letter from employer", "ID document" },
+            "Self-employed" => new() { "3 months Personal bank statements", "ID document", "6 months Business bank statements", "Company Registration Document", "Letter of Drawings from Accounting Officer" },
+            "SASSA" => new() { "3 months bank statements", "ID document", "SASSA Letter (for customers under 60 years old)" },
+            "Retired" => new() { "3 months bank statements", "ID document" },
+            _ => new() { "ID Document", "Bank Statements" } // Default fallback
+        };
+    }
+
+    private void OnFilesChanged(IEnumerable<UploadFileInfo> files)
+    {
+        filesToUpload = files.ToList();
+        StateHasChanged(); // Notify the component to re-render if needed
+    }
+
+    private async Task ViewFile(string url)
+    {
+        if (!string.IsNullOrEmpty(url))
+        {
+            // Opens the URL in a new browser tab
+            await js.InvokeVoidAsync("open", url, "_blank");
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "No URL available for this file.");
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        // Dummy data for demonstration. In a real application, this would come from an API call.
+
+    }
+    protected async override Task OnInitializedAsync()
+    { 
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        if (ApplicationID.Contains("-"))
+        {
+            await  GetApplicationIdFromToken(ApplicationID);
+        }
+        // Dummy data for demonstration. In a real application, this would come from an API call.
+        await LoadApplicationDetails();
+        surnameCorrectionValue = applicationModel?.Surname ?? "";
+        await CheckApplicationFiles();
+        cls_Globals _clG = new cls_Globals();
+        string Roll = await _clG.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if ( applicationModel.DataCapturedDate == null)
+        {
+            canDelete = true;
+        }
+        if(Roll == "Admin" || Roll == "Support" || Roll == "Rep")
+        {
+            isAdmin = true;
+            canDelete = true;
+            canResubmitOCR = true;
+        }
+        StateHasChanged();
+    }
+
+     private async Task GetApplicationIdFromToken(string Token )
+    {
+        var request = new RestRequest($"ApplicationAccessTokens/{Token}", Method.Get);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var tokenData = JsonConvert.DeserializeObject<AccessTokenResponse>(response.Content);
+                if (tokenData != null) ApplicationID = tokenData.ApplicationId.ToString();
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"Token error: {ex.Message}"); }
+    }
+
+    private async Task LoadApplicationDetails()
+    {
+        // NOTE: Verify this endpoint matches your API. 
+        // We need to get the application by ID to read the 'EmployerStatus'
+        var request = new RestRequest($"GetApplicationDetails?ApplicationID={ApplicationID}", Method.Get);
+        
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                // Deserialize into the model that contains EmployerStatus
+                applicationModel = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+                StateHasChanged(); 
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading application details: {ex.Message}");
+        }
+    }
+
+      private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+    private string GetUploadUrl()
+    {
+        // Use the base address of your RestClient or a configured API URL
+        var baseUri = _restClient.Options.BaseUrl;
+        return new Uri(baseUri, "/CreateApplicationImgAsync").ToString();
+    }
+
+    private async Task OnFileUploadStart(FileUploadStartEventArgs args)
+    {
+        // Validation: Ensure a document type is selected.
+        if (string.IsNullOrEmpty(selectedDocumentType))
+        {
+            args.Cancel = true; // Stop the upload
+            await js.InvokeVoidAsync("alert", "Please select a document type before choosing a file.");
+            return;
+        }
+
+        // Add the authentication token to the request header
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success)
+        {
+            args.RequestHeaders["Authorization"] = "Bearer " + session.Value.Token;
+        }
+
+        // Add our other parameters to the form data
+        args.RequestData["ApplicationID"] = ApplicationID;
+        args.RequestData["DocumentType"] = selectedDocumentType;
+    }
+
+    private async Task CheckApplicationFiles()
+    {
+        var request = new RestRequest($"/GetApplicationFiles/{ApplicationID}/files", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        //  request.AddJsonBody(_account); // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<List<UploadedFileDto>> additionalFiles = JsonConvert.DeserializeObject<ServiceResponse<List<UploadedFileDto>>>(response.Content);
+
+                UploadedFiles = additionalFiles.Data;
+                //return MyData;
+            }
+            else
+            {
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+                // return null; // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch
+        { }
+    }
+
+
+    private void LoadFiles(IReadOnlyList<IBrowserFile> files)
+    {
+        ApplicationimgDto.Files = files.ToArray();
+    }
+    private void LoadFiles(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.GetMultipleFiles(1).FirstOrDefault();
+    }
+    private async Task SubmitImg()
+    {
+        isLoading = true;
+        StateHasChanged();
+        if (selectedFile == null) return;
+        if(selectedDocumentType == null) {await js.InvokeVoidAsync("alert", "No Document Type Selected"); return; }
+
+        if (selectedFile.Size > MaxFileSize)
+        {
+            await js.InvokeVoidAsync("alert", $"File size exceeds the limit of {MaxFileSize / 1024 / 1024} MB. Please select a smaller file.");
+            isLoading = false;
+            StateHasChanged();
+            return;
+        }
+
+        cls_Globals _Globals = new();
+        var request = new RestRequest("CreateApplicationImgAsync", Method.Post);
+
+        request.AddParameter("ApplicationID", ApplicationID);
+        request.AddParameter("DocumentType", selectedDocumentType);
+        request.AddParameter("FileName", selectedFile.Name);
+
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        using var memoryStream = new MemoryStream();
+        await selectedFile.OpenReadStream(maxAllowedSize: MaxFileSize).CopyToAsync(memoryStream);
+        request.AddFile("Files", memoryStream.ToArray(), selectedFile.Name, selectedFile.ContentType);
+
+        var response = await _restClient.ExecuteAsync(request);
+        if (response.IsSuccessful)
+        {
+            await js.InvokeVoidAsync("alert", "Image Uploaded Successfully!");
+            selectedFile = null;
+            await CheckApplicationFiles();
+            isLoading = false;
+            StateHasChanged();
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "Image Upload Failed.");
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteFile(int fileId)
+    {
+        var file = UploadedFiles?.FirstOrDefault(f => f.FileId == fileId);
+        if (file != null && IsRestrictedFile(file.FileName, file.DocumentType))
+        {
+            await js.InvokeVoidAsync("alert", "This document cannot be deleted.");
+            return;
+        }
+        await Delete_File(fileId.ToString());
+        await CheckApplicationFiles();
+        // Placeholder for file deletion logic
+        Console.WriteLine($"Deleting file with ID: {fileId} for application ID: {ApplicationID}");
+    }
+
+    private async Task RefreshDataAndClearForm()
+    {
+        // Clear the selection
+        selectedDocumentType = null;
+        filesToUpload.Clear();
+
+        // This will clear the files from the DxUpload component UI
+       // await dxUpload.
+
+        // Refresh the grid with the latest list of files
+        await CheckApplicationFiles();
+
+        StateHasChanged();
+    }
+
+    private async Task Delete_File(string FileID)
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            // Assuming your base URL is configured in _restClient
+            RestClientOptions options;
+            cls_Globals _clG = new cls_Globals();
+            string UserID = await _clG.getLogedinClaim(authStateProvider, "Name");
+            options = new RestClientOptions($"https://smswizardrest.challenorfinance.co.za/");
+            var request = new RestRequest($"DeleteFile/{FileID}?UserID={UserID}", Method.Delete);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var client = new RestClient(options);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "File Deleted and OCR Transactions Removed.");
+                // Refresh list after delete
+                await CheckApplicationFiles();
+            }
+            else
+            {
+                // Handle API error or 404 (e.g., set Logs to empty list or log the error)
+
+                // You can add logic to display a toast/message for the user here
+            }
+        }
+        catch (Exception ex)
+        {
+
+            // Log exception here
+        }
+    }
+
+    private async Task OverrideError(int fileId)
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            cls_Globals _clG = new cls_Globals();
+            var request = new RestRequest($"Applications/OverrideFileError/{fileId}", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Error Overridden Successfully.");
+                // Refresh list after override
+                await CheckApplicationFiles();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to override error.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "An error occurred: " + ex.Message);
+        }
+    }
+
+    private async Task ResubmitOCR(int fileId)
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            var request = new RestRequest($"Applications/ResubmitOCR/{fileId}", Method.Delete);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "File Submitted for OCR");
+                await CheckApplicationFiles();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to resubmit file for OCR.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "An error occurred: " + ex.Message);
+        }
+    }
+
+    private bool IsBankStatement(string? docType)
+    {
+        if (string.IsNullOrEmpty(docType)) return false;
+        return docType.Contains("Bank", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool CanShowResubmitOCR(UploadedFileDto file)
+    {
+        if (!canResubmitOCR) return false;
+        if (!IsBankStatement(file.DocumentType)) return false;
+        if (string.IsNullOrEmpty(file.ErrorMessage)) return false;
+
+        string error = file.ErrorMessage;
+        return error.Contains("exhausted", StringComparison.OrdinalIgnoreCase) || 
+               error.Contains("json", StringComparison.OrdinalIgnoreCase) || 
+               error.Contains("Gemini", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool IsSurnameMismatch(UploadedFileDto file)
+    {
+        return file.ErrorMessage?.Contains("SURNAME_MISMATCH", StringComparison.OrdinalIgnoreCase) == true
+            || file.AiMessage?.Contains("SURNAME_MISMATCH", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private async Task SaveSurnameAndResubmit()
+    {
+        if (string.IsNullOrWhiteSpace(surnameCorrectionValue))
+        {
+            surnameSaveMessage = "Surname cannot be empty.";
+            surnameSaveSuccess = false;
+            StateHasChanged();
+            return;
+        }
+
+        if (applicationModel == null)
+        {
+            surnameSaveMessage = "Application data not loaded. Please refresh the page.";
+            surnameSaveSuccess = false;
+            StateHasChanged();
+            return;
+        }
+
+        isSurnameSaving = true;
+        surnameSaveMessage = null;
+        surnameSaveSuccess = null;
+        StateHasChanged();
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                surnameSaveMessage = "Session expired. Please log in again.";
+                surnameSaveSuccess = false;
+                return;
+            }
+
+            cls_Globals _clG = new cls_Globals();
+            string userId = await _clG.getLogedinClaim(authStateProvider, "Name");
+
+            // Update the surname on the model before sending
+            applicationModel.Surname = surnameCorrectionValue.Trim();
+
+            var request = new RestRequest($"UpdateApplicationDetails?userId={userId}", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+            request.AddJsonBody(applicationModel);
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                surnameSaveMessage = "Surname updated successfully. Files resubmitted for OCR processing.";
+                surnameSaveSuccess = true;
+
+                // Refresh application details and file list
+                await LoadApplicationDetails();
+                surnameCorrectionValue = applicationModel?.Surname ?? "";
+                await CheckApplicationFiles();
+            }
+            else
+            {
+                surnameSaveMessage = "Failed to update surname. Please try again.";
+                surnameSaveSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            surnameSaveMessage = $"An error occurred: {ex.Message}";
+            surnameSaveSuccess = false;
+        }
+        finally
+        {
+            isSurnameSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private bool IsRestrictedFile(string? fileName, string? docType)
+    {
+        if (string.IsNullOrEmpty(fileName) && string.IsNullOrEmpty(docType)) return false;
+        return (fileName != null && (
+                   fileName.Contains("AgreementSigned", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("AuthFormSigned", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("CFApplicationForm", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("CFDebitformSigned", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("FIC", StringComparison.OrdinalIgnoreCase)
+               )) || 
+               (docType != null && (
+                   docType.Contains("AgreementSigned", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("AuthFormSigned", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("CFApplicationForm", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("CFDebitformSigned", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("FIC", StringComparison.OrdinalIgnoreCase)
+               ));
+    }
+
+    private bool HasSassaLetter => UploadedFiles.Any(f =>
+        string.Equals(f.DocumentType, "SASSA Letter", StringComparison.OrdinalIgnoreCase));
+
+    private bool IsSassaUnder60()
+    {
+        if (applicationModel?.Permanent_contract != "SASSA") return false;
+        DateTime? dob = applicationModel.Date_of_birth;
+        if (!dob.HasValue && !string.IsNullOrEmpty(applicationModel.Id_number))
+            dob = ParseDobFromIdNumber(applicationModel.Id_number);
+        if (!dob.HasValue) return false;
+        int age = DateTime.Today.Year - dob.Value.Year;
+        if (DateTime.Today < dob.Value.AddYears(age)) age--;
+        return age < 60;
+    }
+
+    private static DateTime? ParseDobFromIdNumber(string id)
+    {
+        if (id.Length < 6) return null;
+        if (!int.TryParse(id.Substring(0, 2), out int yy)) return null;
+        if (!int.TryParse(id.Substring(2, 2), out int mm)) return null;
+        if (!int.TryParse(id.Substring(4, 2), out int dd)) return null;
+        int year = yy <= DateTime.Today.Year % 100 ? 2000 + yy : 1900 + yy;
+        try { return new DateTime(year, mm, dd); } catch { return null; }
+    }
+
+    private string GetFileIcon(string? docType)
+    {
+        if (string.IsNullOrEmpty(docType)) return "📄";
+        if (docType.Contains("Bank", StringComparison.OrdinalIgnoreCase)) return "🏦";
+        if (docType.Contains("ID", StringComparison.OrdinalIgnoreCase)) return "🪪";
+        if (docType.Contains("Selfie", StringComparison.OrdinalIgnoreCase)) return "📸";
+        if (docType.Contains("SASSA", StringComparison.OrdinalIgnoreCase)) return "✉️";
+        return "📄";
+    }
+
+    private async Task ProceedToNextStep()
+    {
+        if (IsSassaUnder60() && !HasSassaLetter)
+        {
+            await js.InvokeVoidAsync("alert", "A SASSA Letter is required for applicants under 60 years old. Please upload the SASSA Letter before proceeding.");
+            return;
+        }
+        navigationManager.NavigateTo($"/loan-application-Additional/{ApplicationID}");
+    }
+}

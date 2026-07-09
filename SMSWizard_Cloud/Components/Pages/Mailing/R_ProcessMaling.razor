@@ -1,0 +1,1681 @@
+﻿@page "/ProcessMailingList"
+@using System.ComponentModel.DataAnnotations
+@using static SMSWizard_Cloud.Components.Model.Messages
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+@using ClosedXML.Excel
+@using SMSWizard_Cloud.Components.Data
+@using SMSWizard_Cloud.Components.Dto
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Grids
+@using Syncfusion.Blazor.Inputs
+@using Syncfusion.DocIO
+@using Syncfusion.DocIO.DLS
+@using Syncfusion.Pdf
+@using Syncfusion.Pdf.Parsing
+@using Syncfusion.Pdf.Security
+@using Syncfusion.XlsIO
+@using System.Dynamic
+@using System.Data
+@using System.Text.RegularExpressions
+@using System.Reflection
+@using ZMD_Service.Classes
+
+
+@inject SMSWizard_Cloud.Components.Data.WordService service
+@inject Microsoft.JSInterop.IJSRuntime JS
+@inject CloudService cloudService
+@inject MudBlazor.IDialogService Dialog
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Send Email / Whatsapp Message</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Send Email / Whatsapp Message</MudText>
+
+  <DxPopup
+    @bind-Visible="@PopupVisible"
+    ShowFooter="false"
+         CloseOnEscape="false"
+         CloseOnOutsideClick="false"
+    HeaderText="Loading.."
+    Width="200px"
+         Height="170px"
+         ShowCloseButton=false
+         >
+         <HeaderTemplate>
+        <div style="background-color:rgb(139, 167, 196); color:white; padding:10px; font-size:30px">
+            Loading...
+        </div>
+    </HeaderTemplate>
+     <Content>
+        <InProgressDialog_DEV  />
+    </Content>
+
+</DxPopup>
+
+
+<MudGrid>
+    <MudItem xl="12" lg="4">
+        <MudFileUpload T="IReadOnlyList<IBrowserFile>"
+                       FilesChanged="LoadFiles" Class="mt-4">
+            <ActivatorContent>
+                <MudButton HtmlTag="label"
+                           Variant="Variant.Outlined"
+                           Color="Color.Primary">
+                    Select Excel File
+                </MudButton>
+            </ActivatorContent>
+            <SelectedTemplate>
+                @if (fileuploadDto.Files != null &&
+                                fileuploadDto.Files.Any())
+                {
+                    <MudText Class="ml-2">
+                        Selected Files:
+                        @fileuploadDto.Files.Count()
+                    </MudText>
+
+                }
+            </SelectedTemplate>
+        </MudFileUpload>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CloudUpload" Color="Color.Primary" OnClick="SubmitImg" Class="ml-auto">Upload File</MudButton>
+        @*   <DxUpload Name="myFile"
+          ExternalSelectButtonCssSelector="#overviewDemoSelectButton"
+          ExternalDropZoneCssSelector="#overviewDemoDropZone"
+          ExternalDropZoneDragOverCssClass="custom-drop-zone-hover"
+          MaxFileSize="15000000"
+          UploadUrl=serverUrl + "UploadMailingExcel/"
+          SelectedFilesChanged="@SelectedFilesChanged">
+</DxUpload> *@
+        @*  <SfUploader AutoUpload="false">
+            <UploaderEvents ValueChange="OnChange"></UploaderEvents>
+        </SfUploader> *@
+    </MudItem>
+    <MudItem xl="12" lg="8">
+
+        @if (Columns != null)
+        {
+            <SfGrid ID="Grid" @ref="Grid" DataSource="@CustomerList" Height="320px" AllowPaging="true" Toolbar="@(new List<string>() { "ExcelExport" })" AllowExcelExport="true">
+                <GridEvents OnToolbarClick="ToolbarClickHandler" TValue="ExpandoObject"></GridEvents>
+                <GridColumns>
+                    @{
+                        foreach (var val in Columns)
+                        {
+                            <GridColumn Field="@val" Width="120"></GridColumn>
+                        }
+                    }
+                </GridColumns>
+            </SfGrid>
+        }
+        else
+        {
+
+            <div>Upload an excel file to show grid</div>
+            <MudButton @onclick="@loadgrid" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Reload Grid</MudButton>
+        }
+    </MudItem>
+    <MudItem xl="12" lg="4">
+        <MudText>Select Template</MudText>
+        <MudSelect T="string" Class="pt-1" Label="Select Template" ValueChanged="SelectedValue" Variant="Variant.Outlined">
+            @foreach (var template in templates)
+            {
+                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+            }
+
+        </MudSelect>
+
+    </MudItem>
+
+    <MudItem xl="12" lg="12">
+
+        <MudButton @onclick="@LoadBatch" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Save Batch</MudButton>
+
+    </MudItem>
+</MudGrid>
+
+@code {
+
+    SfGrid<ExpandoObject> Grid;
+    public DataTable table = new DataTable();
+    string SelectedColumn;
+    string Selectedtemplate;
+    private bool _dense = true;
+    private bool PopupVisible = false;
+    private FileUploadDTO fileuploadDto = new FileUploadDTO();
+    string SelectedCell;
+    string MetaTemplateID;
+    public bool Sendas_SMS { get; set; } = false;
+    List<string> columns = new List<string>();
+    List<string> templates = new List<string>();
+    MailingLists SelectedMailingList = new MailingLists();
+    List<Templates> templatesMeta = new List<Templates>();
+    string TemplateText;
+    string PreviewText;
+    private Margin _margin = Margin.Dense;
+    string[] Columns;
+    MemoryStream documentStream;
+    private readonly DialogOptions _backdropClick = new() { BackdropClick = false };
+    string CounterText;
+    public List<ExpandoObject> CustomerList;
+    string selectedMarket;
+    string TemplatemsgPreview;
+    string Templatemsg;
+    string Meta_TemplateName;
+    string TemplateHeader;
+    int selectedThing;
+    private bool _editTriggerRowClick;
+    List<mod_TemplateParameters> modelpar = new List<mod_TemplateParameters>();
+    List<mod_TemplateParameters> modelparHeader = new List<mod_TemplateParameters>();
+
+    bool UploadVisible { get; set; } = false;
+    protected void SelectedFilesChanged(IEnumerable<UploadFileInfo> files)
+    {
+        UploadVisible = files.ToList().Count > 0;
+        InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        LoadDropdownTemaplates();
+        LoadDropdownMeta();
+        int count = 0;
+        CounterText = count.ToString() + " Characters and will be send on " + ((count / 160) + 1).ToString() + " smses.";
+
+        StateHasChanged();
+
+    }
+
+    private void LoadFiles(IReadOnlyList<IBrowserFile> files)
+    {
+
+        fileuploadDto.Files = files.ToArray();
+    }
+    private string TblRowStyle(mod_TemplateParameters thing, int index)
+    {
+        // if (thing.Id == selectedThing)
+        // {
+        //     return $"background: #eeeeee";
+        // }
+        // else
+        // {
+        if (index % 2 == 0)
+        {
+            return $"background: #d8e6ff";
+        }
+        else
+        {
+            return "";
+        }
+        // }
+        //return "";
+    }
+
+    void CommittedItemChanges(mod_TemplateParameters item)
+    {
+        List<string> varables = new List<string>();
+        foreach (mod_TemplateParameters items in modelpar)
+        {
+            varables.Add(items.Description);
+        }
+        TemplatemsgPreview = FormatWhatsAppTemplate(Templatemsg, varables);
+    }
+
+    public string FormatWhatsAppTemplate(string message, List<string> variables)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return string.Empty;
+        }
+
+        if (variables == null || variables.Count == 0)
+        {
+            return message; // No variables to replace
+        }
+
+        string pattern = @"\{\{(\d+)\}\}";
+        MatchEvaluator evaluator = match =>
+        {
+            if (int.TryParse(match.Groups[1].Value, out int variableIndex))
+            {
+                // Adjust index to be 0-based
+                int zeroBasedIndex = variableIndex - 1;
+                if (zeroBasedIndex >= 0 && zeroBasedIndex < variables.Count)
+                {
+                    return variables[zeroBasedIndex];
+                }
+            }
+            // If the variable number is invalid or out of range, keep the original placeholder
+            return match.Value;
+        };
+
+        return Regex.Replace(message, pattern, evaluator);
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<mod_TemplateParameters> args)
+    {
+        // modelItems = args.Item;
+        selectedThing = args.Item.Id;
+        StateHasChanged();
+    }
+
+    private async Task SubmitImg()
+    {
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "UploadMailingExcel");
+
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // Add files
+        if (fileuploadDto.Files != null)
+        {
+            foreach (var file in fileuploadDto.Files)
+            {
+                using var memoryStream = new MemoryStream();
+                await file.OpenReadStream().CopyToAsync(memoryStream);
+                request.AddFile("myFile", memoryStream.ToArray(), file.Name);
+            }
+        }
+
+        RestResponse response = await client.ExecuteAsync(request);
+
+        if (!response.IsSuccessful)
+        {
+            // Equivalent to response.EnsureSuccessStatusCode();
+            throw new HttpRequestException($"Request failed with status code {response.StatusCode}. Error: {response.ErrorMessage ?? response.Content}");
+        }
+        await loadfile();
+        StateHasChanged();
+        // Optionally, process successful response content here
+
+
+
+    }
+    private async Task loadfile()
+    {
+        try
+        {
+            var path = "";
+            if (fileuploadDto.Files != null)
+            {
+                foreach (var file in fileuploadDto.Files)
+                {
+
+                    path = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\documents\MailingListExcels\" + file.Name;
+                }
+            }
+
+
+            ExcelEngine excelEngine = new ExcelEngine();
+            IApplication application = excelEngine.Excel;
+            application.DefaultVersion = ExcelVersion.Xlsx;
+
+
+            //again open the filstream from that path
+            FileStream fileStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            //access the workbook from that filtestream
+            IWorkbook workbook = application.Workbooks.Open(fileStream);
+            IWorksheet worksheet = workbook.Worksheets[0];
+            //get datatable from workbook
+            table = worksheet.ExportDataTable(worksheet.UsedRange, ExcelExportDataTableOptions.ColumnNames);
+            //convert to dynamic list and append to Grid.
+
+
+            // GetDataTableFromExcel(check);
+
+            GenerateListFromTable(table);
+            await LoadDropdownTemaplates();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error loading Excel " + ex.Message);
+        }
+    }
+
+
+    private async Task LoadDropdownMeta()
+    {
+
+        clsGlobals _clG = new clsGlobals();
+
+        var MyAccount = new List<MetaTemplates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string url;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        url = serverUrl + "GetMetaTemplates";
+
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<MetaTemplates>>(content);
+                // selectedMarket = "";
+                foreach (var template in MyAccount)
+                {
+                    Templates _temp = new Templates();
+                    _temp.TemplateID = template.MetaMessageID.ToString();
+                    _temp.Name = template.Name;
+                    _temp.Msg = template.Body;
+
+                    templatesMeta.Add(_temp);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private void SelectedValueMeta(string selectedValue)
+    {
+        MetaTemplateID = selectedValue;
+        selectedMarket = "";
+        TemplatemsgPreview = "";
+        LoadMessageMeta();
+        StateHasChanged();
+    }
+    private async Task LoadMessageMeta()
+    {
+
+        var MyAccount = new MetaTemplates();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetMetaTemplate?MetaMessageID=" + MetaTemplateID;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<MetaTemplates>(content);
+                // selectedMarket = "";
+
+                Templatemsg = MyAccount.Body;
+                Meta_TemplateName = MyAccount.Name;
+                TemplateHeader = MyAccount.Header;
+                // model.Message = MyAccount.Msg;
+                StateHasChanged();
+                List<string> variables = GetWhatsAppTemplateVariables(Templatemsg);
+                List<int> variableNumbers = new List<int>();
+                foreach (string variable in variables)
+                {
+                    if (int.TryParse(variable.Trim('{', '}'), out int number))
+                    {
+                        variableNumbers.Add(number);
+                    }
+                }
+
+                variableNumbers.Sort();
+                modelpar.Clear();
+                foreach (int _var in variableNumbers)
+                {
+                    mod_TemplateParameters _TemplateParameters = new mod_TemplateParameters();
+                    _TemplateParameters.Id = _var;
+                    _TemplateParameters.Description = "";
+                    modelpar.Add(_TemplateParameters);
+                }
+
+
+                List<string> variablesHeader = GetWhatsAppTemplateVariables(TemplateHeader);
+                List<int> variableNumbersHeader = new List<int>();
+                foreach (string variable in variablesHeader)
+                {
+                    if (int.TryParse(variable.Trim('{', '}'), out int number))
+                    {
+                        variableNumbersHeader.Add(number);
+                    }
+                }
+
+                variableNumbersHeader.Sort();
+                modelparHeader.Clear();
+                foreach (int _var in variableNumbersHeader)
+                {
+                    mod_TemplateParameters _TemplateParameters = new mod_TemplateParameters();
+                    _TemplateParameters.Id = _var;
+                    _TemplateParameters.Description = "";
+                    modelparHeader.Add(_TemplateParameters);
+                }
+
+                StateHasChanged();
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    public static List<string> GetWhatsAppTemplateVariables(string message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return new List<string>();
+        }
+
+        MatchCollection matches = Regex.Matches(message, @"\{\{\d+\}\}");
+        List<string> variables = new List<string>();
+        foreach (Match match in matches)
+        {
+            variables.Add(match.Value);
+        }
+        return variables;
+    }
+
+    public static int GetWhatsAppTemplateVariableCount(string message)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return 0;
+        }
+
+        // Regular expression to find placeholders like {{number}}
+        // where number is one or more digits.
+        MatchCollection matches = Regex.Matches(message, @"\{\{\d+\}\}");
+        return matches.Count;
+    }
+
+
+
+    public async Task ToolbarClickHandler(Syncfusion.Blazor.Navigations.ClickEventArgs args)
+    {
+        if (args.Item.Id == "Grid_excelexport") //Id is combination of Grid's ID and itemname
+        {
+            await this.Grid.ExcelExport();
+        }
+    }
+
+    public void MessageTextChanged()
+    {
+
+        int count = PreviewText.Length;
+        CounterText = count.ToString() + " Characters and will be send on " + ((count / 160) + 1).ToString() + " smses.";
+
+
+    }
+
+    private void updatePreview()
+    {
+        PreviewText = TemplateText;
+        if (TemplateText != null)
+        {
+            foreach (DataColumn col in table.Columns)
+            {
+                PreviewText = PreviewText.Replace("*" + col.ColumnName + "*", table.Rows[0][col.ColumnName].ToString());
+            }
+        }
+        StateHasChanged();
+    }
+
+    private void SelectedValue(string selectedValue)
+    {
+        Selectedtemplate = selectedValue;
+        LoadSelectedTemp();
+        StateHasChanged();
+    }
+
+
+    async Task AddColumn()
+    {
+        TemplateText = TemplateText + "*" + SelectedColumn + "*";
+    }
+    protected async void ConvertWordtoPDF()
+    {
+
+
+        // await js.InvokeVoidAsync("alert", "Message sent");
+        // await JS.SaveAs("Sample.pdf", documentStream.ToArray());
+    }
+
+    private Task OpenDialogAsync()
+    {
+        var options = new DialogOptions { BackdropClick = false };
+        return Dialog.ShowAsync<InProgeressDialog>("Loading Data...", options);
+    }
+
+    private async Task LoadBatch()
+    {
+        // clsGlobalVar.CloseDialog = false;
+        // await OpenDialogAsync();
+        PopupVisible = true;
+        string BatchNo = "";
+        try
+        {
+             BatchNo = await CreateBatch();
+            foreach (DataRow item in table.Rows)
+            {
+                try
+                {
+                    await CreateBatchItem(BatchNo, await getbatch(item, BatchNo));
+                }
+                catch (Exception ex)
+                {
+                    await js.InvokeVoidAsync("alert", ex.Message);
+                }
+                
+            }
+            await js.InvokeVoidAsync("alert", "Batch Added Batch ID is " + BatchNo);
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", ex.Message);
+        }
+      
+       // clsGlobalVar.CloseDialog = true;
+        PopupVisible = false;
+       
+    }
+
+    private async Task<BatchItems> getbatch(DataRow row, string BatchNo)
+    {
+        BatchItems _item = new BatchItems();
+        _item.BatchNo = BatchNo;
+        _item.Account_No = Convert.ToDecimal(row["Account No"].ToString());
+        _item.Name = row["Name"].ToString();
+        _item.Overdue = Convert.ToDecimal(row["Overdue"].ToString());
+        try
+        {
+            _item.First_Payment = Convert.ToDateTime(row["First Payment Date"].ToString());
+        }
+        catch
+        {
+            _item.First_Payment = Convert.ToDateTime(row["First_Payment"].ToString());
+
+        }
+
+        _item.Item_Desc = row["Item Desc"].ToString();
+        _item.Monthly_Install = Convert.ToDecimal(row["Monthly Install"].ToString());
+        _item.Current_Balance = Convert.ToDecimal(row["Current Balance"].ToString());
+        _item.Total_Due = Convert.ToDecimal(row["Total_Due"].ToString());
+        _item.SA_ID_No = Convert.ToDecimal(row["SA ID No"].ToString());
+        try
+        {
+            _item.Cellphone = Convert.ToDecimal(row["Cellphone"].ToString());
+        }
+        catch
+        {
+            //_item.Cellphone = null;
+        }
+
+        try
+        {
+            _item.Home_Tel = Convert.ToDecimal(row["Home Tel"].ToString());
+        }
+        catch
+        {
+            _item.Home_Tel = Convert.ToDecimal(0);
+        }
+        try
+        {
+
+            _item.WhatsApp_No = row["WhatsApp_No"].ToString();
+        }
+        catch
+        {
+
+        }
+        _item.Email = row["Email"].ToString();
+        _item.LetterDate = row["Letter Date"].ToString();
+        return _item;
+    }
+
+    private async Task<string> CreateBatch()
+    {
+        BatchHeader _newbatch = new BatchHeader();
+        _newbatch.BatchNo = "NewBatch";
+        _newbatch.Template = Selectedtemplate;
+        string output = JsonConvert.SerializeObject(_newbatch,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostBatch");
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+
+            return JsonConvert.DeserializeObject<string>(response.Content);
+
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task CreateBatchItem(string BatchNo, BatchItems item)
+    {
+
+        string output = JsonConvert.SerializeObject(item,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostBatchItems");
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+
+            //return JsonConvert.DeserializeObject<string>(response.Content);
+
+        }
+        catch
+        {
+            //  return null;
+        }
+    }
+
+    // private async Task<BatchItems> ExpandotoBatchItem(string BatchNo, DataRow item)
+    // {
+    //     BatchItems _item = new BatchItems();
+
+    //     _item.BatchNo = BatchNo;
+    //     _item.Account_No = Convert.ToDecimal(item[0].ToString());
+
+    // }
+
+    async Task SendMessage()
+    {
+        int i = 0;
+        clsGlobalVar.Max = table.Rows.Count;
+        clsGlobalVar.CloseDialog = false;
+        await OpenDialogAsync();
+
+        foreach (DataRow row in table.Rows)
+        {
+            try
+            {
+                if (row["Email"].ToString() != "")
+                {
+                    if (row["Email"].ToString().Contains("@"))
+                    {
+                        await SendMails(row);
+                        row["Status"] = "Email";
+                    }
+                    else
+                    {
+                        if (await SendWhatsApp(row) == true)
+                        {
+                            row["Status"] = "WhatsApp Send";
+                        }
+                        else
+                        {
+                            row["Status"] = "Failed";
+                        }
+                    }
+
+                }
+                else
+                {
+
+                    if (await SendWhatsApp(row) == true)
+                    {
+                        row["Status"] = "WhatsApp Send";
+                    }
+                    else
+                    {
+                        row["Status"] = "Failed";
+                    }
+
+
+                }
+            }
+            catch (Exception ex)
+            {
+                row["Status"] = ex.Message;
+            }
+            i++;
+            clsGlobalVar.Count = i;
+        }
+
+
+
+        clsGlobalVar.CloseDialog = true;
+        await Task.Delay(50);
+        await js.InvokeVoidAsync("alert", "Message sent");
+        try
+        {
+            GenerateListFromTable(table);
+            XLWorkbook wb = new XLWorkbook();
+            wb.Worksheets.Add(table, "Sheet1");
+            DateTime _dt = DateTime.Now;
+
+            var path = @"Documents\MailingList\Data\DataTableExcel" + _dt.Day + _dt.Month + _dt.Year + _dt.Millisecond + ".xlsx";
+
+            var check = cloudService.GetPath(path);
+            wb.SaveAs(check);
+            wb.Dispose();
+            EMail _mail = new EMail();
+            // await _mail.SendMail(" carel@evolve-ss.co.za", "Completed Mailing List: " + Selectedtemplate, "", "", check, "", "", "noreply@challenorfinance.co.za");
+            await _mail.SendMail("debbiet@challenorfinance.co.za", "Completed Mailing List: " + Selectedtemplate, "", "", check, "", "", "noreply@challenorfinance.co.za");
+            await _mail.SendMail(" zandile@challenorfinance.co.za", "Completed Mailing List: " + Selectedtemplate, "", "", check, "", "", "noreply@challenorfinance.co.za");
+
+
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", ex.Message);
+        }
+
+    }
+
+    private async Task SendMails(DataRow row)
+    {
+
+
+        int i = 0;
+        string msg;
+
+        await CreatePDF(row);
+        string Subject = SelectedMailingList.MailingList[0].Subject;
+        string EMailMsg = SelectedMailingList.MailingList[0].EMailMsg;
+        foreach (var columnname in columns)
+        {
+            EMailMsg = EMailMsg.Replace("{" + columnname + "}", row[columnname].ToString());
+            Subject = Subject.Replace("{" + columnname + "}", row[columnname].ToString());
+        }
+        try
+        {
+            EMailMsg = EMailMsg.Replace(@"{AccountGuid}", await GetAccGuid(row["Account No"].ToString()));
+        }
+        catch
+        {
+
+        }
+        try
+        {
+            EMailMsg = EMailMsg.Replace(@"{AccountGuid}", await GetAccGuid(row["Account Id"].ToString()));
+        }
+        catch
+        {
+
+        }
+
+        var path = @"Documents\MailingList\" + SelectedMailingList.MailingList[0].PDFName + "";
+
+        var check = cloudService.GetPath(path);
+        check = check.Replace("docx", "pdf");
+        EMail _mail = new EMail();
+        await _mail.SendMail(row["EMail"].ToString(), Subject, EMailMsg, "", check, "FailesStatements", "", SelectedMailingList.MailingList[0].FromAddress);
+
+
+
+
+
+
+    }
+
+    private async Task<bool> SendWhatsApp(DataRow row)
+    {
+
+        string msg;
+
+
+        DateTime d = DateTime.Now;
+        Guid g = Guid.NewGuid();
+        await CreatePDFWhatsApp(row, g.ToString(), d);
+        string EMailMsg = SelectedMailingList.MailingList[0].WhatsAppMsg;
+        foreach (var columnname in columns)
+        {
+            EMailMsg = EMailMsg.Replace("{" + columnname + "}", row[columnname].ToString());
+
+        }
+        //var path = @"Documents\MailingList\" + SelectedMailingList.MailingList[0].WordDoc + "";
+
+        var path = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\documents\chats\" + d.Year.ToString() + @"\" + d.Month.ToString() + @"\" + d.Day + @"\" + g + SelectedMailingList.MailingList[0].PDFName;
+
+        string filename = SelectedMailingList.MailingList[0].PDFName;
+        filename = filename.Replace("docx", "pdf");
+        var check = cloudService.GetPath(path);
+        check = check.Replace("docx", "pdf");
+        // EMail _mail = new EMail();
+        // await _mail.SendMail(row["EMail"].ToString(), Subject, EMailMsg, "", check, "FailesStatements", "", SelectedMailingList.MailingList[0].FromAddress);
+
+
+        string url = "https://smswizard.challenorfinance.co.za/documents/chats/" + d.Year.ToString() + @"/" + d.Month.ToString() + @"/" + d.Day + @"/" + g + filename;
+        clsGlobals _clG = new clsGlobals();
+        MessagePut _cellcheck = new MessagePut();
+        string CEllNo = "";
+        try
+        {
+            _cellcheck = await CheckNo(row["Cellphone"].ToString());
+        }
+        catch
+        {
+
+        }
+
+        if (_cellcheck.success == true)
+        {
+            CEllNo = row["Cellphone"].ToString();
+        }
+        else
+        {
+            try
+            {
+                _cellcheck = await CheckNo(row["WhatsApp_No"].ToString());
+                if (_cellcheck.success == true)
+                {
+                    CEllNo = row["WhatsApp_No"].ToString();
+                }
+            }
+            catch
+            {
+
+            }
+
+        }
+
+
+        if (CEllNo != "")
+        {
+            if (CEllNo.Substring(0, 2) != "27")
+            {
+                CEllNo = "27" + CEllNo;
+            }
+            // MessageQuick _msg1 = new MessageQuick();
+            // _msg1.to = CEllNo;
+            // _msg1.body = EMailMsg;
+            // _msg1.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+            // _msg1.ConversationID = "";
+            // _msg1.MsgType = "text";
+            // _msg1.SendAsSMS = "false";
+            // _msg1.Pc = "Yes";
+
+            // List<MessagePut> _Success1 = await SendMsg(_msg1);
+
+            // MessageQuickDocument _msg = new MessageQuickDocument();
+
+            // _msg.to = CEllNo;
+            // _msg.Body = EMailMsg;
+            // _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+            // _msg.ConversationID = "";
+            // _msg.Type = "document";
+            // _msg.FileName = url;
+            // _msg.Media = "data:application/pdf;name=" + filename + ";base64," + ConvertFileToBase64(check);
+            // _msg.Fn = filename;
+            // _msg.Pc = "Yes";
+            // return true;
+            // List<MessagePut> _Success = await SendPDF(_msg);
+            //InsertRemoteSendTepmplateStatement(CEllNo, "challenor_finance_statement", "http://smswizard.challenorfinance.co.za/Documents/Statements/" + AccountID + "/Challenor_Finance_Statement.pdf");
+            List<mod_TemplateParameters> _msgPar = new List<mod_TemplateParameters>();
+
+            foreach (var par in modelpar)
+            {
+                mod_TemplateParameters _tpar = new mod_TemplateParameters();
+                _tpar.Id = par.Id;
+                _tpar.Description = row[par.Description].ToString();
+                _msgPar.Add(_tpar);
+            }
+
+            MetaTemplateDocument _msg = new MetaTemplateDocument();
+            _msg.CellNo = CEllNo;
+            _msg.TemplateName = Meta_TemplateName;
+            _msg.Url = url;
+            _msg.FileName = filename;
+            _msg.Json = JsonConvert.SerializeObject(_msgPar,
+             Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+            await SendPDFMeta(_msg);
+            return true;
+        }
+        return false;
+
+    }
+
+
+    static string ConvertFileToBase64(string filePath)
+    {
+        byte[] fileBytes = File.ReadAllBytes(filePath);
+        return Convert.ToBase64String(fileBytes);
+    }
+
+    private async Task<List<MessagePut>> SendPDF(MessageQuickDocument _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostQuickMessageDocument");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<bool> SendPDFMeta(MetaTemplateDocument _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostMetaDocumentTemplate");
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                return true;
+            }
+            else
+            {
+                return false;
+            }
+
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+
+    private async Task<List<MessagePut>> SendMsg(MessageQuick _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostQuickMessage");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+
+
+
+    private async Task CreatePDF(DataRow row)
+    {
+        var path = @"Documents\MailingList\" + SelectedMailingList.MailingList[0].WordDoc + "";
+        var PDFpath = @"Documents\MailingList\" + SelectedMailingList.MailingList[0].PDFName + "";
+
+        var check = cloudService.GetPath(path);
+        var checkPDF = cloudService.GetPath(PDFpath);
+        using (WordDocument document = new WordDocument())
+        {
+            try
+            {
+                Stream docStream = File.OpenRead(check);
+                document.Open(docStream, FormatType.Docx);
+                docStream.Dispose();
+                //Finds all occurrences of a misspelled word and replaces with properly spelled word.
+                foreach (var columnname in columns)
+                {
+                    document.Replace("{" + columnname + "}", row[columnname].ToString(), true, true);
+                }
+                try
+                {
+                    document.Replace(@"{AccountGuid}", await GetAccGuid(row["Account ID"].ToString()), true, true);
+                }
+                catch
+                {
+
+                }
+                try
+                {
+                    document.Replace(@"{AccountGuid}", await GetAccGuid(row["Account No"].ToString()), true, true);
+                }
+                catch
+                {
+
+                }
+
+
+
+                //Saves the resultant file in the given path.
+                check = check.Replace(SelectedMailingList.MailingList[0].WordDoc, "C_" + SelectedMailingList.MailingList[0].WordDoc);
+                docStream = File.Create(Path.GetFullPath(check));
+                document.Save(docStream, FormatType.Docx);
+                docStream.Dispose();
+                documentStream = service.ConvertWordtoPDF(check, row["SA ID No"].ToString(), checkPDF);
+
+            }
+            catch (Exception ex)
+            {
+
+            }
+            //Opens the input Word document.
+
+        }
+    }
+
+
+
+    private async Task CreatePDFWhatsApp(DataRow row, string Guid, DateTime d)
+    {
+        var path = @"Documents\MailingList\" + SelectedMailingList.MailingList[0].WordDoc + "";
+        var PDFpath = @"Documents\MailingList\" + SelectedMailingList.MailingList[0].PDFName + "";
+
+        var check = cloudService.GetPath(path);
+        var checkPDF = cloudService.GetPath(PDFpath);
+        using (WordDocument document = new WordDocument())
+        {
+            try
+            {
+                Stream docStream = File.OpenRead(check);
+                document.Open(docStream, FormatType.Docx);
+                docStream.Dispose();
+                //Finds all occurrences of a misspelled word and replaces with properly spelled word.
+                foreach (var columnname in columns)
+                {
+                    document.Replace("{" + columnname + "}", row[columnname].ToString(), true, true);
+                }
+
+                //Saves the resultant file in the given path.
+                var path2 = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\documents\chats\" + d.Year.ToString() + @"\" + d.Month.ToString() + @"\" + d.Day + @"\" + Guid + SelectedMailingList.MailingList[0].WordDoc;
+                var path2PDF = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\documents\chats\" + d.Year.ToString() + @"\" + d.Month.ToString() + @"\" + d.Day + @"\" + Guid + SelectedMailingList.MailingList[0].PDFName;
+                check = cloudService.GetPath(path2);
+                checkPDF = cloudService.GetPath(path2PDF);
+                check = check.Replace(SelectedMailingList.MailingList[0].WordDoc, "C_" + SelectedMailingList.MailingList[0].WordDoc);
+                docStream = File.Create(Path.GetFullPath(check));
+                document.Save(docStream, FormatType.Docx);
+                docStream.Dispose();
+                documentStream = service.ConvertWordtoPDF(check, row["SA ID No"].ToString(), checkPDF);
+
+            }
+            catch (Exception ex)
+            {
+
+            }
+            //Opens the input Word document.
+
+        }
+    }
+
+    public DataTable GetDataTableFromExcel(string filePath)
+    {
+
+        //Save the uploaded Excel file.
+
+
+        DataTable dt = new DataTable();
+        //Open the Excel file using ClosedXML.
+        using (XLWorkbook workBook = new XLWorkbook(filePath))
+        {
+            //Read the first Sheet from Excel file.
+            IXLWorksheet workSheet = workBook.Worksheet(1);
+
+            //Create a new DataTable.
+
+            //Loop through the Worksheet rows.
+            bool firstRow = true;
+            foreach (IXLRow row in workSheet.Rows())
+            {
+                //Use the first row to add columns to DataTable.
+                if (firstRow)
+                {
+                    foreach (IXLCell cell in row.Cells())
+                    {
+                        if (!string.IsNullOrEmpty(cell.Value.ToString()))
+                        {
+                            dt.Columns.Add(cell.Value.ToString());
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+                    firstRow = false;
+                }
+                else
+                {
+                    int i = 0;
+                    DataRow toInsert = dt.NewRow();
+                    foreach (IXLCell cell in row.Cells(1, dt.Columns.Count))
+                    {
+                        try
+                        {
+                            toInsert[i] = cell.Value.ToString();
+                        }
+                        catch (Exception ex)
+                        {
+
+                        }
+                        i++;
+                    }
+                    dt.Rows.Add(toInsert);
+                }
+            }
+            table = dt;
+            return dt;
+        }
+    }
+
+    private async Task OnChange(UploadChangeEventArgs args)
+    {
+        foreach (var file in args.Files)
+        {
+            try
+            {
+                var path = @"Documents\MailingListExcels\" + file.FileInfo.Name;
+
+                // // // ExcelEngine excelEngine = new ExcelEngine();
+                // // // IApplication application = excelEngine.Excel;
+                // // // application.DefaultVersion = ExcelVersion.Xlsx;
+
+                //get local wwwroot path of application
+                var check = cloudService.GetPath(path);
+                //create new filestream into above path
+                FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+                //write the uploaded memorystream to file stream
+                //file.Stream.WriteTo(openFileStream);
+                await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+                openFileStream.Close();
+                //again open the filstream from that path
+                // FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                // // // //access the workbook from that filtestream
+                // // // IWorkbook workbook = application.Workbooks.Open(fileStream);
+                // // // IWorksheet worksheet = workbook.Worksheets[0];
+                // // // //get datatable from workbook
+                // // // table = worksheet.ExportDataTable(worksheet.UsedRange, ExcelExportDataTableOptions.ColumnNames);
+                //convert to dynamic list and append to Grid.
+
+
+                GetDataTableFromExcel(check);
+
+                GenerateListFromTable(table);
+                await LoadDropdownTemaplates();
+                await InvokeAsync(StateHasChanged);
+            }
+            catch (Exception ex)
+            {
+                await js.InvokeVoidAsync("alert", "Error loading Excel " + ex.Message);
+            }
+
+        }
+
+    }
+
+    private async Task loadgrid()
+    {
+        try
+        {
+            GenerateListFromTable(table);
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error loading Excel " + ex.Message);
+        }
+
+    }
+
+
+    public void GenerateListFromTable(DataTable input)
+    {
+        var list = new List<ExpandoObject>();
+        Columns = input.Columns.Cast<DataColumn>()
+                             .Select(x => x.ColumnName)
+                             .ToArray();
+        foreach (DataRow row in input.Rows)
+        {
+            System.Dynamic.ExpandoObject e = new System.Dynamic.ExpandoObject();
+            foreach (DataColumn col in input.Columns)
+                e.TryAdd(col.ColumnName, row.ItemArray[col.Ordinal]);
+            list.Add(e);
+        }
+        columns = new List<string>();
+        foreach (DataColumn col in input.Columns)
+        {
+            columns.Add(col.ColumnName);
+        }
+        CustomerList = list;
+    }
+
+    private async Task LoadMessage()
+    {
+
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetTemplateMsg?Name=" + Selectedtemplate;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+
+                TemplateText = MyAccount[0].Msg;
+                StateHasChanged();
+
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task<string> GetAccGuid(string AccountID)
+    {
+
+        string MyAccount;
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetApplicationGuid?AccountID=" + AccountID;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+
+                return content;
+
+            }
+            catch
+            {
+                return AccountID;
+            }
+
+        }
+        else
+        {
+            return AccountID;
+        }
+    }
+
+    private async Task LoadDropdownTemaplates()
+    {
+        clsGlobals _clG = new clsGlobals();
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetMailingLists??Page=0&perPage=9999";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                var MyMsg = new MailingLists();
+                MyMsg = JsonConvert.DeserializeObject<MailingLists>(content);
+                Selectedtemplate = "";
+                foreach (var template in MyMsg.MailingList)
+                {
+                    // columns.Add(template.Name);
+                    templates.Add(template.Name);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task LoadSelectedTemp()
+    {
+        clsGlobals _clG = new clsGlobals();
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetMailingLists??Page=0&perPage=9999&Search=" + Selectedtemplate;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+
+                SelectedMailingList = JsonConvert.DeserializeObject<MailingLists>(content);
+
+
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task<MessagePut> CheckNo(string Cell)
+    {
+        clsGlobals _clG = new clsGlobals();
+        MessagePut _MessagePut = new MessagePut();
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetCheckClientCell?Cell=" + Cell;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                // var MyMsg = new MailingLists();
+                return JsonConvert.DeserializeObject<MessagePut>(content);
+
+
+            }
+            catch
+            {
+                _MessagePut.success = false;
+                return _MessagePut;
+            }
+
+        }
+        else
+        {
+
+            _MessagePut.success = false;
+            return _MessagePut;
+
+        }
+    }
+
+
+}
+
+
+<style>
+
+    .custom-drop-zone {
+        padding: 0 !important;
+        border-style: dashed;
+        border-width: 2px !important;
+        height: 230px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: rgba(183, 183, 183, 0.1);
+    }
+
+        .custom-drop-zone.custom-drop-zone-hover {
+            border-style: solid;
+        }
+
+        .custom-drop-zone svg {
+            width: 42px;
+            height: 42px;
+        }
+
+        .custom-drop-zone > *:not(#overviewDemoSelectButton) {
+            pointer-events: none;
+        }
+
+    .upload-validation-text {
+        flex-direction: column;
+        align-items: flex-end;
+        font-size: 12px;
+    }
+
+    #list {
+        box-shadow: 0 1px 4px #ddd;
+        border-bottom: 1px solid #ddd;
+    }
+
+    #sample {
+        height: 220px;
+        margin: 0 auto;
+        display: block;
+        max-width: 350px;
+    }
+
+    #list {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #listConv {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #list .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 22px;
+        padding: 8px;
+    }
+
+    #listConv .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 15px;
+        padding: 3px;
+    }
+
+    #list.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #listConv.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #list .e-list-item.e-active {
+        background-color: transparent;
+    }
+
+    #list .e-list-item.e-hover {
+        background-color: transparent;
+    }
+
+    .padding {
+        padding: 4px;
+    }
+
+    .right__align {
+        text-align: right;
+        margin-right: 8px;
+        padding-right: 8px;
+        justify-content: flex-end;
+    }
+
+    .left__align {
+        margin-left: 8px;
+        padding-left: 8px;
+    }
+
+    .content__container {
+        background-color: lightgoldenrodyellow;
+    }
+
+    .flex {
+        display: flex;
+    }
+
+    .flex__center {
+        justify-content: center;
+    }
+
+    .vertical__center {
+        align-items: center;
+    }
+
+    .vertical {
+        flex-direction: column;
+    }
+
+    .flex__order__1 {
+        order: 1;
+    }
+
+    .flex__order__2 {
+        order: 2;
+    }
+
+    .flex__1 {
+        flex: 1;
+    }
+
+    .flex__2 {
+        flex: 2;
+    }
+
+    .flex__3 {
+        flex: 3;
+    }
+
+    .flex__5 {
+        flex: 5;
+    }
+
+    .flex__8 {
+        flex: 8;
+    }
+
+    .bold {
+        font-weight: 500;
+    }
+
+    .margin {
+        margin: 10px;
+        width: 350px;
+    }
+
+    .small__font {
+        font-size: 13px;
+        margin: 2px 0;
+    }
+
+    .pic01 {
+        background-image: url("https://smswizard.challenorfinance.co.za/images/site-icon.png");
+    }
+
+    .pic02 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/3.png");
+    }
+
+    .pic03 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/5.png");
+    }
+
+    .pic04 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/2.png");
+    }
+</style>

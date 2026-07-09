@@ -1,0 +1,21 @@
+@page "/applications/{Filter}"
+@page "/PreviousMonth/applications/{Filter}"
+
+@using System
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject ICookie cookie
+
+<div class="min-h-screen bg-gray-50 dark:bg-gray-900 font-sans transition-colors duration-300 pb-20">

@@ -1,0 +1,532 @@
+﻿@page "/BulkMsg"
+@using System.ComponentModel.DataAnnotations
+@using static SMSWizard_Cloud.Components.Model.Messages
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+@using SMSWizard_Cloud.Components.Data
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Grids
+@using Syncfusion.Blazor.Inputs
+@using Syncfusion.XlsIO
+@using System.Dynamic
+@using System.Data
+@inject CloudService cloudService
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Bulk Message</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Bulk Message</MudText>
+<p></p>
+<MudGrid>
+    <MudItem xl="12" lg ="4">
+        <SfUploader AutoUpload="false">
+            <UploaderEvents ValueChange="OnChange"></UploaderEvents>
+        </SfUploader>
+    </MudItem>
+    <MudItem xl="12" lg="8">
+
+        @if (Columns != null)
+        {
+            <SfGrid @ref="Grid" DataSource="@CustomerList" Height="320px" AllowPaging="true">
+                <GridColumns>
+                    @{
+                        foreach (var val in Columns)
+                        {
+                            <GridColumn Field="@val" Width="120"></GridColumn>
+                        }
+                    }
+                </GridColumns>
+            </SfGrid>
+        }
+        else
+        {
+            <div>Upload an excel file to show grid</div>
+        }
+    </MudItem>
+    <MudItem xl="12" lg ="4">
+        <MudText>Add Column to Message</MudText>
+        <MudSelect T="string" Class="pt-1" Label="Columns" ValueChanged="SelectedValue" Variant="Variant.Outlined">
+            @foreach (var template in columns)
+            {
+                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+            }
+
+        </MudSelect>
+
+        <MudButton @onclick="@AddColumn" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add Column</MudButton>
+
+        </MudItem>
+    <MudItem xl="12" lg="4">
+        <MudText>Select Cell No Collumn</MudText>
+        <MudSelect T="string" Class="pt-1" Label="Columns" ValueChanged="SelectedCellCol" Variant="Variant.Outlined">
+            @foreach (var template in columns)
+            {
+                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+            }
+
+        </MudSelect>
+    </MudItem>
+    <MudItem xl="12" lg="4">
+        <MudText>Select Template</MudText>
+            <MudSelect T="string" Class="pt-1" Label="Template" ValueChanged="SelectedTemplate" Variant="Variant.Outlined">
+                @foreach (var template in templates)
+                {
+                    <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+                }
+
+            </MudSelect>
+    </MudItem>
+    <MudItem xl="12" lg="12">
+        <MudText>Please Type Text And Add Columns</MudText>
+        <MudPaper Elevation="3" Class="p-2">
+        
+        <MudTextField T="string" @bind-Value="TemplateText" Immediate=true TextChanged="@updatePreview" Lines="3"></MudTextField>
+        </MudPaper>
+    </MudItem>
+    <MudItem xl="12" lg="12">
+        <MudText>Preview Message</MudText>
+        <MudPaper Elevation="3" Class="p-2">
+
+            <MudTextField T="string" Immediate=true @bind-Value="PreviewText" HelperText="@CounterText" TextChanged="MessageTextChanged" Lines="3"></MudTextField>
+        </MudPaper>
+    </MudItem>
+    <MudItem xl="12" lg="12">
+        <MudSwitch @bind-Value="Sendas_SMS" Label="Send as a WhatsApp" Color="Color.Primary" />
+        <MudButton @onclick="@SendMessage" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Send Message</MudButton>
+
+    </MudItem>
+</MudGrid>
+
+
+
+@code {
+    SfGrid<ExpandoObject> Grid;
+    public DataTable table = new DataTable();
+    string SelectedColumn;
+    string Selectedtemplate;
+    string SelectedCell;
+    public bool Sendas_SMS { get; set; } = false;
+    List<string> columns = new List<string>();
+    List<string> templates = new List<string>();
+    string TemplateText;
+    string PreviewText;
+    string[] Columns;
+
+    string CounterText;
+    public List<ExpandoObject> CustomerList;
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        LoadDropdownTemaplates();
+        int count = 0;
+        CounterText = count.ToString() + " Characters and will be send on " + ((count / 160) + 1).ToString() + " smses.";
+
+        StateHasChanged();
+
+
+    }
+
+    public void MessageTextChanged()
+    {
+       
+        int count = PreviewText.Length;
+            CounterText = count.ToString() + " Characters and will be send on " + ((count / 160) + 1).ToString() + " smses.";
+       
+
+    }
+
+    private void updatePreview()
+    {
+        PreviewText = TemplateText;
+        if (TemplateText != null)
+        {
+            foreach (DataColumn col in table.Columns)
+            {
+                PreviewText = PreviewText.Replace("*" + col.ColumnName + "*", table.Rows[0][col.ColumnName].ToString());
+            }
+        }
+        StateHasChanged();
+    }
+
+    private void SelectedValue(string selectedValue)
+    {
+        SelectedColumn = selectedValue;
+        StateHasChanged();
+    }
+    private void SelectedCellCol(string selectedValue)
+    {
+        SelectedCell = selectedValue;
+        StateHasChanged();
+    }
+
+
+    private void SelectedTemplate(string selectedValue)
+    {
+        Selectedtemplate = selectedValue;
+        LoadMessage();
+        StateHasChanged();
+    }
+
+    async Task AddColumn()
+    {
+        TemplateText = TemplateText + "*" + SelectedColumn + "*";
+    }
+
+    async Task SendMessage()
+    {
+        int i = 0;
+        string msg;
+        foreach(DataRow row in table.Rows)
+        {
+            msg = TemplateText;
+            foreach (DataColumn col in table.Columns)
+            {
+                msg = msg.Replace("*" + col.ColumnName + "*", row[col.ColumnName].ToString());
+            }
+            clsGlobals _clG = new clsGlobals();
+            MessageQuick _msg = new MessageQuick();
+            _msg.to = row[SelectedCell].ToString();
+            _msg.body = msg;
+            _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+            _msg.ConversationID = "";
+            _msg.MsgType = "text";
+            
+            if(Sendas_SMS == false)
+            {
+                _msg.SendAsSMS = "True";
+            }
+            else
+            {
+                _msg.SendAsSMS = "False";
+            }
+            _msg.Pc = "Yes";
+            List<MessagePut> _Success = await SendMsg(_msg);
+        }
+        await js.InvokeVoidAsync("alert", "Message sent");
+
+       
+    }
+
+    private async void OnChange(UploadChangeEventArgs args)
+    {
+        foreach (var file in args.Files)
+        {
+            var path = @"path" + file.FileInfo.Name;
+            ExcelEngine excelEngine = new ExcelEngine();
+            IApplication application = excelEngine.Excel;
+            application.DefaultVersion = ExcelVersion.Excel2016;
+
+            //get local wwwroot path of application
+            var check = cloudService.GetPath(path);
+            //create new filestream into above path
+            FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+            //write the uploaded memorystream to file stream
+            //file.Stream.WriteTo(openFileStream);
+            await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+            openFileStream.Close();
+            //again open the filstream from that path
+            FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            //access the workbook from that filtestream
+            IWorkbook workbook = application.Workbooks.Open(fileStream);
+            IWorksheet worksheet = workbook.Worksheets[0];
+            //get datatable from workbook
+            table = worksheet.ExportDataTable(worksheet.UsedRange, ExcelExportDataTableOptions.ColumnNames);
+            //convert to dynamic list and append to Grid.
+            GenerateListFromTable(table);
+            await InvokeAsync(StateHasChanged);
+        }
+
+    }
+
+
+    public void GenerateListFromTable(DataTable input)
+    {
+        var list = new List<ExpandoObject>();
+        Columns = input.Columns.Cast<DataColumn>()
+                             .Select(x => x.ColumnName)
+                             .ToArray();
+        foreach (DataRow row in input.Rows)
+        {
+            System.Dynamic.ExpandoObject e = new System.Dynamic.ExpandoObject();
+            foreach (DataColumn col in input.Columns)
+                e.TryAdd(col.ColumnName, row.ItemArray[col.Ordinal]);
+            list.Add(e);
+        }
+        columns = new List<string>();
+        foreach(DataColumn col in input.Columns)
+        {
+            columns.Add(col.ColumnName);
+        }
+        CustomerList = list;
+    }
+
+    private async Task LoadMessage()
+    {
+
+        var MyAccount = new List<Templates>();
+       var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetTemplateMsg?Name=" + Selectedtemplate;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+
+                TemplateText = MyAccount[0].Msg;
+                StateHasChanged();
+
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task LoadDropdownTemaplates()
+    {
+        clsGlobals _clG = new clsGlobals();
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+       var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetTemplateNames?UserName=" + await _clG.getLogedinUserEmail(authStateProvider);
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                Selectedtemplate = "";
+                foreach (var template in MyAccount)
+                {
+
+                    templates.Add(template.Name);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task<List<MessagePut>> SendMsg(MessageQuick _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostQuickMessage");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+}
+
+
+    <style>
+
+
+
+        #list {
+            box-shadow: 0 1px 4px #ddd;
+            border-bottom: 1px solid #ddd;
+        }
+
+        #sample {
+            height: 220px;
+            margin: 0 auto;
+            display: block;
+            max-width: 350px;
+        }
+
+        #list {
+            margin: 0 auto;
+            border: 1px solid #ccc;
+        }
+
+        #listConv {
+            margin: 0 auto;
+            border: 1px solid #ccc;
+        }
+
+        #list .e-list-item {
+            height: auto;
+            cursor: pointer;
+            line-height: 22px;
+            padding: 8px;
+        }
+
+        #listConv .e-list-item {
+            height: auto;
+            cursor: pointer;
+            line-height: 15px;
+            padding: 3px;
+        }
+
+        #list.e-listview .e-list-header {
+            background-color: #0278d7;
+            color: white;
+        }
+
+        #listConv.e-listview .e-list-header {
+            background-color: #0278d7;
+            color: white;
+        }
+
+        #list .e-list-item.e-active {
+            background-color: transparent;
+        }
+
+        #list .e-list-item.e-hover {
+            background-color: transparent;
+        }
+
+        .padding {
+            padding: 4px;
+        }
+
+        .right__align {
+            text-align: right;
+            margin-right: 8px;
+            padding-right: 8px;
+            justify-content: flex-end;
+        }
+
+        .left__align {
+            margin-left: 8px;
+            padding-left: 8px;
+        }
+
+        .content__container {
+            background-color: lightgoldenrodyellow;
+        }
+
+        .flex {
+            display: flex;
+        }
+
+        .flex__center {
+            justify-content: center;
+        }
+
+        .vertical__center {
+            align-items: center;
+        }
+
+        .vertical {
+            flex-direction: column;
+        }
+
+        .flex__order__1 {
+            order: 1;
+        }
+
+        .flex__order__2 {
+            order: 2;
+        }
+
+        .flex__1 {
+            flex: 1;
+        }
+
+        .flex__2 {
+            flex: 2;
+        }
+
+        .flex__3 {
+            flex: 3;
+        }
+
+        .flex__5 {
+            flex: 5;
+        }
+
+        .flex__8 {
+            flex: 8;
+        }
+
+        .bold {
+            font-weight: 500;
+        }
+
+        .margin {
+            margin: 10px;
+            width: 350px;
+        }
+
+        .small__font {
+            font-size: 13px;
+            margin: 2px 0;
+        }
+
+        .pic01 {
+            background-image: url("https://smswizard.challenorfinance.co.za/images/site-icon.png");
+        }
+
+        .pic02 {
+            background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/3.png");
+        }
+
+        .pic03 {
+            background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/5.png");
+        }
+
+        .pic04 {
+            background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/2.png");
+        }
+    </style>

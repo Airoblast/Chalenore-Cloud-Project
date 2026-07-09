@@ -1,0 +1,276 @@
+@page "/applications-report"
+@using SMSWizard_Cloud.Components.Dto
+@using DevExpress.Blazor
+@using System.Globalization
+@using Newtonsoft.Json
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject ISnackbar Snackbar
+
+<title>Wizard - Applications Report</title>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .btn-wizard-primary {
+            background-color: var(--color-primary-wizard);
+            color: white;
+        }
+
+            .btn-wizard-primary:hover {
+                background-color: #00376b;
+            }
+    </style>
+
+    <div class="max-w-7xl mx-auto">
+        @* --- HEADER SECTION --- *@
+        <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8">
+            <h1 class="header-title text-3xl font-extrabold text-center mb-2">Application Master Report</h1>
+            <p class="text-center text-white">Filter and Export Application Data</p>
+        </div>
+
+        @* --- FILTER AREA --- *@
+        <div class="bg-white rounded-xl shadow-md p-6 mb-8 flex flex-wrap items-end gap-4">
+            <div class="flex flex-col">
+                <label class="text-sm font-bold text-gray-700 mb-1">Date From</label>
+                <DxDateEdit @bind-Date="@dateFrom" Mask="@DateTimeMask.ShortDate" />
+            </div>
+            <div class="flex flex-col">
+                <label class="text-sm font-bold text-gray-700 mb-1">Date To</label>
+                <DxDateEdit @bind-Date="@dateTo" Mask="@DateTimeMask.ShortDate" />
+            </div>
+            <button @onclick="LoadReport" class="btn-wizard-primary px-6 py-1.5 rounded-md font-semibold shadow transition-all">
+                Process Report
+            </button>
+            <button @onclick="ExportToExcel" disabled="@(reportData == null)" class="bg-green-600 hover:bg-green-700 text-white px-6 py-1.5 rounded-md font-semibold shadow transition-all">
+                Export to Excel
+            </button>
+        </div>
+
+        @* --- DATA GRID --- *@
+        <div class="bg-white rounded-xl shadow-lg p-4">
+            @if (isLoading)
+            {
+                <div class="flex justify-center items-center py-12">
+                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-800"></div>
+                </div>
+            }
+            else
+            {
+                <DxGrid @ref="GridInstance"
+                        Data="@reportData"
+                        PageSize="20"
+                        ScrollMode="GridScrollMode.Auto"
+                        TextWrapEnabled="false"
+                        ShowSearchBox="true"
+                        ColumnResizeMode="GridColumnResizeMode.ColumnsContainer">
+                    <Columns>
+                        @* 1-5: Base Info *@
+                        <DxGridDataColumn FieldName="ApplicationID" Caption="App ID" Width="100px" FixedPosition="GridColumnFixedPosition.Left" DisplayFormat="0" />
+                        <DxGridDataColumn FieldName="Authno" Caption="Auth No" Width="120px" FixedPosition="GridColumnFixedPosition.Left" />
+                        <DxGridDataColumn FieldName="ClientName" Caption="Client Name" Width="220px" FixedPosition="GridColumnFixedPosition.Left" />
+
+                            <DxGridDataColumn FieldName="Id_number" Caption="ID Number" Width="150px" />
+                        <DxGridDataColumn FieldName="Permanent_contract" Caption="Employment status" Width="110px" />
+                        <DxGridDataColumn FieldName="Nettsalary" Caption="QC Salary" Width="130px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="AdditionalIncome" Caption="QC Add Inc" Width="130px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="RentAmount" Caption="QC Rent" Width="130px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="CPA_Instalment" Caption="CPA Instalment" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="NLR_Instalment" Caption="NLR Instalment" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="LivingCost" Caption="QC Liv exp (Vera)" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="FinalSurplus" Caption="QC Disposible Surplus" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="CreditScore" Caption="Credit Score" Width="110px" />
+                        <DxGridDataColumn FieldName="Min_Score" Caption="Dealer score" Width="100px" />
+
+                            <DxGridDataColumn FieldName="Appr_Decl" Caption="Status" Width="90px" />
+                            <DxGridDataColumn FieldName="Declined_Reason" Caption="Declined Reason" Width="250px" />
+                            <DxGridDataColumn FieldName="DeclineBy" Caption="Declined By" Width="130px" />
+
+                        <DxGridDataColumn FieldName="PreApprovedAmount" Caption="Pre Offer" Width="140px" DisplayFormat="C" />
+
+                        <DxGridDataColumn FieldName="AgreedLoanAmount" Caption="Initial Chosen Offer" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="AgreedInstallment" Caption="Initial chosen instalment" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="AgreedTerm" Caption="Initial chosen term" Width="100px" />
+
+                        <DxGridDataColumn FieldName="RequiredDocsCount" Caption="Docs Recv" Width="100px" />
+
+                        <DxGridDataColumn FieldName="DateApplyed" Caption="Date Captured" Width="130px" DisplayFormat="d" />
+                        <DxGridDataColumn FieldName="ApprovedDatetime" Caption="Approved Date" Width="130px" DisplayFormat="d" />
+                        <DxGridDataColumn FieldName="Signed" Caption="Signed" Width="100px">
+                            <CellDisplayTemplate>@((int)context.Value == 1 ? "✅ Yes" : "❌ No")</CellDisplayTemplate>
+                        </DxGridDataColumn>
+                        <DxGridDataColumn FieldName="VettedFinalSalary" Caption="Vetted Salary" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="VettedFinalAdditionalIncome" Caption="Vetted Add. Inc" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="VettedFinalExpenses" Caption="Vetted Exp" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="VettedFinalDebitOrders" Caption="Vetted Debits" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="AffordabilityStatus" Caption="Affordability" Width="140px" />
+
+                        <DxGridDataColumn FieldName="Vetted_Revised_Offer" Caption="Revised Offer" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="ROFinalAmount" Caption="Revised chosen offer" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="ROFinalInstallment" Caption="Revised chosen Instalment" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="ROFinalTerms" Caption="Revised Chosen Term" Width="100px" />
+                        <DxGridDataColumn FieldName="EmploymentConfirmed" Caption="Emp. Confirmed" Width="130px">
+                            <CellDisplayTemplate>@((int)context.Value == 1 ? "✅ Yes" : "❌ No")</CellDisplayTemplate>
+                        </DxGridDataColumn>
+                        <DxGridDataColumn FieldName="CCFinalAmount" Caption=" CC Offer Changed" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="CCFinalInstallment" Caption="CC Instalment Changed" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="CCFinalTerms" Caption="CC Term Changed" Width="100px" />
+                        <DxGridDataColumn FieldName="ClientConfirmed" Caption="Client Confirmed" Width="140px">
+                            <CellDisplayTemplate>@((int)context.Value == 1 ? "✅ Yes" : "❌ No")</CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="FinalAmount" Caption="Final Amount" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="FinalInstallment" Caption="Final Instalment" Width="140px" DisplayFormat="C" />
+                        <DxGridDataColumn FieldName="FinalTerms" Caption="Final Term" Width="100px" />
+
+                        <DxGridDataColumn FieldName="Phone_cell" Caption="Cell Phone" Width="130px" />
+                        <DxGridDataColumn FieldName="Sex" Caption="Gender" Width="90px" />
+                        <DxGridDataColumn FieldName="DateApplyed" Caption="Date Captured" Width="130px" DisplayFormat="d" />
+                            <DxGridDataColumn FieldName="CustomerEmail" Caption="Email" Width="200px" />
+                        <DxGridDataColumn FieldName="Address1" Caption="Address 1" Width="180px" />
+                        <DxGridDataColumn FieldName="Address2" Caption="Address 2" Width="180px" />
+                            <DxGridDataColumn FieldName="Suburb" Caption="Suburb" Width="130px" />
+                        <DxGridDataColumn FieldName="City" Caption="City" Width="130px" />
+                        <DxGridDataColumn FieldName="Province" Caption="Province" Width="130px" />
+                        <DxGridDataColumn FieldName="Postcode" Caption="Post Code" Width="130px" />
+                        <DxGridDataColumn FieldName="SubRepId" Caption="SubRep ID" Width="180px" />
+                        <DxGridDataColumn FieldName="SubRepName" Caption="SubRep Name" Width="130px" />
+                        <DxGridDataColumn FieldName="RepID" Caption="Rep ID" Width="180px" />
+                        <DxGridDataColumn FieldName="RepName" Caption="Rep Name" Width="130px" />
+                        <DxGridDataColumn FieldName="DealerID" Caption="Dealer ID" Width="180px" />
+                        <DxGridDataColumn FieldName="DealerName" Caption="Dealer Name" Width="130px" />
+                        <DxGridDataColumn FieldName="ConsultantID" Caption="Consultant ID" Width="180px" />
+                        <DxGridDataColumn FieldName="ConsultantName" Caption="Consultant Name" Width="130px" />
+                        <DxGridDataColumn FieldName="ContactPerson" Caption="Contact Person" Width="130px" />
+                        <DxGridDataColumn FieldName="MonthEnd" Caption="Month End" Width="130px" />
+                        </Columns>
+                        <TotalSummary>
+                            <DxGridSummaryItem SummaryType="GridSummaryItemType.Sum" FieldName="FinalAmount" DisplayFormat="Total Approved: {0:C}" />
+                            <DxGridSummaryItem SummaryType="GridSummaryItemType.Sum" FieldName="CPA_Instalment" DisplayFormat="Total CPA: {0:C}" />
+                            <DxGridSummaryItem SummaryType="GridSummaryItemType.Sum" FieldName="NLR_Instalment" DisplayFormat="Total NLR: {0:C}" />
+                        </TotalSummary>
+                </DxGrid>
+               
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private DateTime dateFrom = DateTime.Now.AddDays(-30);
+    private DateTime dateTo = DateTime.Now;
+    private bool isLoading = false;
+    private IEnumerable<ApplicationWizardDetailDto> reportData;
+    private DevExpress.Blazor.IGrid GridInstance { get; set; }
+
+    private async Task LoadReport()
+    {
+        isLoading = true;
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState"); 
+            if (!session.Success) return;
+
+            var serverUrl = Configuration["SiteConfiguration:WizardServerUrl"]; 
+            var options = new RestClientOptions(serverUrl);
+            var client = new RestClient(options);
+            client.AddDefaultHeader("Authorization", "Bearer " + session.Value.Token); 
+
+            // API Endpoint created in previous step
+            var request = new RestRequest($"/GetApplicationWizardDetails?dateFrom={dateFrom:yyyy-MM-dd}&dateTo={dateTo:yyyy-MM-dd}", Method.Get);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                reportData = JsonConvert.DeserializeObject<List<ApplicationWizardDetailDto>>(response.Content);
+                foreach(var item in reportData)
+                {
+                    item.LivingCost = CalculateAffordability(item.Nettsalary + item.AdditionalIncome);
+                    item.FinalSurplus = (item.Nettsalary + item.AdditionalIncome) - CalculateAffordability(item.Nettsalary + item.AdditionalIncome) - item.CPA_Instalment - item.NLR_Instalment - item.RentAmount;
+                    if (item.PreApprovedAmount < 3000)
+                    {
+                        item.PreApprovedAmount = 0;
+                    }
+                }
+            }
+            else
+            {
+                Snackbar.Add("Error loading report data.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to process: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private decimal CalculateAffordability(decimal income)
+    {
+        // Rule 1: Decline
+        // If income < R 1 500.00 then decline
+        if (income < 1500.00m)
+        {
+            return 0; // Represents the "decline" status
+        }
+
+        // Rule 2: >= R 1 500.00 and < R 6 250.00
+        // We already know income is >= 1500, so we only check the upper bound.
+        if (income < 6250.00m)
+        {
+            // Formula: (( Income – 800.00 ) x 0.0675 ) + 800.00
+            return ((income - 800.00m) * 0.0675m) + 800.00m;
+        }
+
+        // Rule 3: >= R 6 250.00 and < R 25 000.00
+        if (income < 25000.00m)
+        {
+            // Formula: (( Income – 1168.00 ) x 0.0900 ) + 1 168.00
+            // Note: Corrected 0.0900.00 to 0.09m
+            return ((income - 1168.00m) * 0.09m) + 1168.00m;
+        }
+
+        // Rule 4: >= R 25 000.00 and < R 50 000.00
+        if (income < 50000.00m)
+        {
+            // Formula: (( Income – 2855.00 ) x 0.0820 ) + 2855.00
+            // Note: Corrected 0.0820.00 to 0.082m
+            return ((income - 2855.00m) * 0.082m) + 2855.00m;
+        }
+
+        // Rule 5: >= R 50 000.00
+        // If the code reaches this point, the income is >= 50,000.00
+        else
+        {
+            // Formula: (( Income – 4905.00 ) x 0.0675 ) + 4905.00
+            // Note: Corrected 0.0675.00 to 0.0675m
+            return ((income - 4905.00m) * 0.0675m) + 4905.00m;
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        await GridInstance.ExportToXlsxAsync("Applications_Report_" + DateTime.Now.ToString("yyyyMMdd"));
+    }
+}

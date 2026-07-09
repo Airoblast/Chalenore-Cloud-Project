@@ -1,0 +1,544 @@
+﻿@page "/ViewApplications"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+
+@using SharedModels.Models
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<title>View Application</title>
+<MudText Align="Align.Center" Typo="Typo.h3">View Applications</MudText>
+
+
+<MudGrid Justify="Justify.FlexStart" Class="pa-3">
+
+    <MudItem xs="12" lg="12">
+       
+        <MudDataGrid @ref="DataGrid" Dense="true" Filterable T="Application" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))"  SortMode="@_sortMode" Items="@AllItems" RowClick="OnRowClick" Hover="true">
+            <Columns>
+                <PropertyColumn Property="@(item => item.ApplicationID)" Title="Application ID" />
+                <PropertyColumn Property="@(item => item.Name + " " + item.Surname)" Title="Name" />
+                <PropertyColumn Property="@(item => item.Description2)" Title="Cell No"/>
+                <PropertyColumn Property="@(item => item.CustomerSig)" Title="Is Signed" />
+                <PropertyColumn Property="@(item => item.Description1)" Title="OTP" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="Application" />
+            </PagerContent>
+        </MudDataGrid>
+      
+    </MudItem>
+    <MudItem xs="12" lg="12">
+        <MudCard Elevation="3">
+            <MudCardContent>
+                <MudText Typo="Typo.h4">Application Info</MudText>
+                <MudTextField Label="Application ID" Disabled=true Class="mt-3"
+                              @bind-Value="model.ApplicationID" For="@(() => model.ApplicationID)" />
+                <MudGrid>
+                    <MudItem xs="4" sm="4">
+                        <MudTextField Label="Cell No" Class="mt-3"
+                                      @bind-Value="model.Description2" For="@(() => model.Description2)" />
+                    </MudItem>
+                    
+
+                </MudGrid>
+
+
+
+            </MudCardContent>
+            <MudCardActions>
+                <MudGrid>
+                    <MudItem xs="12" sm="12">
+                        <MudButton OnClick="Save" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Save</MudButton>
+                        <MudButton OnClick="ResendOTP" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Resend OTP</MudButton>
+                    </MudItem>
+                    <MudItem xs="12" sm="12">
+                       @*  <MudButton OnClick="ResetCustomerSig" Disabled=@CustSig Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Reset Customer Signature</MudButton>
+                        <MudButton OnClick="ResetSpouseSig" Disabled=@SpouseSig Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Reset Spouse Signature</MudButton>
+                        <MudButton OnClick="ResetConsultantSig" Disabled=@ConsSig Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Reset Consultant Signature</MudButton> *@
+                        <MudButton OnClick="DownloadFiles"  Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Download All Files</MudButton>
+                    </MudItem>
+
+                </MudGrid>
+                
+               
+            </MudCardActions>
+        </MudCard>
+        </MudItem>
+    <MudItem xs="12" lg="12">
+
+        <MudDataGrid ServerData="LoadGridDataFL"
+                     T="Fileupload" RowStyleFunc="@((item, idx) => TblRowStyleFL(item, idx))" RowClick="OnRowClickFL" Hover="true" @ref="_dataGridFL">
+            <Columns>
+                <PropertyColumn Property="@(item => item.DocumentType)" Title="Document Type" />
+                <TemplateColumn CellClass="d-flex justify-end">
+                    <CellTemplate Context="CellTemp">
+                        <MudStack Row>
+                            <MudButton Size="@Size.Small" Variant="@Variant.Filled" Color="@Color.Primary" OnClick="@(() => this.Click(CellTemp.Item))">
+                                Open File
+                            </MudButton>
+                        </MudStack>
+                    </CellTemplate>
+                </TemplateColumn>
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="Fileupload" />
+            </PagerContent>
+
+        </MudDataGrid>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private MudDataGrid<Application> DataGrid;
+    
+    public List<Application> AllItems { get; set; }
+    private MudDataGrid<Application>? _dataGrid;
+    private MudDataGrid<Fileupload>? _dataGridFL;
+    private GridDataRequestDto _requestDtoFL = new();
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    public List<Fileupload> AllFiles { get; set; } = new List<Fileupload>();
+    private string searchString;
+    private SortMode _sortMode = SortMode.Multiple;
+    Application model = new Application();
+    Fileupload modelFL = new Fileupload();
+    string selectedThing;
+    private bool CustSig = true;
+    private bool SpouseSig = true;
+    private bool ConsSig = true;
+    private bool NaturalSortingEnabled = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+
+
+            await GetItems();
+
+            await DataGrid.SetSortAsync(nameof(Application.AccountNo), MudBlazor.SortDirection.Descending, x => x.AccountNo, NaturalSortingEnabled ? new MudBlazor.Utilities.NaturalComparer() : null);
+
+            StateHasChanged();
+        }
+
+    }
+
+
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 25; // The number of items per page
+    }
+    private string TblRowStyle(Application thing, int index)
+    {
+        if (thing.ApplicationID == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private async void Save()
+    {
+        MessagePut result = await SaveApplicationCell(model);
+        _dataGrid.ReloadServerData();
+    }
+
+    private async void ResendOTP()
+    {
+        MessagePut result = await SaveResendOTP(model);
+        await js.InvokeVoidAsync("alert", "OTP Send");
+        //_dataGrid.ReloadServerData();
+    }
+
+    private async void ResetCustomerSig()
+    {
+        Signature _sig = new Signature();
+        _sig.ApplicationID = model.ApplicationID;
+        _sig.SignatureType = "Customer";
+        MessagePut result = await ResetSeignature(_sig);
+        _dataGrid.ReloadServerData();
+    }
+    private async void ResetSpouseSig()
+    {
+        Signature _sig = new Signature();
+        _sig.ApplicationID = model.ApplicationID;
+        _sig.SignatureType = "Spouse";
+        MessagePut result = await ResetSeignature(_sig);
+        _dataGrid.ReloadServerData();
+    }
+
+    private async Task DownloadFiles()
+    {
+        foreach(var file in AllFiles)
+        {
+            string filename = file.URL;
+            filename = filename.Replace("https://smswizard.challenorfinance.co.za/documents/Applications/", "");
+            int index = filename.IndexOf(@"/");
+            if (index > 0)
+            {
+                filename = filename.Substring(index + 1);
+            }
+            // URL encode the parameters for safety
+            var encodedFileUrl = Uri.EscapeDataString(file.URL);
+            var encodedFileName = Uri.EscapeDataString(filename);
+
+            // Construct the URL to the server proxy endpoint
+            var downloadUrl = $"/api/Download/proxy-download?fileUrl={encodedFileUrl}&fileName={encodedFileName}";
+
+           
+            navigationManager.NavigateTo(downloadUrl, forceLoad: true);
+          await  Task.Delay(500);
+
+           
+           // await js.InvokeVoidAsync("triggerFileDownload", filename, file.URL);
+        }
+    }
+
+    private async void ResetConsultantSig()
+    {
+        Signature _sig = new Signature();
+        _sig.ApplicationID = model.ApplicationID;
+        _sig.SignatureType = "Consultant";
+        MessagePut result = await ResetSeignature(_sig);
+        _dataGrid.ReloadServerData();
+    }
+
+    private async Task<MessagePut> SaveApplicationCell(Application _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostCellNoApplication");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await Dealer.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<MessagePut> SaveResendOTP(Application _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostResendOTP");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await Dealer.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<MessagePut> ResetSeignature(Signature _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostResetSignature");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await Dealer.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private string TblRowStyleFL(Fileupload thing, int index)
+    {
+        if (thing.DocumentType == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+    protected async override void OnInitialized()
+    {
+        model.ApplicationID = "0";
+
+    }
+
+    private async Task<GridData<Application>> LoadGridData(GridState<Application> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+
+        List<Applications> apiResponse = await GetWhatsApps();
+        GridData<Application> data = new();
+        // {
+        //     Items = apiResponse[0].Dealer,
+        //     TotalItems = apiResponse[0].TotalCount
+
+        // };
+        data.Items = apiResponse[0]._Application;
+        data.TotalItems = apiResponse[0].TotalCount;
+
+        return data;
+    }
+
+    private async Task<GridData<Fileupload>> LoadGridDataFL(GridState<Fileupload> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+
+        List<Fileuploads> apiResponse = await GetUploadedFiles();
+        GridData<Fileupload> data = new();
+        // {
+        //     Items = apiResponse[0].Dealer,
+        //     TotalItems = apiResponse[0].TotalCount
+
+        // };
+        data.Items = apiResponse[0].Fileupload;
+        data.TotalItems = apiResponse[0].TotalCount;
+
+        return data;
+    }
+
+    private async Task<List<Fileuploads>> GetUploadedFiles()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options;
+
+        options = new RestClientOptions(serverUrl + "GetUploadedfilesID?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&AccountNo=" + model.ApplicationID + "");
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            var MyMsg = new List<Fileuploads>();
+            MyMsg = JsonConvert.DeserializeObject<List<Fileuploads>>(response.Content);
+            AllFiles = MyMsg[0].Fileupload;
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task Click(Fileupload element)
+    {
+        await js.InvokeVoidAsync("open", element.URL, "_blank");
+    }
+
+    private async Task<List<Applications>> GetWhatsApps()
+    {
+        RestClientOptions options;
+        if (searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetApplications?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            
+            options = new RestClientOptions(serverUrl + "GetApplications?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Search=" + searchString + "");
+
+        }
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            var MyMsg = new List<Applications>();
+            MyMsg = JsonConvert.DeserializeObject<List<Applications>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task GetItems()
+    {
+        RestClientOptions options;
+       
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetApplicationsNew");
+       
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+
+           AllItems =  JsonConvert.DeserializeObject<List<Application>>(response.Content);
+         
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task<string> GetEntryCode(Application _dealer)
+    {
+        string output = JsonConvert.SerializeObject(_dealer,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetApplicationEntryCode");
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await Dealer.PostAsync(request);
+            string MyMsg = JsonConvert.DeserializeObject<string>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<Application> args)
+    {
+        model.ApplicationID = args.Item.ApplicationID;
+        model.Name = args.Item.Name;
+        model.Surname = args.Item.Surname;
+        model.CustomerSig = args.Item.CustomerSig;
+        model.SpouseSig = args.Item.SpouseSig;
+        model.ConsultentSig = args.Item.ConsultentSig;
+        model.Description2 = args.Item.Description2;
+        model.Description1 = args.Item.Description1;
+        if(model.CustomerSig.ToString() == "")
+        {
+            CustSig = true;
+        }
+        else
+        {
+            CustSig = false;
+        }
+        if (model.SpouseSig == "" || model.SpouseSig == null)
+        {
+            SpouseSig = true;
+        }
+        else
+        {
+            SpouseSig = false;
+        }
+        if (model.ConsultentSig == "" || model.ConsultentSig == null)
+        {
+            ConsSig = true;
+        }
+        else
+        {
+            ConsSig = false;
+        }
+        selectedThing = args.Item.ApplicationID;
+        StateHasChanged();
+        _dataGridFL.ReloadServerData();
+
+       // string entrycode = await GetEntryCode(args.Item);
+        //navigationManager.NavigateTo($"/EditApplication/" + entrycode, true);
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+    private async Task OnRowClickFL(MudBlazor.DataGridRowClickEventArgs<Fileupload> args)
+    {
+        modelFL.ApplicationID = args.Item.ApplicationID;
+        modelFL.DocumentType = args.Item.DocumentType;
+        modelFL.URL = args.Item.URL;
+
+        //navigationManager.NavigateTo($"/EditDealer/" + selectedThing, true);
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+
+
+}

@@ -1,0 +1,174 @@
+﻿@page "/ViewEmployers"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<title>View Employers</title>
+<MudText Align="Align.Center" Typo="Typo.h3">View Employers</MudText>
+
+
+<MudGrid Justify="Justify.FlexStart" Class="pa-3">
+
+    <MudItem xs="12" lg="12">
+        <MudDataGrid ServerData="LoadGridData"
+                     T="Emplyer" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.ContractNo)" Title="Contract No" />
+                <PropertyColumn Property="@(item => item.Employer)" Title="Employer" />
+                <PropertyColumn Property="@(item => item.Address)" Title="Address" />
+                <PropertyColumn Property="@(item => item.Address1)" Title="Address1" />
+                <PropertyColumn Property="@(item => item.Address2)" Title="Address2" />
+                <PropertyColumn Property="@(item => item.Address3)" Title="Address3" />
+                <PropertyColumn Property="@(item => item.Tel_No_Used)" Title="Tel No Used" />
+                <PropertyColumn Property="@(item => item.Email_Address)" Title="Email Address" />
+                <PropertyColumn Property="@(item => item.Spoke_To)" Title="Spoke To" />
+                <PropertyColumn Property="@(item => item.Designation)" Title="Designation" />
+                <PropertyColumn Property="@(item => item.Suppervisor_Name)" Title="Suppervisor Name" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="Emplyer" />
+            </PagerContent>
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Search</MudText>
+                <EditForm Model="@model" OnValidSubmit="SearchText">
+                    <MudGrid>
+                        <MudItem >
+                            <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0" TextChanged="textChange"></MudTextField>
+                            <MudSpacer />
+                           
+                        </MudItem>
+                        <MudItem>
+                            <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+
+                        </MudItem>
+                       
+                    </MudGrid>
+                
+                </EditForm>
+                
+            </ToolBarContent>
+        </MudDataGrid>
+    </MudItem>
+
+</MudGrid>
+
+@code {
+    private MudDataGrid<Emplyer>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    Emplyer model = new Emplyer();
+    string selectedThing;
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 25; // The number of items per page
+    }
+    private string TblRowStyle(Emplyer thing, int index)
+    {
+        if (thing.ContractNo == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private void textChange()
+    {
+        if (searchString.Contains("\n"))
+        {
+            SearchText();
+        }
+        
+    }
+
+    private async Task<GridData<Emplyer>> LoadGridData(GridState<Emplyer> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+
+        List<Emplyers> apiResponse = await GetWhatsApps();
+        GridData<Emplyer> data = new();
+        // {
+        //     Items = apiResponse[0].Emplyer,
+        //     TotalItems = apiResponse[0].TotalCount
+
+        // };
+        data.Items = apiResponse[0].Emplyer;
+        data.TotalItems = apiResponse[0].TotalCount;
+
+        return data;
+    }
+
+    private async Task<List<Emplyers>> GetWhatsApps()
+    {
+        RestClientOptions options;
+        if (searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetEmplyers?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetEmplyers?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Search=" + searchString + "");
+
+        }
+        var Emplyer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        try
+        {
+            var response = await Emplyer.GetAsync(request);
+            var MyMsg = new List<Emplyers>();
+            MyMsg = JsonConvert.DeserializeObject<List<Emplyers>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<Emplyer> args)
+    {
+         model.ContractNo = args.Item.ContractNo;
+        // model.ID_No = args.Item.ID_No;
+        // model.Name = args.Item.Name;
+        // model.Cell = args.Item.Cell;
+        // model.Employer = args.Item.Employer;
+        // model.SAccCode = args.Item.SAccCode;
+        selectedThing = args.Item.ContractNo;
+
+        //navigationManager.NavigateTo($"/EditEmplyer/" + selectedThing, true);
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+
+}

@@ -1,0 +1,22 @@
+using SharedModels.DTO;
+using SMSWizardREST.DTO;
+
+namespace SMSWizardREST.Interfaces
+{
+    public interface IReportInterface
+    {
+        Task<ServiceResponse<bool>> GenerateStatement(string BatchId, string AccointId, string ClientID);
+
+        Task<IEnumerable<RemoteSendResult>> GetRemoteSendLogsAsync();
+        Task<IEnumerable<SMSLogDto>> GetSMSLogsAsync();
+        Task<byte[]> GenerateMonthlyApplicationsReportAsync(string targetYear);
+        Task<byte[]> GenerateConcludedDealsReportAsync(string monthEnd, decimal? gpCap = null);
+        Task<byte[]> GenerateRepCommentsPerMonthReportAsync(string monthEndValue);
+        Task<byte[]> GenerateHubApplicationsSummaryReportAsync(string monthEnd, string userId, string userRole);
+        Task<byte[]> GenerateHubApprovedGoodsReportAsync(string monthEnd, string userId, string userRole);
+        Task<byte[]> GenerateCreditVettingWeeklyReportAsync(string startDateStr, string endDateStr);
+        Task<byte[]> GenerateSalesActivitySummaryByRepAsync(string monthEnd, string userId, string userRole);
+        Task<byte[]> GenerateCreditVettingPerformanceReportAsync(string startDateStr, string endDateStr);
+        Task<byte[]> GenerateSalesByConsultantReportAsync(string monthEnd, string userId, string userRole);
+    }
+}

@@ -1,0 +1,842 @@
+@page "/Wizard/ViewApplications/{Filter}"
+
+@using DevExpress.Blazor
+@using DevExpress.Data.Filtering
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+
+<script>
+    window.downloadFileFromStream = async (fileName, contentStreamReference) => {
+        const arrayBuffer = await contentStreamReference.arrayBuffer();
+        const blob = new Blob([arrayBuffer]);
+        const url = URL.createObjectURL(blob);
+        const anchorElement = document.createElement('a');
+        anchorElement.href = url;
+        anchorElement.download = fileName ?? '';
+        anchorElement.click();
+        anchorElement.remove();
+        URL.revokeObjectURL(url);
+    }
+</script>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.75rem;
+        }
+
+        .status-badge-under-review {
+            background-color: var(--color-accent-wizard);
+            color: #4B5563;
+        }
+
+        .status-badge-pending-documents {
+            background-color: #60a5fa;
+            color: #1e40af;
+        }
+
+        .status-badge-approved {
+            background-color: #4ade80;
+            color: #166534;
+        }
+
+        .status-badge-cancelled {
+            background-color: #e87223;
+            color: #166534;
+        }
+
+        .status-badge-declined {
+            background-color: #fca5a5;
+            color: #b91c1c;
+        }
+
+        .header-caption {
+            color: #4B5563;
+        }
+
+        /* Step Indicators */
+        .step-indicator {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .step-dot {
+            height: 8px;
+            width: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .step-dot-active {
+            background-color: #3b82f6;
+            box-shadow: 0 0 0 2px #dbeafe;
+        }
+
+        .step-dot-error {
+            background-color: #ef4444;
+            box-shadow: 0 0 0 2px #fee2e2;
+        }
+
+        .step-dot-success {
+            background-color: #22c55e;
+            box-shadow: 0 0 0 2px #dcfce7;
+        }
+    </style>
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto relative">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Applications</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white mb-6">
+            View and manage all loan applications.
+        </p>
+
+        <!-- Stats Overview -->
+        <div class="flex flex-wrap justify-center gap-4 mt-6">
+            <!-- Left: Current Month Stats -->
+            <div class="bg-white/10 backdrop-blur-md rounded-lg p-3 border border-white/20 text-white w-fit min-w-[180px]">
+                <div class="text-[9px] font-bold uppercase tracking-widest text-blue-200">Avg Vetting (Month)</div>
+                <div class="text-xl font-black">@AvgVettingTimeCurrentMonth</div>
+                <div class="text-[9px] opacity-70">@CurrentFinancialMonthRange</div>
+            </div>
+            <!-- Right: All Time Stats -->
+            <div class="bg-white/10 backdrop-blur-md rounded-lg p-3 border border-white/20 text-white w-fit min-w-[180px]">
+                <div class="text-[9px] font-bold uppercase tracking-widest text-blue-200">Avg Vetting (All Time)</div>
+                <div class="text-xl font-black">@AvgVettingTimeAllTime</div>
+                <div class="text-[9px] opacity-70">System Average</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden max-w-7xl mx-auto">
+        <DxGrid @ref="grid"
+                Data="@FilteredApplications"
+                AllowSort="true"
+                AllowSelectRowByClick="true"
+                AllowGroup="true"
+                AutoExpandAllGroupRows="false"
+                FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always"
+                ShowSearchBox="true" PageSize="100">
+
+            <GroupSummary>
+                <DxGridSummaryItem @ref="AppCountSummary"
+                                   SummaryType="GridSummaryItemType.Count"
+                                   FieldName="@nameof(HeroHubApplicationGridDto.ApplicationID)" />
+            </GroupSummary>
+
+            <DataColumnGroupRowTemplate>
+                <div class="flex items-center py-1">
+                    <span class="font-extrabold text-lg text-gray-800 dark:text-gray-100 mr-3">
+                        @context.GroupValue
+                    </span>
+                    <span class="px-3 py-1 text-xs font-bold text-blue-700 bg-blue-100 rounded-full dark:bg-blue-900 dark:text-blue-300">
+                        @if (AppCountSummary != null)
+                        {
+                            @context.Grid.GetGroupSummaryValue(AppCountSummary, context.VisibleIndex)
+                        }
+                        else
+                        {
+                            @("...")
+                        }
+ Applications
+                    </span>
+                </div>
+            </DataColumnGroupRowTemplate>
+
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.ClientName)">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Client Name</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="flex flex-col py-1">
+                                @* Main Client Name *@
+                                <span class="font-semibold text-gray-900 dark:text-gray-100">
+                                    @app.ClientName
+                                </span>
+
+                                @* Application Value *@
+                                <span class="text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                                    Value: @((app.FinalLoanAmount ?? app.AgreedLoanAmount ?? 0).ToString("C"))
+                                </span>
+
+                                @* ID Number displayed below *@
+                                <span class="text-[10px] text-gray-500">@app.Id_number</span>
+                                @if (app.CurrentStep == "Step 3: Complete Application Info" && !string.IsNullOrEmpty(app.MissingStatusString))
+                                {
+                                    <span class="text-[10px] font-bold text-red-600 mt-0.5">@app.MissingStatusString</span>
+                                }
+
+                                @* Conditional Decline Reason *@
+                                @if (app.Status == "Declined" && !string.IsNullOrEmpty(app.Reason))
+                                {
+                                    <div class="flex items-center gap-1 mt-1">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                        </svg>
+                                        <span class="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-tight">
+                                            Reason: @app.Reason
+                                        </span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.ApplicationID)" DisplayFormat="D">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Application ID</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="flex flex-col">
+                                <span class="font-semibold text-gray-900 dark:text-gray-100">@app.ApplicationID</span>
+                                @if (app.Status == "Approved" && !string.IsNullOrEmpty(app.Authno))
+                                {
+                                    <div class="text-[10px] text-gray-500 font-bold">Auth: @app.Authno</div>
+                                }
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.Authno)" Width="0px" MinWidth="0">
+                    <HeaderCaptionTemplate></HeaderCaptionTemplate>
+                    <CellDisplayTemplate></CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.Id_number)" Width="0px" MinWidth="0">
+                    <HeaderCaptionTemplate></HeaderCaptionTemplate>
+                    <CellDisplayTemplate></CellDisplayTemplate>
+                </DxGridDataColumn>
+
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.RepName)" MinWidth="150">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Created By</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="flex flex-col text-xs text-gray-700 dark:text-gray-300 space-y-0.5">
+                                <span><span class="font-semibold text-gray-500 dark:text-gray-400">ID:</span> @app.CreatorCode</span>
+                                <span><span class="font-semibold text-gray-500 dark:text-gray-400">Name:</span> @app.CreatorName</span>
+                                <span><span class="font-semibold text-gray-500 dark:text-gray-400">Cell:</span> @app.CreatorPhone</span>
+                                @if (!string.IsNullOrEmpty(app.CreatorContact))
+                                {
+                                    <span><span class="font-semibold text-gray-500 dark:text-gray-400">Contact:</span> @app.CreatorContact</span>
+                                }
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn Caption="Timing Analysis" Width="200px">
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="flex flex-col gap-1.5 py-1">
+                                @* Time in Step *@
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] text-gray-400 uppercase font-medium">In Step:</span>
+                                    <span class="text-xs font-bold text-orange-600 dark:text-orange-400">@CalculateTimeInStep(app)</span>
+                                </div>
+                                
+                                @* Total Age *@
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] text-gray-400 uppercase font-medium">Total:</span>
+                                    <span class="text-xs font-bold text-blue-600 dark:text-blue-300">@CalculateTotalTime(app)</span>
+                                </div>
+
+                                @* Vetting Timing (Conditional) *@
+                                @if (Filter == "Approved")
+                                {
+                                    <div class="flex flex-col border-t border-gray-100 dark:border-gray-700 pt-1 mt-0.5">
+                                        <span class="text-[10px] text-gray-400 uppercase font-medium leading-tight">Vetting Timing:</span>
+                                        <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">@CalculateVettingTiming(app)</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+
+               
+                
+                
+
+
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.Status)" Visible="false">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Status</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <span class="@app.StatusBadgeClass">
+                                @(app.Status == "Declined" && !string.IsNullOrEmpty(app.DeclineBy) ? $"Declined - {app.DeclineBy}" : app.Status)
+                            </span>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.CurrentStep)" GroupIndex="0" MinWidth="150">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Current Step</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="step-indicator">
+                                <span class="step-dot @app.StepColorClass"></span>
+                                <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">
+                                    @app.CurrentStep
+                                </span>
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+
+               @*  <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.RequiredAction)" MinWidth="220">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Required Action</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <span class="text-xs font-medium text-gray-600 dark:text-gray-400">
+                                @app.RequiredAction
+                            </span>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn> *@
+                <DxGridDataColumn Caption="Last Activity" MinWidth="220">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Last Activity</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="flex flex-col py-1 space-y-1">
+                                @* Top Line: User ID *@
+                                <div class="flex items-center gap-1">
+                                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-tight">User:</span>
+                                    <span class="text-xs font-semibold text-blue-700 dark:text-blue-300">
+                                        @(string.IsNullOrEmpty(app.LastUserID) ? "System" : app.LastUserID)
+                                    </span>
+                                </div>
+
+                                @* Bottom Line: Latest Note *@
+                                <div class="flex items-start gap-1">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-gray-400 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                                    </svg>
+                                    <span class="text-xs italic text-gray-600 dark:text-gray-400 leading-tight">
+                                        @(!string.IsNullOrEmpty(app.LatestNote) ? app.LatestNote : "No notes logged")
+                                    </span>
+                                </div>
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridCommandColumn NewButtonVisible="false" Width="180px">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Actions</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            @* Use a flex-col container to stack buttons vertically *@
+                            <div class="flex flex-col items-start gap-1 py-1">
+                                @if (isAdmin && app.CurrentStep == "Step 2: Preapproval")
+                                {
+                                    <button @onclick="() => EditPreOfferedAmount(app)"
+                                            class="text-amber-600 hover:text-amber-800 font-bold text-sm transition-colors duration-200 leading-none mb-1 text-left">
+                                        Edit Pre-Offered Amount
+                                    </button>
+                                }
+
+                                @if (app.Status == "Approved" || app.Status == "Declined" || app.Status == "Cancelled" || app.Status == "Closed")
+                                {
+                                    @* Reinstate Button for terminal states *@
+                                    <button @onclick="() => ViewDetails(app.ApplicationID.ToString())"
+                                            class="text-blue-600 hover:text-blue-800 font-bold text-sm transition-colors duration-200 leading-none mb-1">
+                                        View Application
+                                    </button>
+                                    if (app.Status == "Declined" || app.Status == "Cancelled" || app.Status == "Closed")
+                                    {
+                                        <button @onclick='() => navigationManager.NavigateTo($"/Wizard/ReinstateApplication/{app.ApplicationID}")'
+                                                class="text-emerald-600 hover:text-emerald-800 transition-colors duration-200 text-sm font-bold">
+                                            Reinstate Application
+                                        </button>
+                                  
+                                    }
+
+                                    <button @onclick="() => ViewLogs(app.ApplicationID.ToString())"
+                                            class="text-blue-600 hover:text-blue-900 transition-colors duration-200 text-sm font-medium">
+                                        View Logs
+                                    </button>
+
+                                    <button @onclick="() => DownloadApplicationPack(app.ApplicationID.ToString())"
+                                            class="text-blue-600 hover:text-blue-900 transition-colors duration-200 text-sm font-medium text-left">
+                                        Download Pack
+                                    </button>
+
+                                    @if (canSendSigningLink)
+                                    {
+                                        <button @onclick="() => SendSigningLink(app.ApplicationID.ToString())"
+                                                class="text-emerald-600 hover:text-emerald-900 transition-colors duration-200 text-sm font-bold text-left mt-1">
+                                            Send Signing Link
+                                        </button>
+                                    }
+
+                                    @if (app.Status == "Declined")
+                                    {
+                                        <button @onclick="() => ViewCR(app.ApplicationID.ToString())"
+                                                class="text-blue-600 hover:text-blue-900 transition-colors duration-200 text-sm font-medium text-left">
+                                            View Credit Report
+                                        </button>
+                                    }
+                                }
+                                else
+                                {
+                                    @* Actions for In-Progress applications *@
+                                    <button @onclick="() => ViewDetails(app.ApplicationID.ToString())"
+                                            class="text-blue-600 hover:text-blue-800 font-bold text-sm transition-colors duration-200 leading-none mb-1">
+                                        Continue Application
+                                    </button>
+                                    <button @onclick="() => ViewTransfer(app.ApplicationID.ToString())"
+                                            class="text-green-600 hover:text-blue-800 font-bold text-sm transition-colors duration-200 leading-none mb-1">
+                                        Transfer Application
+                                    </button>
+
+                                    <button @onclick="() => ViewNotes(app.ApplicationID.ToString())"
+                                            class="inline-flex items-center text-emerald-600 hover:text-emerald-800 text-sm transition-colors duration-200">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                                        </svg>
+                                        Chats  
+                                        @if (app.UnreadNotificationCount > 0)
+                                        {
+                                            <span class="flex h-5 w-5 items-center justify-center rounded-full bg-yellow-400 text-[10px] text-black shadow-sm">
+                                                @app.UnreadNotificationCount
+                                            </span>
+                                        }
+                                    </button>
+
+                                    <button @onclick="() => ViewLogs(app.ApplicationID.ToString())"
+                                            class="text-gray-500 hover:text-gray-700 text-xs transition-colors duration-200 mt-1">
+                                        View Logs
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridCommandColumn>
+                <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.HasOCRBankStatement)" Width="100px">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Bank OCR</span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (HeroHubApplicationGridDto)context.DataItem;
+                            <div class="flex items-center justify-center">
+                                @if (app.HasOCRError == true)
+                                {
+                                    <span class="px-2 py-1 text-[10px] font-bold bg-red-100 text-red-700 rounded-full border border-red-200">
+                                        ERROR
+                                    </span>
+                                }
+                                else if (app.HasOCRBankStatement == true)
+                                {
+                                    <span class="px-2 py-1 text-[10px] font-bold bg-green-100 text-green-700 rounded-full border border-green-200">
+                                        SUCCESS
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="px-2 py-1 text-[10px] font-bold bg-gray-100 text-gray-500 rounded-full border border-gray-200">
+                                        NO OCR
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+            </Columns>
+            <DetailRowTemplate>
+                @{
+                    var app = (HeroHubApplicationGridDto)context.DataItem;
+                 
+                    <div class="p-4 bg-gray-50 dark:bg-gray-900/40 border-l-4 border-blue-500 rounded-r-lg">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                            @* Changed to 3 columns to fit new data *@
+
+                            @* New Application Info Section *@
+                            <div class="space-y-3">
+                                <h4 class="text-xs font-black uppercase tracking-widest text-orange-600">Application Details</h4>
+                                <div class="bg-white dark:bg-gray-800 p-3 rounded shadow-sm text-xs space-y-2">
+                                    <p><b class="text-gray-400 uppercase">Auth No:</b> <span class="dark:text-white">@app.Authno</span></p> 
+                                    <p><b class="text-gray-400 uppercase">Submitted:</b> <span class="dark:text-white">@app.DateApplyed</span></p> 
+
+                                    @if (app.Status == "Approved")
+                                    {
+                                        <p><b class="text-gray-400 uppercase">Approved:</b> <span class="text-emerald-600 font-bold">@app.LastDateApproved.ToString("yyyy-MM-dd HH:mm")</span></p>
+                                        
+                                                                }
+                                </div>
+                            </div>
+
+                            @* Existing Hierarchy Info *@
+                            <div class="space-y-3">
+                                <h4 class="text-xs font-black uppercase tracking-widest text-blue-600">Administrative Hierarchy</h4>
+                                <div class="grid grid-cols-1 gap-4 text-xs">
+                                    <div class="bg-white dark:bg-gray-800 p-2 rounded shadow-sm">
+                                        <p class="text-gray-400 font-bold mb-1 uppercase text-[10px]">Representative</p>
+                                        <p class="dark:text-white">ID: @app.RepID</p> 
+                                        <p class="dark:text-white font-semibold">@app.RepName</p> 
+                                        <p class="text-gray-500">@app.RepPhone</p> 
+                                    </div>
+                                    <div class="bg-white dark:bg-gray-800 p-2 rounded shadow-sm">
+                                        <p class="text-gray-400 font-bold mb-1 uppercase text-[10px]">Dealer</p>
+                                        <p class="dark:text-white">ID: @app.DealerID</p> 
+                                        <p class="dark:text-white font-semibold">@app.DealerName</p> 
+                                        <p class="text-gray-500">@app.DealerPhone</p> 
+                                    </div>
+                                </div>
+                            </div>
+
+                            
+                           
+                        </div>
+                    </div>
+                }
+            </DetailRowTemplate>
+        </DxGrid>
+    </div>
+</div>
+
+<!-- Popup for editing Pre-offered Value -->
+<DxPopup @bind-Visible="@isPreOfferedPopupVisible"
+         HeaderText="Edit Pre-Offered Amount"
+         ShowFooter="true"
+         MinWidth="400px">
+    <BodyTemplate>
+        <div class="p-4">
+            @if (selectedAppForPreOffered != null)
+            {
+                <div class="grid grid-cols-1 gap-4">
+                    <div class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-100 dark:border-blue-900/30 text-gray-900 dark:text-gray-100">
+                        <p class="text-sm font-semibold text-blue-800 dark:text-blue-200">Application ID: @selectedAppForPreOffered.ApplicationID</p>
+                        <p class="text-xs text-blue-600 dark:text-blue-300">Client Name: @selectedAppForPreOffered.ClientName</p>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pre-Offered Amount (R)</label>
+                            <DxSpinEdit @bind-Value="@editingPreOfferedAmount"
+                                        DisplayFormat="C2"
+                                        CssClass="w-full" />
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </BodyTemplate>
+    <FooterTemplate>
+        <DxButton Text="Cancel" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => isPreOfferedPopupVisible = false)" />
+        <DxButton Text="Save Changes"
+                  RenderStyle="ButtonRenderStyle.Success"
+                  Enabled="@(!isSavingPreOffered)"
+                  Click="@SavePreOfferedAmount" />
+    </FooterTemplate>
+</DxPopup>
+
+@code {
+    [Parameter]
+    public string Filter { get; set; }
+
+    // Updated DTO list
+    private List<HeroHubApplicationGridDto> AllApplications { get; set; } = new List<HeroHubApplicationGridDto>();
+    private List<HeroHubApplicationGridDto> FilteredApplications { get; set; } = new List<HeroHubApplicationGridDto>();
+
+    DxGrid? grid;
+    private DxGridSummaryItem AppCountSummary; // For Group Summary
+    private RestClient clientHero;
+    private LoginResponceModel sessionState;
+    private bool canSendSigningLink = false;
+    private bool isAdmin = false;
+    private bool isPreOfferedPopupVisible = false;
+    private bool isSavingPreOffered = false;
+    private HeroHubApplicationGridDto? selectedAppForPreOffered;
+    private decimal editingPreOfferedAmount;
+
+    // Stats
+    private string AvgVettingTimeCurrentMonth { get; set; } = "N/A";
+    private string AvgVettingTimeAllTime { get; set; } = "N/A";
+    private string CurrentFinancialMonthRange { get; set; } = "";
+
+   
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+
+        var authState = await authStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        canSendSigningLink = user.IsInRole("Admin") || user.IsInRole("Vetting Manager") || user.IsInRole("Senior Vetting Clark") || user.IsInRole("Senior Vetting Clerk");
+        isAdmin = user.IsInRole("Admin");
+
+        // Setup RestClient
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        clientHero = new RestClient(optionsHero);
+        clientHero.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        clientHero.AddDefaultHeader("accept", "application/json");
+
+        clsGlobals _clG = new clsGlobals();
+        string UserID = await _clG.getLogedinUserEmail(authStateProvider);
+
+        await LoadApplications(UserID);
+        await LoadVettingStats(UserID);
+        ApplyFilter();
+    }
+
+    private async Task LoadVettingStats(string userID)
+    {
+        try
+        {
+            var request = new RestRequest($"/GetHeroHubVettingStats?userId={userID}", Method.Get);
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var stats = JsonConvert.DeserializeObject<HeroHubVettingStatsDto>(response.Content);
+                if (stats != null)
+                {
+                    AvgVettingTimeCurrentMonth = FormatDuration(TimeSpan.FromSeconds(stats.AvgVettingSecondsCurrentMonth));
+                    AvgVettingTimeAllTime = FormatDuration(TimeSpan.FromSeconds(stats.AvgVettingSecondsAllTime));
+                    CurrentFinancialMonthRange = stats.MonthRange;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading stats: {ex.Message}");
+        }
+    }
+
+    private void CalculateStats()
+    {
+        // deprecated by LoadVettingStats
+    }
+
+    private string CalculateVettingTiming(HeroHubApplicationGridDto app)
+    {
+        if (app.AffordabilityReportDate.HasValue)
+        {
+            var approvedTime = app.LastDateApproved != DateTime.MinValue ? app.LastDateApproved : (app.ApprovedDatetime ?? DateTime.Now);
+            return FormatDuration(approvedTime - app.AffordabilityReportDate.Value);
+        }
+        return "N/A";
+    }
+
+    private async Task LoadApplications(string UserID)
+    {
+        // CALL NEW ENDPOINT
+        var request = new RestRequest($"GetHeroHubApplications?UserID={UserID}", Method.Get);
+
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                AllApplications = JsonConvert.DeserializeObject<List<HeroHubApplicationGridDto>>(response.Content) ?? new List<HeroHubApplicationGridDto>();
+            }
+        }
+        catch
+        {
+            AllApplications = new List<HeroHubApplicationGridDto>();
+        }
+    }
+
+    private string CalculateTimeInStep(HeroHubApplicationGridDto app)
+    {
+        DateTime? stepStartDate = app.ApprovedDatetime
+            ?? app.ClientconfirmedDateTime
+            ?? app.EmplymentconfirmedDateTime
+            ?? app.AffordabilityReportDate
+            ?? app.DataCapturedDate
+            ?? app.AgreedDateTime
+            ?? app.DateApplyed;
+
+        return stepStartDate.HasValue ? FormatDuration(DateTime.Now - stepStartDate.Value) : "N/A";
+    }
+
+    // Helper for "Application Total Time" (Duration since start)
+    private string CalculateTotalTime(HeroHubApplicationGridDto app)
+    {
+        return app.DateApplyed.HasValue ? FormatDuration(DateTime.Now - app.DateApplyed.Value) : "N/A";
+    }
+
+    // Re-adding the formatting helper to resolve previous errors
+    private string FormatDuration(TimeSpan span)
+    {
+        span = span.Duration(); // Absolute value to fix negative durations
+        if (span.TotalDays >= 1)
+            return $"{(int)span.TotalDays}d {span.Hours}h {span.Minutes}m";
+        if (span.TotalHours >= 1)
+            return $"{span.Hours}h {span.Minutes}m";
+        return $"{span.Minutes}m";
+    }
+
+    private void ApplyFilter()
+    {
+        if (string.IsNullOrEmpty(Filter) || Filter == "All")
+        {
+            FilteredApplications = AllApplications.ToList();
+        }
+        else if (Filter.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications
+                .Where(app => app.Status == "Inprogress").ToList();
+        }
+        else if (Filter.Equals("Approved", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications
+                .Where(app => app.Status == "Approved")
+                .OrderByDescending(app => app.LastDateApproved != DateTime.MinValue ? app.LastDateApproved : (app.ApprovedDatetime ?? DateTime.MinValue))
+                .ToList();
+        }
+        else if (Filter.Equals("Declined", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications.Where(app => app.Status == "Declined").ToList();
+        }
+        else if (Filter.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications.Where(app => app.Status == "Cancelled").ToList();
+        }
+        else
+        {
+            FilteredApplications = AllApplications.ToList();
+        }
+    }
+
+    // Navigation and Download methods...
+    private void ViewDetails(string appId) => navigationManager.NavigateTo($"/wizard/application-steps/{appId}", true);
+    private void ViewTransfer(string appId) => navigationManager.NavigateTo($"/change-dealer/{appId}", true);
+    private void ViewNotes(string appId) => navigationManager.NavigateTo($"/Application-notes/{appId}", true);
+    private void ViewLogs(string appId) => navigationManager.NavigateTo($"/Application-logs/{appId}", true);
+    private void ViewCR(string appId) => navigationManager.NavigateTo($"/creditreporthistory/{appId}", true);
+
+    private async Task SendSigningLink(string appId)
+    {
+        try
+        {
+            // Awaiting actual backend implementation/endpoint.
+            await js.InvokeVoidAsync("alert", $"Signing link triggered for Application {appId}. Backend integration pending.");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error sending signing link: {ex.Message}");
+        }
+    }
+
+    private async Task DownloadApplicationPack(string ApplicationId)
+    {
+        // ... existing download code ...
+        try
+        {
+            var request = new RestRequest($"Document/DownloadApplicationPack/{ApplicationId}", Method.Get);
+            var fileBytes = await clientHero.DownloadDataAsync(request);
+            if (fileBytes != null)
+            {
+                using var stream = new MemoryStream(fileBytes);
+                using var streamRef = new DotNetStreamReference(stream);
+                await js.InvokeVoidAsync("downloadFileFromStream", $"AppPack_{ApplicationId}.pdf", streamRef);
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Could not generate pack.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error downloading pack.");
+        }
+    }
+
+    private void EditPreOfferedAmount(HeroHubApplicationGridDto app)
+    {
+        selectedAppForPreOffered = app;
+        editingPreOfferedAmount = app.PreApproveSurplus ?? 0;
+        isPreOfferedPopupVisible = true;
+    }
+
+    private async Task SavePreOfferedAmount()
+    {
+        if (selectedAppForPreOffered == null) return;
+        
+        isSavingPreOffered = true;
+        try
+        {
+            var request = new RestRequest($"UpdatePreApproveSurplusDirect", Method.Post);
+            request.AddQueryParameter("applicationId", selectedAppForPreOffered.ApplicationID.ToString());
+            request.AddQueryParameter("amount", editingPreOfferedAmount.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                selectedAppForPreOffered.PreApproveSurplus = editingPreOfferedAmount;
+                isPreOfferedPopupVisible = false;
+                await js.InvokeVoidAsync("alert", "Pre-offered amount updated successfully.");
+                StateHasChanged();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to update pre-offered amount: " + response.ErrorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error saving pre-offered amount: " + ex.Message);
+        }
+        finally
+        {
+            isSavingPreOffered = false;
+        }
+    }
+}

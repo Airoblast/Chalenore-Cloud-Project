@@ -1,0 +1,209 @@
+﻿@page "/wizard/applicationsTest"
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using SharedModels.DTO
+
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Wizard - Applications Dashboard</title>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            /* Wizard Theme Colors */
+            --color-primary-wizard: #004685; /* Deep Royal Blue */
+            --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        }
+
+        .bg-gradient-header {
+            /* Solid Deep Royal Blue header */
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5); /* For visibility */
+        }
+    </style>
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Applications Dashboard</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Real-time insights into application workflow.
+        </p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        @if (stats == null)
+        {
+            <p class="md:col-span-3 text-center text-gray-500">Loading statistics or no data available...</p>
+        }
+        else
+        {
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 hover:scale-105" @onclick="NavigateToAllApplications">
+                <div class="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5a2 2 0 11-4 0 2 2 0 014 0zM12 2a10 10 0 100 20 10 10 0 000-20z" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">Create New Test Application</h2>
+            </div>
+
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 hover:scale-105" @onclick="NavigateToApprovedApplications">
+                <div class="w-16 h-16 bg-green-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2l4-4m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">Test Applications</h2>
+            </div>
+
+           
+        }
+    </div>
+</div>
+
+
+@code {
+
+
+    dto_ApplicationsHomeScreenStats stats = new dto_ApplicationsHomeScreenStats();
+
+
+    private void NavigateToInProgressApplications()
+    {
+        navigationManager.NavigateTo("/Wizard/ViewApplications/inprogress");
+    }
+
+    private async Task NavigateToAllApplications()
+    {
+        await CreateNewApplication();
+    }
+
+    private void NavigateToCancelledApplications()
+    {
+        navigationManager.NavigateTo("/Wizard/ViewApplications/Cancled");
+    }
+
+    private void NavigateToApprovedApplications()
+    {
+        navigationManager.NavigateTo("/Wizard/ViewApplicationstest/Test");
+    }
+    private async Task GoBack()
+    {
+        // Navigate to a higher-level dashboard. Change "/" if your dashboard is elsewhere.
+        //navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationId}");
+        await js.InvokeVoidAsync("history.back");
+    }
+    private void NavigateToDeclinedApplications()
+    {
+        navigationManager.NavigateTo("/Wizard/ViewApplications/Declined");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load the initial menu items
+
+    }
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await GetStats();
+            //_timer.Enabled = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task GetStats()
+    {
+
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "");
+        var request = new RestRequest($"getHomescreenStatsTest", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        var client = new RestClient(options);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            // CHECK for successful response before deserializing
+            if (response.IsSuccessful)
+            {
+                // Deserialize only on success
+                stats = JsonConvert.DeserializeObject<dto_ApplicationsHomeScreenStats>(response.Content);
+            }
+            else
+            {
+
+            }
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+            // IMPORTANT: If an exception occurs (e.g., network error or JSON parsing),
+            // the 'stats' object remains whatever its last valid value was, or the default,
+            // but this is the point where the NRE most often occurs if the object is truly null.
+            // Since you initialize 'stats' with `new dto_ApplicationsHomeScreenStats()`,
+            // a network/rest error will not cause an NRE, but a JSON deserialization error might
+            // if the service returns bad JSON and the deserialization fails silently.
+            // The Razor check below is the safest way to prevent the crash regardless of the cause.
+        }
+    }
+
+    private async Task CreateNewApplication()
+    {
+
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "");
+        var request = new RestRequest($"PostNewApplicationTest", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        var client = new RestClient(options);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            // CHECK for successful response before deserializing
+            if (response.IsSuccessful)
+            {
+                // Deserialize only on success
+                navigationManager.NavigateTo("/Wizard/ViewApplicationstest/Test");
+               // GetStats();
+            }
+            else
+            {
+
+            }
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+            // IMPORTANT: If an exception occurs (e.g., network error or JSON parsing),
+            // the 'stats' object remains whatever its last valid value was, or the default,
+            // but this is the point where the NRE most often occurs if the object is truly null.
+            // Since you initialize 'stats' with `new dto_ApplicationsHomeScreenStats()`,
+            // a network/rest error will not cause an NRE, but a JSON deserialization error might
+            // if the service returns bad JSON and the deserialization fails silently.
+            // The Razor check below is the safest way to prevent the crash regardless of the cause.
+        }
+    }
+
+}

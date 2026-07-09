@@ -1,0 +1,312 @@
+﻿@page "/wizard/identity-verification/{ApplicationId:int}"
+
+@using RestSharp
+@using Newtonsoft.Json
+@using SharedModels.Model
+@using SharedModels.Models
+@using static SMSWizard_Cloud.Components.Dto.Verification
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-primary-wizard {
+        color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+  
+
+    .verified-badge {
+        background-color: #10B981;
+        color: white;
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        font-weight: bold;
+        display: inline-flex;
+        align-items: center;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    .risk-toggle-container {
+        display: flex;
+        align-items: center;
+        background-color: white;
+        padding: 0.5rem 1rem;
+        border-radius: 0.5rem;
+        border: 1px solid #e5e7eb;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-4xl mx-auto text-center">
+        <h1 class="header-title text-3xl sm:text-4xl font-extrabold mb-2">IDENTITY VERIFICATION</h1>
+        <p class="text-white text-lg font-light">
+            Perform security check for Application ID: <strong>@ApplicationId</strong>
+        </p>
+    </div>
+
+    <div class="bg-white rounded-xl shadow-lg p-8 max-w-4xl mx-auto border-t-4 border-yellow-400">
+
+        <div class="flex justify-between items-center border-b border-gray-200 pb-4 mb-6">
+            <h2 class="text-2xl font-bold text-gray-800 flex items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 mr-2 text-primary-wizard" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+                Security Questions
+            </h2>
+
+            @if (IsIdentityVerified)
+            {
+                <div class="verified-badge">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+                    VERIFIED
+                </div>
+            }
+            else
+            {
+                <div class="risk-toggle-container">
+                    <span class="text-sm font-bold mr-3 text-gray-500">Risk Level:</span>
+                    <label class="inline-flex items-center cursor-pointer select-none">
+                        <span class="mr-2 text-sm @(IsSuspicious ? "text-gray-400" : "text-green-600 font-bold")">Standard</span>
+
+                        <input type="checkbox" class="form-checkbox h-5 w-5 text-red-600 rounded focus:ring-red-500"
+                               checked="@IsSuspicious"
+                               @onchange="ToggleRiskLevel">
+
+                        <span class="ml-2 text-sm @(IsSuspicious ? "text-red-600 font-bold" : "text-gray-400")">Suspicious</span>
+                    </label>
+                </div>
+            }
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="flex flex-col justify-center items-center h-48">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-wizard mb-4"></div>
+                <span class="text-gray-500">Generating secure questions from Bureau data...</span>
+            </div>
+        }
+        else if (!IsIdentityVerified)
+        {
+            @if (SecurityQuestions == null || !SecurityQuestions.Any())
+            {
+                <div class="text-center py-8 bg-gray-50 rounded-lg border border-dashed border-gray-300">
+                    <p class="text-gray-500 mb-4">No questions could be generated. This might be a thin file or connection error.</p>
+                    <button @onclick="LoadVerificationQuestions" class="text-blue-600 hover:underline font-semibold">
+                        Retry Loading Questions
+                    </button>
+                </div>
+            }
+            else
+            {
+                <div class="grid grid-cols-1 gap-6 mb-8">
+                    @foreach (var q in SecurityQuestions)
+                    {
+                        <div class="bg-gray-50 p-5 rounded-lg border border-gray-200 hover:border-blue-300 transition-colors">
+                            <div class="font-bold text-lg text-gray-800 mb-3 flex items-start">
+                                <span class="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded mr-2 mt-1">Q@(q.QuestionId)</span>
+                                @q.QuestionText
+                            </div>
+                            <div class="space-y-2 ml-8">
+                                @foreach (var opt in q.Options)
+                                {
+                                    <label class="flex items-center space-x-3 cursor-pointer p-2 rounded hover:bg-white transition-colors">
+                                        <input type="radio" name="q_@q.QuestionId"
+                                               checked="@(SelectedAnswers.ContainsKey(q.QuestionId) && SelectedAnswers[q.QuestionId] == opt)"
+                                               @onchange="@(() => SelectAnswer(q.QuestionId, opt))"
+                                               class="h-5 w-5 text-primary-wizard focus:ring-blue-500" />
+
+                                        <span class="text-gray-700 font-medium @(IsSuspicious ? "security-blur" : "")">@opt</span>
+                                    </label>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+
+
+                <div class="flex justify-end pt-4 border-t border-gray-100">
+                    <button @onclick="SubmitVerification" class="bg-primary-wizard text-white px-8 py-3 rounded-lg font-bold shadow-lg hover:bg-blue-900 transition-all transform hover:scale-105 flex items-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                        VERIFY ANSWERS
+                    </button>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="bg-green-50 border border-green-200 rounded-lg p-8 text-center animate-pulse-once">
+                <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-green-100 mb-4">
+                    <svg class="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                </div>
+                <h3 class="text-2xl font-bold text-green-800 mb-2">Identity Confirmed</h3>
+                <p class="text-green-600 mb-6">The customer has successfully passed the security check.</p>
+
+                <div class="flex justify-center space-x-4">
+                    <button @onclick="ProceedToConfirmation" class="bg-green-600 text-white px-6 py-3 rounded-lg font-bold shadow hover:bg-green-700 transition-colors flex items-center">
+                        Proceed to Client Details
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 ml-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="max-w-4xl mx-auto mt-6">
+        <button @onclick="GoBack" class="text-gray-500 hover:text-gray-700 font-semibold flex items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            Back to Dashboard
+        </button>
+    </div>
+
+</div>
+
+@code {
+    [Parameter]
+    public int ApplicationId { get; set; }
+
+    private RestClient client;
+    private LoginResponceModel sessionState;
+    private bool isLoading = true;
+
+    // --- ID Verification Variables ---
+    private List<SecurityQuestion> SecurityQuestions;
+    private Dictionary<int, string> SelectedAnswers = new Dictionary<int, string>();
+    private bool IsSuspicious = false;
+    private bool IsIdentityVerified = false;
+    // ---------------------------------
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+
+        RestClientOptions options = new RestClientOptions(Configuration["SiteConfiguration:WizardServerUrl"]);
+        client = new RestClient(options);
+        client.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+
+        await LoadVerificationQuestions();
+    }
+
+    private async Task LoadVerificationQuestions()
+    {
+        isLoading = true;
+        try
+        {
+            var request = new RestRequest($"Verification/GetQuestions/{ApplicationId}?isSuspicious={IsSuspicious}", Method.Get);
+            var response = await client.ExecuteAsync<List<SecurityQuestion>>(request);
+
+            if (response.IsSuccessful && response.Data != null)
+            {
+                SecurityQuestions = response.Data;
+                SelectedAnswers.Clear();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Could not load verification questions. Please ensure a credit report exists for this application.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading questions: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    // Fix for the Ambiguous Reference Error (Syncfusion vs Microsoft conflict)
+    private async Task ToggleRiskLevel(Microsoft.AspNetCore.Components.ChangeEventArgs e)
+    {
+        if (e.Value is bool isChecked)
+        {
+            IsSuspicious = isChecked;
+            IsIdentityVerified = false;
+            await LoadVerificationQuestions();
+        }
+    }
+
+    private void SelectAnswer(int questionId, string answer)
+    {
+        if (SelectedAnswers.ContainsKey(questionId))
+            SelectedAnswers[questionId] = answer;
+        else
+            SelectedAnswers.Add(questionId, answer);
+    }
+
+    private async Task SubmitVerification()
+    {
+        if (SelectedAnswers.Count < (SecurityQuestions?.Count ?? 0))
+        {
+            await js.InvokeVoidAsync("alert", "Please answer all questions before verifying.");
+            return;
+        }
+
+        try
+        {
+            var verificationReq = new VerificationRequest
+            {
+                ApplicationId = ApplicationId.ToString(),
+                Answers = SelectedAnswers.Select(k => new AnswerSubmission { QuestionId = k.Key, SelectedAnswer = k.Value }).ToList()
+            };
+
+            var request = new RestRequest("Verification/Verify", Method.Post);
+            request.AddJsonBody(verificationReq);
+
+            var response = await client.ExecuteAsync<VerificationResult>(request);
+
+            if (response.IsSuccessful && response.Data != null)
+            {
+                IsIdentityVerified = response.Data.IsVerified;
+                if (!IsIdentityVerified)
+                {
+                    await js.InvokeVoidAsync("alert", "Verification Failed: " + response.Data.Message);
+                }
+                else
+                {
+                    // Success! UI will update automatically to show the green success box
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error verifying: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "An error occurred during verification.");
+        }
+    }
+
+    private void ProceedToConfirmation()
+    {
+        // Navigate to the main details page
+        navigationManager.NavigateTo($"/wizard/customer-confirmation/{ApplicationId}");
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+}

@@ -1,0 +1,467 @@
+@layout ApplicationLayoutNew
+
+@page "/loan-application-Additional-Token-Old/{Token:guid}"
+
+@using System.ComponentModel.DataAnnotations
+@using HeroHubBlazor.Components.Layout
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.Modles
+@implements IDisposable
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<style>
+    .signature-section {
+        background-color: #f3f4f6;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+        display: flex;
+        align-items: center;
+        margin-bottom: 0.5rem;
+    }
+
+    .label-required {
+        color: #4b5563;
+    }
+
+        .label-required::after {
+            content: " *";
+            color: #fca5a5;
+            font-weight: bold;
+        }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Additional Loan Information</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Please fill out the form below to add additional details to the loan application.
+        </p>
+    </div>
+
+    <div class="w-full bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 p-6 my-8">
+
+        <EditForm Model="@additionalInfo" OnValidSubmit="@HandleValidSubmit" class="space-y-6">
+            <DataAnnotationsValidator />
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mb-4">General Details</h2>
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="surname">Surname</label>
+                    <input type="text" id="surname" disabled @bind="additionalInfo.Surname" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.Surname)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="firstname1">First Name</label>
+                    <input type="text" id="firstname1" disabled @bind="additionalInfo.Firstname1" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="id-number">ID Number</label>
+                    <input type="text" id="id-number" disabled @bind="additionalInfo.Id_number" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="date-of-birth">Date of Birth</label>
+                    <input type="date" id="date-of-birth" disabled @bind="additionalInfo.Date_of_birth" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Primary Employment Details</h2>
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="employer-name">Employer Name</label>
+                    <input type="text" id="employer-name" disabled @bind="additionalInfo.EmployerName" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="employer-supervisor">HR Contact</label>
+                    <input type="text" id="employer-supervisor" disabled @bind="additionalInfo.EmployerNameOfSupervisor" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="employer-hremail">HR Email</label>
+                    <input type="email" id="employer-hremail" disabled @bind="additionalInfo.EmployerHREmail" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="phone-work-area-code">Work Phone</label>
+                    <input type="text" id="phone-work-area-code" disabled @bind="additionalInfo.Phone_work_number" oninput="this.value = this.value.replace(/[^0-9]/g, '')" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="md:col-span-3 mt-6 mb-4">
+                    <div class="flex items-center space-x-2">
+                        <input type="checkbox" id="include-spouse" @bind="includeSpouse" class="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                        <label for="include-spouse" class="text-sm text-gray-700">Include spouse’s income as part of the affordability assessment.</label>
+                    </div>
+                    <p class="text-sm text-gray-500 mt-1 ml-6">(When selected, additional spouse and employer details will be required.)</p>
+                </div>
+
+                @if (includeSpouse)
+                {
+                    <div class="md:col-span-3">
+                        <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Spouse Personal Details</h2>
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="spouseName">Spouse Name</label>
+                        <input type="text" id="spouseName" disabled @bind="additionalInfo.SpouseName" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="spouseID">Spouse ID No</label>
+                        <input type="text" id="spouseID" disabled @bind="additionalInfo.SpouseIDNo" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="spouseCell">Spouse Cell</label>
+                        <input type="text" id="spouseCell" disabled @bind="additionalInfo.SpouseCell" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+
+                    <div class="md:col-span-3">
+                        <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Spouse Employment Details</h2>
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="semployer-name1">Employer Name</label>
+                        <input type="text" id="semployer-name1" disabled @bind="additionalInfo.SEmployerName1" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="semployer-occupation1">Occupation</label>
+                        <input type="text" id="semployer-occupation1" disabled @bind="additionalInfo.SEmployerOcupation1" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="semployer-salary1">Nett Salary</label>
+                        <input type="number" id="semployer-salary1" disabled @bind="additionalInfo.SEmployerNetSalery1" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                }
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Relative Details</h2>
+                </div>
+
+                <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-name1">Relative 1 Name</label>
+                        <input type="text" id="relative-name1" disabled @bind="additionalInfo.RelitiveName1" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-relationship1">Relationship</label>
+                        <input type="text" id="relative-relationship1" disabled @bind="additionalInfo.RelitiveRelationship1" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-home1">Cell No</label>
+                        <input type="text" id="relative-home1" disabled @bind="additionalInfo.RelitiveHome1" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                </div>
+
+                <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-name2">Relative 2 Name</label>
+                        <input type="text" id="relative-name2" disabled @bind="additionalInfo.RelitiveName2" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-relationship2">Relationship</label>
+                        <input type="text" id="relative-relationship2" disabled @bind="additionalInfo.RelitiveRelationship2" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="relative-home2">Cell No</label>
+                        <input type="text" id="relative-home2" disabled @bind="additionalInfo.RelitiveHome2" class="w-full p-2 rounded-lg border border-gray-300 bg-gray-50 text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                </div>
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Agreement & Signatures</h2>
+                </div>
+
+                <div class="relative md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-2 label-required">Are you a Politically Exposed Person (PEP)?</label>
+                        <div class="flex space-x-4">
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.Peppip == true)" class="form-radio" /><span class="ml-2">Yes</span></label>
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.Peppip == false)" class="form-radio" /><span class="ml-2">No</span></label>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-2 label-required">POPI Act Consent</label>
+                        <div class="flex space-x-4">
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.PopiYes == true)" class="form-radio" /><span class="ml-2">Yes</span></label>
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.PopiYes == false)" class="form-radio" /><span class="ml-2">No</span></label>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="block text-gray-700 text-sm font-medium label-required">Debit Order Agreement</label>
+                            <a href="https://wizard.challenorfinance.co.za/documents/DebitOrderForm.pdf" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                        </div>
+                        <div class="flex space-x-4">
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.DebitOrderAgree == true)" class="form-radio" /><span class="ml-2">Yes</span></label>
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.DebitOrderAgree == false)" class="form-radio" /><span class="ml-2">No</span></label>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="block text-gray-700 text-sm font-medium label-required">T&C Agreement</label>
+                            <a href="https://challenorfinance.co.za/wp-content/uploads/2024/05/240515-Credit-Agreement-Full-small.pdf" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                        </div>
+                        <div class="flex space-x-4">
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.TandCAgree == true)" class="form-radio" /><span class="ml-2">Yes</span></label>
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.TandCAgree == false)" class="form-radio" /><span class="ml-2">No</span></label>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="block text-gray-700 text-sm font-medium mb-1 label-required">Pre-Agreement</label>
+                            <a href="https://challenorfinance.co.za/wp-content/uploads/2021/11/Pre-Agreement-and-Quotation-Form_2111.pdf" target="_blank" class="text-xs text-blue-600 hover:underline">View Document</a>
+                        </div>
+                        <div class="flex space-x-4">
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.PreAgreement == true)" class="form-radio" /><span class="ml-2">Yes</span></label>
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.PreAgreement == false)" class="form-radio" /><span class="ml-2">No</span></label>
+                        </div>
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-2">Marketing Opt-in</label>
+                        <div class="flex space-x-4">
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.MarketingYes == true)" class="form-radio" /><span class="ml-2">Yes</span></label>
+                            <label class="inline-flex items-center text-gray-500"><input type="radio" disabled checked="@(additionalInfo.MarketingYes == false)" class="form-radio" /><span class="ml-2">No</span></label>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="md:col-span-3 mt-6">
+                <p class="text-gray-700 mb-4 text-sm">By signing below, I confirm that this is my electronic signature and that it has the same legal effect as a handwritten signature. I agree to all declarations and consents above.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required">Client Signature</label>
+
+                    @if (!string.IsNullOrEmpty(additionalInfo.CustomerSig))
+                    {
+                        <div class="signature-section h-40 flex flex-col items-center justify-center border border-green-300 bg-green-50 rounded-lg">
+                            <img src="@additionalInfo.CustomerSig" alt="Client Signature" class="max-h-28 mb-2" />
+                            <div class="text-green-700 text-xs font-semibold">✓ Signature Captured</div>
+                        </div>
+                        <button type="button" @onclick="() => additionalInfo.CustomerSig = null" class="text-xs text-blue-600 hover:text-blue-800 underline mt-1">
+                            Redo Signature
+                        </button>
+                    }
+                    else
+                    {
+                        <div class="signature-section h-40 bg-white relative">
+                            <canvas id="clientCanvas" class="w-full h-full cursor-crosshair rounded-lg"></canvas>
+                        </div>
+                        <button type="button" onclick="window.blazorSignature.clear('clientCanvas')" class="text-xs text-red-600 hover:text-red-800 underline">
+                            Clear Signature
+                        </button>
+                    }
+                </div>
+
+                @if (includeSpouse)
+                {
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1">Spouse Signature</label>
+
+                        @if (!string.IsNullOrEmpty(additionalInfo.SpouseSig))
+                        {
+                            <div class="signature-section h-40 flex flex-col items-center justify-center border border-green-300 bg-green-50 rounded-lg">
+                                <img src="@additionalInfo.SpouseSig" alt="Spouse Signature" class="max-h-28 mb-2" />
+                                <div class="text-green-700 text-xs font-semibold">✓ Signature Captured</div>
+                            </div>
+                            <button type="button" @onclick="() => additionalInfo.SpouseSig = null" class="text-xs text-blue-600 hover:text-blue-800 underline mt-1">
+                                Redo Signature
+                            </button>
+                        }
+                        else
+                        {
+                            <div class="signature-section h-40 bg-white relative">
+                                <canvas id="spouseCanvas" class="w-full h-full cursor-crosshair rounded-lg"></canvas>
+                            </div>
+                            <button type="button" onclick="window.blazorSignature.clear('spouseCanvas')" class="text-xs text-red-600 hover:text-red-800 underline">
+                                Clear Signature
+                            </button>
+                        }
+                    </div>
+                }
+
+            </div>
+            <div class="pt-6">
+                <button type="submit" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition duration-300 shadow-md">
+                    Submit Additional Information
+                </button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid Token { get; set; }
+    public string ApplicationID { get; set; }
+    private AdditionalInfoFormDto additionalInfo = new();
+    private bool includeSpouse = false;
+
+    // Same models and API code you had before...
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Tell the JS file to initialize the canvas pads once the HTML renders
+        if (firstRender)
+        {
+            await js.InvokeVoidAsync("window.blazorSignature.init", "clientCanvas");
+            if (includeSpouse)
+            {
+                await js.InvokeVoidAsync("window.blazorSignature.init", "spouseCanvas");
+            }
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        // Grab the base64 string directly from the HTML5 canvas via JS Interop
+        if (string.IsNullOrEmpty(additionalInfo.CustomerSig))
+        {
+            string clientBase64 = await js.InvokeAsync<string>("window.blazorSignature.get", "clientCanvas");
+            if (!string.IsNullOrEmpty(clientBase64) && clientBase64.Length > 100)
+            {
+                // await SaveSignatureAsync(ApplicationID, "Customer", clientBase64);
+                Console.WriteLine("Client Signature Captured!");
+            }
+        }
+
+        if (includeSpouse && string.IsNullOrEmpty(additionalInfo.SpouseSig))
+        {
+            string spouseBase64 = await js.InvokeAsync<string>("window.blazorSignature.get", "spouseCanvas");
+            if (!string.IsNullOrEmpty(spouseBase64) && spouseBase64.Length > 100)
+            {
+                // await SaveSignatureAsync(ApplicationID, "Spouse", spouseBase64);
+                Console.WriteLine("Spouse Signature Captured!");
+            }
+        }
+
+        // await UpdateApplication();
+        Console.WriteLine("Submitting Application");
+    }
+
+    private async Task LoadApplication()
+    {
+        var request = new RestRequest("GetApplicationDetails?applicationId=" + ApplicationID, Method.Get);
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}");
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+        }
+        catch (JsonException ex)
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+    private async Task SubmitNotification(string ApplicationID, string NotificationName)
+    {
+
+        var request = new RestRequest($"PostApplicationNotification?ApplicationID={ApplicationID}&TemplateName={NotificationName}&CellNo={"123"}&Button={true}&Par1={"1234"}", Method.Post);
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+            }
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task UpdateApplication()
+    {
+        additionalInfo.Modifyed_by = "Customer";
+        var request = new RestRequest("UpdateApplicationDetails?userId=Customer", Method.Post);
+        //  request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(additionalInfo);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<bool> result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                await js.InvokeVoidAsync("alert", result.Message);
+                if (result.Success)
+                {
+                    await js.InvokeVoidAsync("alert", "Application Saved!!");
+
+                    navigationManager.NavigateTo($"https://c-f.co.za", true);
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Update failed.");
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+    // Keep the rest of your LoadApplication(), API calls, etc. down here...
+    public void Dispose()
+    {
+        _ = js.InvokeVoidAsync("window.blazorSignature.destroy", "clientCanvas");
+        _ = js.InvokeVoidAsync("window.blazorSignature.destroy", "spouseCanvas");
+    }
+}

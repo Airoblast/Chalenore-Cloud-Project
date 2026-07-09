@@ -1,0 +1,254 @@
+@page "/Reports"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>WhatsApp In and Out</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Reports</MudText>
+
+<MudGrid Justify="Justify.Center" Class="pa-3">
+
+    <MudItem xs="12" lg="12">
+        <MudDataGrid Filterable T="Report_Name" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" Items="@AllItems" RowClick="OnRowClick" Hover="true">
+            <Columns>
+
+                <PropertyColumn Property="x => x.ReportName" Title="Report Name" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="Report_Name" />
+            </PagerContent>
+        </MudDataGrid>
+
+       @*  <MudDataGrid ServerData="LoadGridData"
+                     T="Report_Name" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.ReportName)" Title="Report Name" />
+
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="Report_Name" />
+            </PagerContent>
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Search</MudText>
+                <EditForm Model="@model" OnValidSubmit="SearchText">
+                    <MudGrid>
+                        <MudItem>
+                            <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+                            <MudSpacer />
+
+                        </MudItem>
+                        <MudItem>
+                            <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+
+                        </MudItem>
+
+                    </MudGrid>
+
+                </EditForm>
+            </ToolBarContent>
+        </MudDataGrid> *@
+        <MudButton ButtonType="MudBlazor.ButtonType.Submit" @onclick="RunReport" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Load Report</MudButton>
+
+    </MudItem>
+   
+</MudGrid>
+
+@code {
+    public List<Report_Name> AllItems { get; set; }
+    private DateTime? _date1 = DateTime.Today;
+    private DateTime? _date2 = DateTime.Today;
+    private MudDataGrid<Report_Name>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    Report_Name model = new Report_Name();
+    private bool v1 = true;
+    private bool v2 = true;
+    private bool d1 = true;
+    private bool d2 = true;
+    string selectedThing;
+
+
+    private string TblRowStyle(Report_Name thing, int index)
+    {
+        if (thing.ReportName == selectedThing)
+        {
+            return $"background: #cde3ef";
+        }
+        else
+        {
+            if (index % 2 == 0)
+            {
+                return $"background: #ededed";
+            }
+            else
+            {
+                return $"background: #ffffff";
+            }
+        }
+    }
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                           
+             
+           
+                await GetItems();
+                StateHasChanged();
+            }
+            catch
+            {
+
+            }
+
+
+            //_timer.Enabled = true;
+        }
+    }
+
+    private async Task GetItems()
+    {
+        RestClientOptions options;
+        clsGlobals _clG = new clsGlobals();
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetReportsNew?UserID=" + await _clG.getLogedinUserEmail(authStateProvider));
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            // var MyMsg = new List<BO_ItemStores>();
+            // MyMsg = JsonConvert.DeserializeObject<List<BO_ItemStores>>(response.Content);
+            AllItems = JsonConvert.DeserializeObject<List<Report_Name>>(response.Content);
+            //clsGlobalVar.CloseDialog = true;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task<GridData<Report_Name>> LoadGridData(GridState<Report_Name> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+        List<ReportNames> apiResponse = await GetWhatsApps();
+        GridData<Report_Name> data = new()
+            {
+                Items = apiResponse[0].ReportName.Cast<Report_Name>().ToList(),
+                TotalItems = apiResponse[0].TotalCount
+
+            };
+
+        return data;
+    }
+
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<Report_Name> args)
+    {
+
+       
+        selectedThing = args.Item.ReportName;
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+
+
+    private async Task<List<ReportNames>> GetWhatsApps()
+    {
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+        if (searchString == null)
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetReports?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&UserID=" + await _clG.getLogedinUserEmail(authStateProvider));
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetReports?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&UserID=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search= " + searchString + "");
+
+        }
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new List<ReportNames>();
+            MyMsg = JsonConvert.DeserializeObject<List<ReportNames>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 10; // The number of items per page
+    }
+
+    public void RunReport()
+    {
+
+        DateTime currentTime = _date1.Value;
+        long unixTime = ((DateTimeOffset)currentTime).ToUnixTimeSeconds();
+        DateTime currentTime2 = _date2.Value;
+        long unixTime2 = ((DateTimeOffset)currentTime2).ToUnixTimeSeconds();
+
+
+        //navigationManager.NavigateTo($"/ReportViewer/" + selectedThing + "_Value1=" + model.Text1 + "_Value2=" + model.Text2 + "_Date1=" + unixTime + "_Date2=" + unixTime2, true);
+
+        navigationManager.NavigateTo($"/ReportViewer/" + selectedThing, true);
+        // switch (selectedThing)
+        // {
+        //     case "Usage Report WhatsApp":
+        //        // navigationManager.NavigateTo($"/UsageReportWhatsApp/" + selectedThing + "_Value1=" + model.Text1 + "_Value2=" + model.Text2 + "_Date1=" + unixTime + "_Date2=" + unixTime2, true);
+        //         navigationManager.NavigateTo($"/ReportViewer/" + selectedThing + "_Value1=" + model.Text1 + "_Value2=" + model.Text2 + "_Date1=" + unixTime + "_Date2=" + unixTime2, true);
+        //         return;
+        //     case "Usage Report SMS":
+        //         navigationManager.NavigateTo($"/UsageReportSMS/" + selectedThing + "_Value1=" + model.Text1 + "_Value2=" + model.Text2 + "_Date1=" + unixTime + "_Date2=" + unixTime2, true);
+        //         return;
+        // }
+        // navigationManager.NavigateTo($"/UsageReportWhatsApp/" + selectedThing + "_Value1=" + model.Text1 + "_Value2=" + model.Text2 + "_Date1=" + unixTime + "_Date2=" + unixTime2, true);
+       
+    }
+}

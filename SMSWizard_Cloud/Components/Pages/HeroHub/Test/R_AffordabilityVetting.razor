@@ -1,0 +1,772 @@
+﻿@page "/affordabilityvettingTest/{ApplicationId:int}"
+
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Dto
+
+@using SMSWizard_Cloud.Components.Scripts
+
+@using DevExpress.Blazor
+@using System.ComponentModel.DataAnnotations
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject ISnackbar Snackbar
+@inject IConfiguration Configuration
+
+<title>Wizard - Affordability Vetting</title>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            /* Wizard Theme Colors */
+            --color-primary-wizard: #004685; /* Deep Royal Blue */
+            --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .header-caption {
+            color: #4B5563; /* Default gray text for table headers */
+        }
+
+        .btn-wizard-primary {
+            background-color: var(--color-primary-wizard);
+            color: white;
+        }
+
+            .btn-wizard-primary:hover {
+                background-color: #00376b; /* Darker blue */
+            }
+
+        .btn-wizard-accent {
+            background-color: var(--color-accent-wizard);
+            color: #333;
+        }
+
+            .btn-wizard-accent:hover {
+                background-color: #e6c300; /* Darker yellow */
+            }
+
+        .btn-wizard-danger {
+            background-color: #ef4444; /* Red-500 */
+            color: white;
+        }
+
+            .btn-wizard-danger:hover {
+                background-color: #dc2626; /* Red-600 */
+            }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 40;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background-color: white;
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            width: 90%;
+            max-width: 500px;
+            z-index: 50;
+        }
+    </style>
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Affordability Vetting</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Final review and calculations for Application ID: **@ApplicationId**
+        </p>
+    </div>
+
+    <div class="max-w-7xl mx-auto mb-6">
+        <div class="flex flex-col sm:flex-row gap-4">
+            <button @onclick="GoBack" class="btn-wizard-secondary px-4 py-2 rounded-lg text-lg font-semibold shadow-md transform hover:scale-105 transition-transform">
+                &larr; Back to Application Status
+            </button>
+            <button @onclick="ViewBankStatement" type="button" class="btn-wizard-primary flex-1 text-lg font-bold py-3 rounded-lg shadow-lg transform hover:scale-105 transition-transform"
+                    disabled="@(uploadedFiles == null || !uploadedFiles.Any())">
+                View Bank Statement
+            </button>
+            
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <p class="text-center text-gray-600 dark:text-gray-400">Loading affordability report...</p>
+    }
+    else if (vettingData == null || vettingData.Report == null)
+    {
+        <p class="text-center text-red-500">Error loading data. No affordability report found for this application.</p>
+    }
+    else
+    {
+        <div class="max-w-7xl mx-auto space-y-12">
+            <!-- ===== INCOME SECTION ===== -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">Income Summary</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+                    <!-- Salary List -->
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Salary List</h3>
+                       <DxGrid Data="@vettingData.SalaryItems" PageSize="@PageSize"
+        ShowGroupPanel="true">
+    <Columns>
+        <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Date)" DisplayFormat="d" Caption="Date" SortOrder="GridColumnSortOrder.Ascending" />
+        
+        <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Description)" GroupIndex="0">
+                                    <GroupRowTemplate>
+                                        <text>@context.GroupValue</text>
+                                        @{
+                                            var summaryItems = context.Grid.GetGroupSummaryItems();
+                                            if (summaryItems.Any())
+                                            {
+                                                <text> (</text>
+                                                foreach (var i in summaryItems)
+                                                {
+                                                    if (i != summaryItems.First())
+                                                    {
+                                                        <text>, </text>
+                                                    }
+                                                    @context.Grid.GetGroupSummaryLabel(i, context.VisibleIndex)
+                                                    <text>: </text>
+                                                    <b>@context.Grid.GetGroupSummaryFormattedValue(i, context.VisibleIndex)</b>
+                                                }
+                                                <text>)</text>
+                                            }
+                                        }
+                                    </GroupRowTemplate>
+        </DxGridDataColumn>
+
+        <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Amount)" DisplayFormat="C" />
+        <DxGridCommandColumn Width="100px">
+            <CellDisplayTemplate>
+                <button @onclick="() => HandleDeleteItem(((AffordabilityItemDto)context.DataItem).AffordabilityItemId)" class="btn-wizard-danger text-xs px-2 py-1 rounded">Delete</button>
+            </CellDisplayTemplate>
+        </DxGridCommandColumn>
+    </Columns>
+    <GroupSummary>
+        <DxGridSummaryItem FieldName="@nameof(AffordabilityItemDto.Amount)"
+                           SummaryType="GridSummaryItemType.Avg" />
+    </GroupSummary>
+</DxGrid>
+                        <button @onclick="@(() => ShowAddItemModal("Salary"))" class="btn-wizard-primary px-3 py-1 text-sm rounded mt-2">Add Manual Salary</button>
+                    </div>
+
+                    <!-- Additional Income List -->
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Additional Income</h3>
+                        <DxGrid Data="@vettingData.AdditionalIncomeItems" PageSize="@PageSize"
+                                ShowGroupPanel="true">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Date)" DisplayFormat="d" Caption="Date" SortOrder="GridColumnSortOrder.Ascending" />
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Description)" GroupIndex="0">
+                                    <GroupRowTemplate>
+                                        <text>@context.GroupValue</text>
+                                        @{
+                                            var summaryItems = context.Grid.GetGroupSummaryItems();
+                                            if (summaryItems.Any())
+                                            {
+                                                <text> (</text>
+                                                foreach (var i in summaryItems)
+                                                {
+                                                    if (i != summaryItems.First())
+                                                    {
+                                                        <text>, </text>
+                                                    }
+                                                    @context.Grid.GetGroupSummaryLabel(i, context.VisibleIndex)
+                                                    <text>: </text>
+                                                    <b>@context.Grid.GetGroupSummaryFormattedValue(i, context.VisibleIndex)</b>
+                                                }
+                                                <text>)</text>
+                                            }
+                                        }
+                                    </GroupRowTemplate>
+                                </DxGridDataColumn>
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Amount)" DisplayFormat="C" />
+                                <DxGridCommandColumn Width="100px">
+                                    <CellDisplayTemplate>
+                                        <button @onclick="() => HandleDeleteItem(((AffordabilityItemDto)context.DataItem).AffordabilityItemId)" class="btn-wizard-danger text-xs px-2 py-1 rounded">Delete</button>
+                                    </CellDisplayTemplate>
+                                </DxGridCommandColumn>
+                            </Columns>
+                            <GroupSummary>
+                                <DxGridSummaryItem FieldName="@nameof(AffordabilityItemDto.Amount)"
+                                                   SummaryType="GridSummaryItemType.Avg" />
+                            </GroupSummary>
+                        </DxGrid>
+                        <button @onclick="@(() => ShowAddItemModal("AdditionalIncome"))" class="btn-wizard-primary px-3 py-1 text-sm rounded mt-2">Add Manual Income</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== EXPENSES SECTION ===== -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">Expenses Summary</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+                    <!-- Monthly Expenses -->
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Monthly Expenses</h3>
+                        <DxGrid Data="@vettingData.MonthlyExpenseItems" PageSize="@PageSize"
+                                ShowGroupPanel="true">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Description)" MinWidth="150" GroupIndex="0">
+                                    <GroupRowTemplate>
+                                        <text>@context.GroupValue</text>
+                                        @{
+                                            var summaryItems = context.Grid.GetGroupSummaryItems();
+                                            if (summaryItems.Any())
+                                            {
+                                                <text> (</text>
+                                                foreach (var i in summaryItems)
+                                                {
+                                                    if (i != summaryItems.First())
+                                                    {
+                                                        <text>, </text>
+                                                    }
+                                                    @context.Grid.GetGroupSummaryLabel(i, context.VisibleIndex)
+                                                    <text>: </text>
+                                                    <b>@context.Grid.GetGroupSummaryFormattedValue(i, context.VisibleIndex)</b>
+                                                }
+                                                <text>)</text>
+                                            }
+                                        }
+                                    </GroupRowTemplate>
+                                </DxGridDataColumn>
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Amount)" DisplayFormat="C" />
+                                <DxGridCommandColumn Width="100px">
+                                    <CellDisplayTemplate>
+                                        <button @onclick="() => HandleDeleteItem(((AffordabilityItemDto)context.DataItem).AffordabilityItemId)" class="btn-wizard-danger text-xs px-2 py-1 rounded">Delete</button>
+                                    </CellDisplayTemplate>
+                                </DxGridCommandColumn>
+                            </Columns>
+                            <GroupSummary>
+                                <DxGridSummaryItem FieldName="@nameof(AffordabilityItemDto.Amount)"
+                                                   SummaryType="GridSummaryItemType.Avg"/>
+                            </GroupSummary>
+                        </DxGrid>
+                        <button @onclick="@(() => ShowAddItemModal("MonthlyExpense"))" class="btn-wizard-primary px-3 py-1 text-sm rounded mt-2">Add Manual Expense</button>
+                    </div>
+
+                    <!-- Debit Orders -->
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Debit Orders</h3>
+                        <DxGrid Data="@vettingData.DebitOrderItems" PageSize="@PageSize"
+                                ShowGroupPanel="true">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Description)" MinWidth="150" GroupIndex="0">
+                                    <GroupRowTemplate>
+                                        <text>@context.GroupValue</text>
+                                        @{
+                                            var summaryItems = context.Grid.GetGroupSummaryItems();
+                                            if (summaryItems.Any())
+                                            {
+                                                <text> (</text>
+                                                foreach (var i in summaryItems)
+                                                {
+                                                    if (i != summaryItems.First())
+                                                    {
+                                                        <text>, </text>
+                                                    }
+                                                    @context.Grid.GetGroupSummaryLabel(i, context.VisibleIndex)
+                                                    <text>: </text>
+                                                    <b>@context.Grid.GetGroupSummaryFormattedValue(i, context.VisibleIndex)</b>
+                                                }
+                                                <text>)</text>
+                                            }
+                                        }
+                                    </GroupRowTemplate>
+                                </DxGridDataColumn>
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Amount)" DisplayFormat="C" />
+                                <DxGridCommandColumn Width="100px">
+                                    <CellDisplayTemplate>
+                                        <button @onclick="() => HandleDeleteItem(((AffordabilityItemDto)context.DataItem).AffordabilityItemId)" class="btn-wizard-danger text-xs px-2 py-1 rounded">Delete</button>
+                                    </CellDisplayTemplate>
+                                </DxGridCommandColumn>
+                            </Columns>
+                            <GroupSummary>
+                                <DxGridSummaryItem FieldName="@nameof(AffordabilityItemDto.Amount)"
+                                                   SummaryType="GridSummaryItemType.Avg" />
+                            </GroupSummary>
+                        </DxGrid>
+                        <button @onclick="@(() => ShowAddItemModal("DebitOrder"))" class="btn-wizard-primary px-3 py-1 text-sm rounded mt-2">Add Manual Debit Order</button>
+                    </div>
+
+                    <!-- Experian Accounts -->
+                    @* <div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Experian Accounts</h3>
+                        <DxGrid Data="@vettingData.ExperianAccountItems" PageSize="@PageSize">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Description)" MinWidth="250" />
+                                <DxGridDataColumn FieldName="@nameof(AffordabilityItemDto.Amount)" DisplayFormat="C" />
+                            </Columns>
+                        </DxGrid>
+                    </div> *@
+                </div>
+            </div>
+
+            <!-- ===== FINAL SUMMARY & VETTING SECTION ===== -->
+            <div class="bg-white rounded-xl shadow-lg p-6">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4 pb-2 border-b border-gray-200">Final Vetting & Summary</h2>
+                <EditForm Model="@vettingData.Report" OnValidSubmit="HandleSaveVetting">
+                    <DataAnnotationsValidator />
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+
+                        <!-- Final Calculation -->
+                        <div class="space-y-4 p-4 border rounded-lg bg-gray-50">
+                            <h3 class="text-lg font-semibold text-gray-700">Final Calculation</h3>
+
+                            <div class="grid grid-cols-2 gap-x-4 gap-y-3">
+                                <label class="font-medium text-gray-600 self-center">FINAL Salary</label>
+                                <DxSpinEdit @bind-Value="vettingData.Report.VettedFinalSalary"
+                                            @bind-Value:after="RecalculateSurplus"
+                                            MinValue="0" CssClass="w-full" />
+
+                                <label class="font-medium text-gray-600 self-center">FINAL Add. Income</label>
+                                <DxSpinEdit @bind-Value="vettingData.Report.VettedFinalAdditionalIncome"
+                                            @bind-Value:after="RecalculateSurplus"
+                                            MinValue="0" CssClass="w-full" />
+
+                                <label class="font-medium text-gray-600 self-center">FINAL Monthly Expenses</label>
+                                <DxSpinEdit @bind-Value="vettingData.Report.VettedFinalExpenses"
+                                            @bind-Value:after="RecalculateSurplus"
+                                            MinValue="0" CssClass="w-full" />
+
+                                <label class="font-medium text-gray-600 self-center">FINAL Debit Orders</label>
+                                <DxSpinEdit @bind-Value="vettingData.Report.VettedFinalDebitOrders"
+                                            @bind-Value:after="RecalculateSurplus"
+                                            MinValue="0" CssClass="w-full" />
+
+                                <label class="font-medium text-gray-600 self-center">Living Expenses (Vera)</label>
+                                <DxSpinEdit @bind-Value="vettingData.Report.LivingExpenses"
+                                            @bind-Value:after="RecalculateSurplus"
+                                            MinValue="0" CssClass="w-full" />
+                            </div>
+
+                            <hr />
+
+                            <div class="flex justify-between items-center bg-white p-3 rounded shadow">
+                                <span class="text-xl font-bold text-gray-800">FINAL SURPLUS</span>
+                                <span class="text-3xl font-bold @(vettingData.Report.FinalSurplus >= 0 ? "text-green-600" : "text-red-600")">
+                                    @vettingData.Report.FinalSurplus.ToString("C")
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Vetting Notes & Save -->
+                        <div class="space-y-4 p-4">
+                            <div>
+                                <label class="text-lg font-semibold text-gray-700 mb-2">Vetting Notes</label>
+                                <DxMemo @bind-Text="vettingData.Report.VettingNotes" Rows="10" CssClass="w-full" />
+                            </div>
+
+                            <div>
+                                <label class="text-lg font-semibold text-gray-700 mb-2">Report Status</label>
+                                <DxComboBox Data="@(new List<string> { "PendingVetting", "Completed", "Query" })"
+                                            @bind-Value="vettingData.Report.Status"
+                                            CssClass="w-full" />
+                            </div>
+                            <div class="flex gap-4">
+                                <!-- View Bank Statement Button -->
+                                <button type="button" @onclick="ViewBankStatement" class="btn-wizard-primary w-full text-lg font-bold py-3 rounded-lg shadow-lg transform hover:scale-105 transition-transform">
+                                    View Bank Statement
+                                </button>
+
+                                <!-- Save Vetting Button -->
+                                <button type="submit" class="btn-wizard-accent w-full text-lg font-bold py-3 rounded-lg shadow-lg transform hover:scale-105 transition-transform">
+                                    SAVE VETTING
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- ===== ADD ITEM MODAL ===== -->
+@if (isAddItemModalVisible)
+{
+    <div class="modal-overlay" @onclick="CloseAddItemModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <EditForm Model="@newItemDto" OnValidSubmit="HandleAddItem">
+                <DataAnnotationsValidator />
+                <h3 class="text-xl font-bold text-gray-800 mb-4">Add Manual @GetItemTypeFriendlyName()</h3>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Description</label>
+                        <DxTextBox @bind-Text="newItemDto.Description" CssClass="w-full" />
+                        <ValidationMessage For="@(() => newItemDto.Description)" />
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Amount</label>
+                            <DxSpinEdit @bind-Value="newItemDto.Amount" MinValue="0" CssClass="w-full" />
+                            <ValidationMessage For="@(() => newItemDto.Amount)" />
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Date</label>
+                            <DxDateEdit @bind-Date="newItemDto.Date" CssClass="w-full" />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Notes</label>
+                        <DxMemo @bind-Text="newItemDto.Notes" Rows="3" CssClass="w-full" />
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-4 mt-6">
+                    <button type="button" @onclick="CloseAddItemModal" class="btn-wizard-danger px-4 py-2 rounded">Cancel</button>
+                    <button type="submit" class="btn-wizard-primary px-4 py-2 rounded">Save Item</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int ApplicationId { get; set; }
+
+    private AffordabilityVettingDto vettingData;
+    private bool isLoading = true;
+    int PageSize = 100;
+    // Modal State
+    private bool isAddItemModalVisible = false;
+    private NewItemDto newItemDto = new();
+    private string currentItemTypeToAdd;
+    private List<UploadedFileDto> uploadedFiles = new();
+    // API State
+    private LoginResponceModel sessionState;
+    private RestClient client;
+    private RestClient clientHero;
+
+    /// <summary>
+    /// DTO for the "Add New Item" modal form
+    /// </summary>
+    public class NewItemDto
+    {
+        public int AffordabilityReportId { get; set; }
+        public string ItemType { get; set; }
+        public DateTime? Date { get; set; }
+        [Required(ErrorMessage = "Description is required.")]
+        public string Description { get; set; }
+        [Range(0.01, double.MaxValue, ErrorMessage = "Amount must be greater than zero.")]
+        public decimal Amount { get; set; }
+        public string Notes { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!session.Success)
+            {
+                navigationManager.NavigateTo("/account/login");
+                return;
+            }
+            sessionState = session.Value;
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            RestClientOptions options = new RestClientOptions(serverUrl + "");
+            client = new RestClient(options);
+            client.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            client.AddDefaultHeader("accept", "application/json");
+
+            RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+            clientHero = new RestClient(optionsHero);
+            clientHero.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            clientHero.AddDefaultHeader("accept", "application/json");
+
+            await LoadVettingData();
+            await LoadBankStatementFileData();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Initialization failed: {ex.Message}", Severity.Error);
+            isLoading = false;
+        }
+    }
+
+    private async Task UpdateStats()
+    {
+        isLoading = true;
+        try
+        {
+            var request = new RestRequest($"/UpdateAfforabilityReport?ApplicationID={ApplicationId}", Method.Post);
+            var response = await clientHero.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                isLoading = false;
+            }
+            else
+            {
+                isLoading = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false;
+        }
+        finally
+        {
+            isLoading = false;            
+        }
+    }
+
+    private async Task LoadVettingData()
+    {
+        isLoading = true;
+        try
+        {
+            var request = new RestRequest($"/GetAffordabilityVetting/{ApplicationId}", Method.Get);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                vettingData = JsonConvert.DeserializeObject<AffordabilityVettingDto>(response.Content);
+                // Ensure the report object is not null for the EditForm
+                if (vettingData.Report == null)
+                {
+                    vettingData.Report = new AffordabilityReportDto { ApplicationId = ApplicationId };
+                }
+                RecalculateSurplus(); // Calculate surplus on load
+            }
+            else
+            {
+                Snackbar.Add($"Error: {response.StatusCode}. Could not load report.", Severity.Error);
+                vettingData = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Load failed: {ex.Message}", Severity.Error);
+            vettingData = null;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadBankStatementFileData()
+    {
+        isLoading = true;
+        try
+        {
+            var request = new RestRequest($"/GetApplicationBankStatementFiles/{ApplicationId}/files", Method.Get);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                var successResponse = JsonConvert.DeserializeObject<ServiceResponse<List<UploadedFileDto>>>(response.Content);
+                uploadedFiles = successResponse.Data;
+                // Ensure the report object is not null for the EditForm
+
+
+            }
+            else
+            {
+                Snackbar.Add($"Error: {response.StatusCode}. Could not load report.", Severity.Error);
+                vettingData = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Load failed: {ex.Message}", Severity.Error);
+            vettingData = null;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleSaveVetting()
+    {
+        try
+        {
+            var request = new RestRequest($"/UpdateAffordabilityReport/{vettingData.Report.AffordabilityReportId}", Method.Put);
+            request.AddJsonBody(vettingData.Report);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                Snackbar.Add("Vetting report saved successfully!", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"Save failed: {response.StatusCode} - {response.Content}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Save exception: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task HandleDeleteItem(int itemId)
+    {
+        try
+        {
+            var request = new RestRequest($"/DeleteAffordabilityItem/{itemId}", Method.Delete);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                Snackbar.Add("Item deleted successfully.", Severity.Success);
+                await UpdateStats();
+                await LoadVettingData(); // Refresh data
+            }
+            else
+            {
+                Snackbar.Add($"Delete failed: {response.StatusCode}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Delete exception: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task HandleAddItem()
+    {
+        try
+        {
+            // Map from form DTO to API DTO
+            var apiDto = new AffordabilityItemDto
+            {
+                AffordabilityReportId = newItemDto.AffordabilityReportId,
+                ItemType = newItemDto.ItemType,
+                Date = newItemDto.Date,
+                Description = newItemDto.Description,
+                Amount = newItemDto.Amount,
+                Notes = newItemDto.Notes,
+                Source = "ManualAddition"
+            };
+
+            var request = new RestRequest("/AddAffordabilityItem", Method.Post);
+            request.AddJsonBody(apiDto);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                Snackbar.Add("Item added successfully.", Severity.Success);
+                CloseAddItemModal();
+                await UpdateStats();
+                await LoadVettingData(); // Refresh data
+            }
+            else
+            {
+                Snackbar.Add($"Add failed: {response.StatusCode} - {response.Content}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Add exception: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void ShowAddItemModal(string itemType)
+    {
+        currentItemTypeToAdd = itemType;
+        newItemDto = new NewItemDto
+        {
+            AffordabilityReportId = vettingData.Report.AffordabilityReportId,
+            ItemType = itemType,
+            Date = DateTime.Today
+        };
+        isAddItemModalVisible = true;
+    }
+
+    private void CloseAddItemModal()
+    {
+        isAddItemModalVisible = false;
+    }
+
+    private string GetItemTypeFriendlyName()
+    {
+        return currentItemTypeToAdd switch
+        {
+            "Salary" => "Salary Entry",
+            "AdditionalIncome" => "Income Entry",
+            "MonthlyExpense" => "Expense Entry",
+            "DebitOrder" => "Debit Order Entry",
+            _ => "Item"
+        };
+    }
+
+    private void RecalculateSurplus()
+    {
+        if (vettingData?.Report != null)
+        {
+            vettingData.Report.FinalSurplus =
+                (vettingData.Report.VettedFinalSalary + vettingData.Report.VettedFinalAdditionalIncome) -
+                (vettingData.Report.VettedFinalExpenses + vettingData.Report.VettedFinalDebitOrders + vettingData.Report.LivingExpenses);
+        }
+    }
+
+    private async Task ViewBankStatement()
+    {
+        if (uploadedFiles != null && uploadedFiles.Any())
+        {
+            // Use the first file as per your request (implication of [0])
+            // You might want to filter this list by FileType if you have multiple file types
+            var url = uploadedFiles[0].URL;
+            js.InvokeAsync<object>("open", url, "_blank");
+        }
+        else
+        {
+            Snackbar.Add("No bank statement file available to open.", Severity.Warning);
+        }
+        //await js.InvokeAsync<object>("open", uploadedFiles[0].URL, "_blank");
+       // navigationManager.NavigateTo($"/bankstatement/{ApplicationId}");
+    }
+
+    private void ViewCreditReport()
+    {
+        navigationManager.NavigateTo($"/creditreport/{ApplicationId}");
+    }
+
+    private async Task GoBack()
+    {
+        // Navigate to a higher-level dashboard. Change "/" if your dashboard is elsewhere.
+        //navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationId}");
+        await js.InvokeVoidAsync("history.back");
+    }
+}
+
+

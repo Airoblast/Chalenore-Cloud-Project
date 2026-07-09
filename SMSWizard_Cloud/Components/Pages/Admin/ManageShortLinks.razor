@@ -1,0 +1,399 @@
+﻿@page "/wizard/manage-short-links"
+
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using DevExpress.Blazor
+@using System.ComponentModel.DataAnnotations
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject ISnackbar Snackbar
+@inject IConfiguration Configuration
+
+<title>Wizard - Short Links Manager</title>
+
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .btn-wizard-primary {
+        background-color: var(--color-primary-wizard);
+        color: white;
+    }
+
+        .btn-wizard-primary:hover {
+            background-color: #00376b;
+        }
+
+    .btn-wizard-secondary {
+        background-color: #6b7280;
+        color: white;
+    }
+
+    .btn-wizard-danger {
+        background-color: #ef4444;
+        color: white;
+    }
+
+        .btn-wizard-danger:hover {
+            background-color: #dc2626;
+        }
+
+    /* Modal Overlay */
+    .modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        z-index: 40;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .modal-content {
+        background-color: white;
+        border-radius: 0.75rem;
+        padding: 1.5rem;
+        width: 90%;
+        max-width: 600px;
+        z-index: 50;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-7xl mx-auto transform hover:scale-[1.01] transition-transform duration-300">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">SHORT LINKS MANAGER</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Create, Edit, and Track Shortened URLs
+        </p>
+    </div>
+
+    <div class="max-w-7xl mx-auto mb-6 space-y-6">
+
+        <div class="flex justify-end">
+            <button @onclick="OpenCreateModal" class="btn-wizard-primary px-6 py-3 rounded-lg text-lg font-bold shadow-lg transform hover:scale-105 transition-transform flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+                </svg>
+                Create New Link
+            </button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="flex justify-center items-center h-64">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
+            </div>
+        }
+        else
+        {
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <DxGrid Data="@ShortLinks"
+                        PageSize="20"
+                        ShowGroupPanel="false"
+                        ShowFilterRow="true"
+                        CssClass="w-full">
+                    <Columns>
+                        <DxGridDataColumn FieldName="@nameof(ShortLinkDto.ShortCode)" Caption="Short Code" Width="150px">
+                            <CellDisplayTemplate>
+                                <span class="font-bold text-blue-700">@context.Value</span>
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ShortLinkDto.DestinationUrl)" Caption="Destination URL" MinWidth="250">
+                            <CellDisplayTemplate>
+                                <a href="@context.Value" target="_blank" class="text-gray-600 hover:text-blue-600 underline truncate block max-w-md">
+                                    @context.Value
+                                </a>
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ShortLinkDto.Clicks)" Caption="Clicks" Width="100px" SortOrder="GridColumnSortOrder.Descending">
+                            <CellDisplayTemplate>
+                                <span class="px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-bold">
+                                    @context.Value
+                                </span>
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ShortLinkDto.CreatedDate)" Caption="Created Date" DisplayFormat="yyyy-MM-dd HH:mm" Width="180px" />
+
+                        <DxGridCommandColumn Width="180px" Caption="Actions">
+                            <CellDisplayTemplate>
+                                @{
+                                    var link = (ShortLinkDto)context.DataItem;
+                                }
+                                <div class="flex gap-2">
+                                    <button @onclick="() => OpenEditModal(link)" class="bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded text-sm font-semibold transition">
+                                        Edit
+                                    </button>
+                                    <button @onclick="() => ConfirmDelete(link)" class="btn-wizard-danger px-3 py-1 rounded text-sm font-semibold transition shadow-sm">
+                                        Delete
+                                    </button>
+                                </div>
+                            </CellDisplayTemplate>
+                        </DxGridCommandColumn>
+                    </Columns>
+                </DxGrid>
+            </div>
+        }
+    </div>
+</div>
+
+@if (isModalVisible)
+{
+    <div class="modal-overlay" @onclick="CloseModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <EditForm Model="@currentLink" OnValidSubmit="HandleSave">
+                <DataAnnotationsValidator />
+
+                <div class="flex justify-between items-center mb-6 border-b pb-4">
+                    <h3 class="text-2xl font-bold text-gray-800">
+                        @(isEditMode ? "Edit Link" : "Create New Link")
+                    </h3>
+                    <button type="button" @onclick="CloseModal" class="text-gray-400 hover:text-gray-600">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Short Code</label>
+                        <div class="flex items-center">
+                            <span class="bg-gray-100 border border-r-0 border-gray-300 rounded-l px-3 py-2 text-gray-500 text-sm">c-f.co.za/</span>
+                            <DxTextBox @bind-Text="currentLink.ShortCode"
+                                       ReadOnly="@isEditMode"
+                                       NullText="e.g. promo2024"
+                                       CssClass="flex-1" />
+                        </div>
+                        @if (!isEditMode)
+                        {
+                            <p class="text-xs text-gray-500 mt-1">Leave specific custom codes or IDs (e.g. 'deal1').</p>
+                        }
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-1">Destination URL</label>
+                        <DxMemo @bind-Text="currentLink.DestinationUrl"
+                                Rows="3"
+                                NullText="https://example.com/very-long-url..."
+                                CssClass="w-full" />
+                        <p class="text-xs text-gray-500 mt-1">The full web address where users will be redirected.</p>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-4 mt-8 pt-4 border-t">
+                    <button type="button" @onclick="CloseModal" class="px-6 py-2 rounded-lg border border-gray-300 text-gray-700 font-semibold hover:bg-gray-50 transition">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn-wizard-primary px-6 py-2 rounded-lg font-bold shadow-md transition">
+                        @(isEditMode ? "Save Changes" : "Create Link")
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private List<ShortLinkDto> ShortLinks = new();
+    private ShortLinkDto currentLink = new();
+    private bool isModalVisible = false;
+    private bool isEditMode = false;
+
+    private RestClient client;
+    private LoginResponceModel sessionState;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!session.Success)
+            {
+                navigationManager.NavigateTo("/account/login");
+                return;
+            }
+            sessionState = session.Value;
+
+            // Configure RestClient
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"]; // Or HeroHubServerUrl depending on where you put the controller
+            RestClientOptions options = new RestClientOptions(serverUrl);
+            client = new RestClient(options);
+            client.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            client.AddDefaultHeader("accept", "application/json");
+
+            await LoadLinks();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Initialization failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadLinks()
+    {
+        try
+        {
+            // Endpoint: /GetShortLinks
+            var request = new RestRequest("/GetShortLinks", Method.Get);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var apiResponse = JsonConvert.DeserializeObject<ServiceResponse<IEnumerable<ShortLinkDto>>>(response.Content);
+                if (apiResponse != null && apiResponse.Success)
+                {
+                    ShortLinks = apiResponse.Data.ToList();
+                }
+                else
+                {
+                    ShortLinks = new List<ShortLinkDto>();
+                }
+            }
+            else
+            {
+                Snackbar.Add("Failed to load short links.", Severity.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading links: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void OpenCreateModal()
+    {
+        currentLink = new ShortLinkDto();
+        isEditMode = false;
+        isModalVisible = true;
+    }
+
+    private void OpenEditModal(ShortLinkDto link)
+    {
+        // Clone object to avoid live editing in grid before save
+        currentLink = new ShortLinkDto
+        {
+            ShortCode = link.ShortCode,
+            DestinationUrl = link.DestinationUrl,
+            Clicks = link.Clicks,
+            CreatedDate = link.CreatedDate
+        };
+        isEditMode = true;
+        isModalVisible = true;
+    }
+
+    private void CloseModal()
+    {
+        isModalVisible = false;
+    }
+
+    private async Task HandleSave()
+    {
+        if (string.IsNullOrWhiteSpace(currentLink.ShortCode) || string.IsNullOrWhiteSpace(currentLink.DestinationUrl))
+        {
+            Snackbar.Add("Short Code and Destination URL are required.", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            RestRequest request;
+
+            if (isEditMode)
+            {
+                // PUT: /UpdateShortLink/{code}
+                request = new RestRequest($"/UpdateShortLink/{currentLink.ShortCode}", Method.Put);
+            }
+            else
+            {
+                // POST: /CreateShortLink
+                request = new RestRequest("/CreateShortLink", Method.Post);
+            }
+
+            request.AddJsonBody(currentLink);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                var apiResponse = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                if (apiResponse != null && apiResponse.Success)
+                {
+                    Snackbar.Add(apiResponse.Message, Severity.Success);
+                    CloseModal();
+                    await LoadLinks(); // Refresh Grid
+                }
+                else
+                {
+                    Snackbar.Add(apiResponse?.Message ?? "Operation failed.", Severity.Error);
+                }
+            }
+            else
+            {
+                Snackbar.Add($"Request failed: {response.StatusCode}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ConfirmDelete(ShortLinkDto link)
+    {
+        bool confirmed = await js.InvokeAsync<bool>("confirm", $"Are you sure you want to delete '{link.ShortCode}'?");
+        if (confirmed)
+        {
+            try
+            {
+                // DELETE: /DeleteShortLink/{code}
+                var request = new RestRequest($"/DeleteShortLink/{link.ShortCode}", Method.Delete);
+                var response = await client.ExecuteAsync(request);
+
+                if (response.IsSuccessful)
+                {
+                    Snackbar.Add("Link deleted successfully.", Severity.Success);
+                    await LoadLinks();
+                }
+                else
+                {
+                    Snackbar.Add("Failed to delete link.", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error deleting: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+}

@@ -1,0 +1,181 @@
+@page "/Admin/RepTargets/View/{RepCode}"
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject RestClient _restClient
+@inject AuthenticationStateProvider authStateProvider
+@using Microsoft.AspNetCore.Components.Authorization
+@using HeroHubBlazor.Components.Scripts
+
+<title>Hero Hub - View Rep Targets (@RepCode)</title>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Targets for Rep: @RepName</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Rep Code: @RepCode | Manage yearly targets for this sales representative.
+        </p>
+    </div>
+
+
+    <div class="w-full bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 p-6 my-8">
+        <DxGrid Data="@Targets" ShowSearchBox="true" ShowFilterRow="true" HighlightRowOnHover="true">
+            <Columns>
+                <DxGridDataColumn FieldName="Year" Caption="Year" DisplayFormat="0" SortOrder="GridColumnSortOrder.Descending" />
+
+                <DxGridDataColumn FieldName="Month" Caption="Month" />
+                <DxGridDataColumn FieldName="Value" Caption="Target Value" DisplayFormat="C2" />
+                <DxGridDataColumn FieldName="CreatedAt" Caption="Date Created" />
+                <DxGridCommandColumn Width="150px">
+                    <HeaderTemplate>
+                        <button class="btn-primary btn-sm" @onclick="AddNewTarget">Add New</button>
+                    </HeaderTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var target = (RepTargetDto)context.DataItem;
+                        }
+                        <div class="flex space-x-2">
+                            <button class="btn-secondary btn-sm" @onclick="@(() => EditTarget(target))">Edit</button>
+                            <button class="btn-danger btn-sm" @onclick="@(() => DeleteTarget(target))">Delete</button>
+                        </div>
+                    </CellDisplayTemplate>
+                </DxGridCommandColumn>
+            </Columns>
+        </DxGrid>
+
+        <div class="flex justify-end mt-6">
+            <button @onclick="GoBack" class="btn-gray">Back to User</button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .btn-primary { background-color: #2563eb; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; transition: all 0.2s; }
+    .btn-primary:hover { background-color: #1d4ed8; }
+    .btn-secondary { background-color: #eab308; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; transition: all 0.2s; }
+    .btn-secondary:hover { background-color: #ca8a04; }
+    .btn-danger { background-color: #dc2626; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; transition: all 0.2s; }
+    .btn-danger:hover { background-color: #b91c1c; }
+    .btn-gray { background-color: #6b7280; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; transition: all 0.2s; }
+    .btn-gray:hover { background-color: #4b5563; }
+    .btn-sm { padding: 0.4rem 0.8rem; font-size: 0.875rem; }
+</style>
+
+@code {
+    [Parameter] public string RepCode { get; set; } = string.Empty;
+    private string RepName { get; set; } = string.Empty;
+    private List<RepTargetDto> Targets { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        cls_Globals _cls = new cls_Globals();
+        string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (role != "Admin")
+        {
+            navigationManager.NavigateTo($"/", true);
+            return;
+        }
+
+        RepName = RepCode; // Fallback
+        await LoadRepName();
+        await LoadTargets();
+    }
+
+    private async Task LoadRepName()
+    {
+        try
+        {
+            var request = new RestRequest($"GetUserNameByRepCode?repCode={RepCode}", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+
+            var response = await _restClient.ExecuteAsync<string>(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Data))
+            {
+                RepName = response.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading rep name: {ex.Message}");
+        }
+    }
+
+
+    private async Task LoadTargets()
+    {
+        try
+        {
+            var request = new RestRequest($"RepTargets/{RepCode}", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+
+            var response = await _restClient.ExecuteAsync<List<RepTargetDto>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                Targets = response.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading targets: {ex.Message}");
+        }
+    }
+
+    private void AddNewTarget()
+    {
+        navigationManager.NavigateTo($"/Admin/RepTargets/Manage/{RepCode}");
+    }
+
+    private void EditTarget(RepTargetDto target)
+    {
+        navigationManager.NavigateTo($"/Admin/RepTargets/Manage/{RepCode}/{target.TargetID}");
+    }
+
+    private async Task DeleteTarget(RepTargetDto target)
+    {
+        bool confirm = await js.InvokeAsync<bool>("confirm", $"Are you sure you want to delete the target for {target.Year}?");
+        if (!confirm) return;
+
+        try
+        {
+            var request = new RestRequest($"RepTargets/{target.TargetID}", Method.Delete);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+
+            var response = await _restClient.ExecuteAsync<bool>(request);
+            if (response.IsSuccessful && response.Data)
+            {
+                await LoadTargets();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to delete target.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+    }
+
+    private void GoBack()
+    {
+        navigationManager.NavigateTo($"/Admin/Users");
+    }
+}

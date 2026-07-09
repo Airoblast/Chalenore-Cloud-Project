@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <CompressionEnabled>false</CompressionEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <PackageReference Include="DevExpress.AspNetCore.Reporting" Version="25.2.8" />
+    <PackageReference Include="DevExpress.Blazor" Version="25.2.8" />
+    <PackageReference Include="DevExpress.Blazor.Reporting.Viewer" Version="25.2.8" />
+    <PackageReference Include="DevExpress.Reporting.Core" Version="25.2.8" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.5" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.6" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.2" />
+    <PackageReference Include="MudBlazor" Version="8.7.0" />
+    <PackageReference Include="MudBlazor.ThemeManager" Version="3.0.0" />
+    <PackageReference Include="MudExRichTextEditor" Version="8.5.2" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <PackageReference Include="RestSharp" Version="112.1.0" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.2" />
+    <PackageReference Include="Syncfusion.Blazor.Grid" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.Blazor.Inputs" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.Blazor.Lists" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.Blazor.Navigations" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.Blazor.Notifications" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.Blazor.RichTextEditor" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.Blazor.SfPdfViewer" Version="28.2.9" />
+    <PackageReference Include="Syncfusion.Blazor.Themes" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.DocIO.Net.Core" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.DocIORenderer.Net.Core" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.Pdf.Net.Core" Version="29.2.8" />
+    <PackageReference Include="Syncfusion.XlsIO.Net.Core" Version="29.2.8" />
+  </ItemGroup>
+	<PropertyGroup>
+		<!-- 1 GB in bytes = 1073741824. Forces .NET to run aggressive GC before IIS recycles -->
+		<GCHeapHardLimit>1073741824</GCHeapHardLimit>
+	</PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SharedModels\SharedModels.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Components\Dto\HeroHub\" />
+    <Folder Include="Components\Dto\Notifications\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="Reports\rpt_MonthEnd_New.cs" />
+  </ItemGroup>
+
+</Project>

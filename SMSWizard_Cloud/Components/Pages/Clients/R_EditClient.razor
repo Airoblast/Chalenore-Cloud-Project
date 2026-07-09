@@ -1,0 +1,302 @@
+﻿@page "/EditClient/{AccountID}"
+@using SharedModels.Model
+@using SharedModels.Models
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+<title>Edit Client</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Edit Client</MudText>
+
+<EditForm Model="@model" OnValidSubmit="OnValidSubmit">
+    <DataAnnotationsValidator />
+    <MudGrid>
+        <MudItem xs="12" sm="6">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.h4">Client Info</MudText>
+                    <MudTextField Label="Account ID" Disabled=true Class="mt-3"
+                                  @bind-Value="model.Acc" For="@(() => model.Email)" />
+                    <MudGrid>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Name" Class="mt-3"
+                                          @bind-Value="model.Name" For="@(() => model.Name)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Full First Name" Class="mt-3"
+                                          @bind-Value="model.Full_First_Name" For="@(() => model.Full_First_Name)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Surname" Class="mt-3"
+                                          @bind-Value="model.Surname" For="@(() => model.Surname)" />
+                        </MudItem>
+
+                    </MudGrid>
+
+
+
+                    <MudTextField Label="ID No" Class="mt-3"
+                                  @bind-Value="model.ID_No" For="@(() => model.ID_No)" />
+                    <MudGrid>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Cell" Class="mt-3"
+                                          @bind-Value="model.Cell" For="@(() => model.Cell)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+
+                            <MudTextField Label="Tel Work" Class="mt-3"
+                                          @bind-Value="model.Tel_Work" For="@(() => model.Tel_Work)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Tel Home" Class="mt-3"
+                                          @bind-Value="model.Tel_Home" For="@(() => model.Tel_Home)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Tel Fax" Class="mt-3"
+                                          @bind-Value="model.Tel_Fax" For="@(() => model.Tel_Fax)" />
+                        </MudItem>
+                    </MudGrid>
+                    <MudTextField Label="Email" Lines=2 Class="mt-3"
+                                  @bind-Value="model.Email" For="@(() => model.Email)" />
+                    <MudTextField Label="Postal Address" Lines=2 Class="mt-3"
+                                  @bind-Value="model.Postal_Address" For="@(() => model.Postal_Address)" />
+                    <MudTextField Label="Work Address" Lines=2 Class="mt-3"
+                                  @bind-Value="model.Work_Address" For="@(() => model.Work_Address)" />
+                    <MudTextField Label="Street Address" Lines=2 Class="mt-3"
+                                  @bind-Value="model.Street_Address" For="@(() => model.Street_Address)" />
+                </MudCardContent>
+
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.h4">Account Info</MudText>
+                    <MudGrid>
+                        <MudItem xs="7" sm="7">
+                            <MudTextField Label="Dealer" Class="mt-3"
+                                          @bind-Value="model.Dealer" For="@(() => model.Dealer)" />
+                        </MudItem>
+                        <MudItem xs="5" sm="5">
+
+                            <MudTextField Label="Dealer code" Class="mt-3"
+                                          @bind-Value="model.DealerCode" For="@(() => model.DealerCode)" />
+                        </MudItem>
+                       
+                    </MudGrid>
+                    <MudTextField Label="Goods" Class="mt-3"
+                                  @bind-Value="model.Goods" For="@(() => model.Goods)" />
+                    <MudGrid>
+                        
+                        <MudItem xs="3" sm="3">
+
+                            <MudTextField Label="Arrears" Class="mt-3"
+                                          @bind-Value="model.Arrears" For="@(() => model.Arrears)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="First Installment" Class="mt-3"
+                                          @bind-Value="model.FirstInst" For="@(() => model.FirstInst)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Last Installment" Class="mt-3"
+                                          @bind-Value="model.LastInst" For="@(() => model.LastInst)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Installment" Class="mt-3"
+                                          @bind-Value="model.Inst" For="@(() => model.Inst)" />
+                        </MudItem>
+                    </MudGrid>
+                    <MudGrid>
+
+                        <MudItem xs="4" sm="4">
+
+                            <MudTextField Label="Acc Total" Class="mt-3"
+                                          @bind-Value="model.Acc_Total" For="@(() => model.Acc_Total)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Now Due" Class="mt-3"
+                                          @bind-Value="model.Now_Due" For="@(() => model.Now_Due)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Date Of Debitorder" Class="mt-3"
+                                          @bind-Value="model.DODate" For="@(() => model.DODate)" />
+                        </MudItem>
+                        
+                    </MudGrid>
+                   
+                    <MudText Typo="Typo.h5" Class="mt-3">Banking Details</MudText>
+                    <MudGrid>
+
+                        <MudItem xs="4" sm="4">
+
+                            <MudTextField Label="Bank Type" Class="mt-3"
+                                          @bind-Value="model.Bank_Type" For="@(() => model.Bank_Type)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Bank Branch" Class="mt-3"
+                                          @bind-Value="model.Bank_Branch" For="@(() => model.Bank_Branch)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Bank Account No" Class="mt-3"
+                                          @bind-Value="model.Bank_Acc_No" For="@(() => model.Bank_Acc_No)" />
+                        </MudItem>
+
+                    </MudGrid>
+                    <MudText Typo="Typo.h5" Class="mt-3">Approval details</MudText>
+                    <MudGrid>
+
+                        <MudItem xs="4" sm="4">
+
+                            <MudTextField Label="Employer" Class="mt-3"
+                                          @bind-Value="model.Employer" For="@(() => model.Employer)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Employer No" Class="mt-3"
+                                          @bind-Value="model.Emp_No" For="@(() => model.Emp_No)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Sales Person Code" Class="mt-3"
+                                          @bind-Value="model.SAccCode" For="@(() => model.SAccCode)" />
+                        </MudItem>
+
+                    </MudGrid>
+                    <MudGrid>
+
+                        <MudItem xs="4" sm="4">
+
+                            <MudTextField Label="Bureaux Score" Class="mt-3"
+                                          @bind-Value="model.Bureaux_Score" For="@(() => model.Bureaux_Score)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Date Of Score" Class="mt-3"
+                                          @bind-Value="model.Date_Of_Score" For="@(() => model.Date_Of_Score)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Auth no" Class="mt-3"
+                                          @bind-Value="model.Auth_No" For="@(() => model.Auth_No)" />
+                        </MudItem>
+
+                    </MudGrid>
+                    <MudGrid>
+
+                        <MudItem xs="4" sm="4">
+
+                            <MudTextField Label="Easy Pay No" Class="mt-3"
+                                          @bind-Value="model.EasyPay" For="@(() => model.EasyPay)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="CRC" Class="mt-3"
+                                          @bind-Value="model.CrCtrlr" For="@(() => model.CrCtrlr)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Good Or Bad" Class="mt-3"
+                                          @bind-Value="model.GoodBad" For="@(() => model.GoodBad)" />
+                        </MudItem>
+
+                    </MudGrid>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Save</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+        <MudItem xs="12">
+            <MudText Typo="Typo.body2" Align="Align.Center">
+
+            </MudText>
+        </MudItem>
+    </MudGrid>
+</EditForm>
+
+@code {
+    [Parameter]
+    public string AccountID { get; set; }
+
+    Client model = new Client();
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        // execute conditionally for loading data, otherwise this will load
+        // every time the page refreshes
+        if (firstRender)
+        {
+            await LoadClient();
+            // Do work to load page data and set properties
+        }
+    }
+
+    private async Task LoadClient()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+
+        var MyAccount = new List<Client>();
+        var options = new RestClientOptions(serverUrl + "GetClient?AccountID=" + AccountID + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new List<Client>();
+            MyMsg = JsonConvert.DeserializeObject<List<Client>>(response.Content);
+            model = MyMsg[0];
+
+            //return MyMsg;
+            //return await Task.FromResult(response.Content);
+
+            StateHasChanged();
+        }
+        catch
+        {
+            //return null;
+        }
+    }
+
+
+    private async void OnValidSubmit(EditContext context)
+    {
+
+        List<MessagePut> _success = await SendClient(model);
+        if (_success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Details Saved");
+            StateHasChanged();
+        }
+
+    }
+
+    private async Task<List<MessagePut>> SendClient(Client _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostUpdateClient");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+}

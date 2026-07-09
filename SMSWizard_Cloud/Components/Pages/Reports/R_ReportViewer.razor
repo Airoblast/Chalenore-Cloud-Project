@@ -1,0 +1,215 @@
+@page "/ReportViewer/{ReportName}"
+
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using System.Data
+@using DevExpress.Blazor.Reporting
+@using DevExpress.Blazor.Reporting.Viewer.Internal.Services;
+@using DevExpress.XtraReports.UI
+@* @using SMSWizard_Cloud.Components.Reports *@
+@using SMSWizard_Cloud.Components.Scripts
+@using SMSWizard_Cloud.Reports
+
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Report Viewer</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Report Viewer</MudText>
+<div style="height: 500px;">
+    <DxReportViewer @ref="reportViewer" Report="Report" SizeMode="DevExpress.Blazor.SizeMode.Small">
+    </DxReportViewer>
+</div>
+
+
+
+@code {
+
+    DxReportViewer reportViewer;
+    XtraReport Report = new XtraReport();
+
+    Report_Name _rpt = new Report_Name();
+
+    [Parameter]
+    public string ReportName { get; set; }
+    // [Parameter]
+    // public string Value1 { get; set; }
+    // [Parameter]
+    // public string Value2 { get; set; }
+    // [Parameter]
+    // public string Date1 { get; set; }
+    // [Parameter]
+    // public string Date2 { get; set; }
+
+    public DataTable tableSTPLL;
+
+    public List<ReportNames> model;
+
+    protected override async void OnInitialized()
+    {
+        base.OnInitialized();
+        clsGlobals _gl = new clsGlobals();
+        _rpt.ReportName = ReportName;
+        // _rpt.Date1 = DateTime.Now.ToString();
+        // _rpt.Text1 = Value1.Replace("Value1=", "");
+        // _rpt.Text2 = Value2.Replace("Value2=", "");
+        // _rpt.Date1 = _gl.UnixTimeStampToDateTime(Convert.ToDouble(Date1.Replace("Date1=", ""))).ToString("yyyy-MM-dd");
+        // _rpt.Date2 = _gl.UnixTimeStampToDateTime(Convert.ToDouble(Date2.Replace("Date2=", ""))).ToString("yyyy-MM-dd");
+
+
+    }
+
+    private async Task LoadReport(DevExpress.XtraReports.UI.XtraReport report, string watermark = "")
+    {
+        Console.WriteLine($"Loading report: {ReportName}");
+        // await Getdata(_rpt);
+        report.RequestParameters = true;
+        report.DisplayName = ReportName;
+
+        report.ParametersRequestBeforeShow += (s, e) =>
+        {
+            foreach (var info in e.ParametersInformation)
+            {
+                if (info.Parameter.Name == "parameter1")
+                {
+                    // info.Parameter.Value = 2026;
+                }
+            }
+        };
+        // report.DataSource = tableSTPLL;
+        // report.DataMember = "Query";
+
+        try
+        {
+            // report.Parameters["?DateFrom"].Value = DateTime.Now;
+            // report.Parameters["?DataTo"].Value = DateTime.Now;
+        }
+        catch
+        {
+            
+        }
+
+        Report = report;
+        reportViewer.Report = report;
+        return;
+
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+          
+            switch (ReportName)
+            {
+                case "Usage Report WhatsApp":
+                   // navigationManager.NavigateTo($"/UsageReportWhatsApp/" + selectedThing + "_Value1=" + model.Text1 + "_Value2=" + model.Text2 + "_Date1=" + unixTime + "_Date2=" + unixTime2, true);
+                    await LoadReport(new WhatsAppUsageReport());
+                    return;
+                case "Usage Report SMS":
+                  // await LoadReport(new SMS_UsageReport());
+                    await LoadReport(new SMS_UsageReport());
+                    return; 
+                case "Notification Emails Send":
+                    await LoadReport(new EmailsNotifications());
+                    return;
+                case "Conversations":
+                    await LoadReport(new rpt_Conversations());
+                    return;
+                case "Ratings":
+                    await LoadReport(new rpt_Ratings());
+                    return;
+                case "Source Code Analysis":
+                    await LoadReport(new rpt_Source_Code_Analysis_SourceGrouped());
+                    return;
+                case "Source Code Analysis Vertical":
+                    await LoadReport(new rpv_SCAVertical());
+                    return;
+                case "Daily Communication":
+                    await LoadReport(new rpt_DailyCommunication());
+                    return;
+                case "Weekly Communication Sales Office":
+                    await LoadReport(new rpt_DCVertical());
+                    return;
+                case "Daily Communication Summary":
+                    await LoadReport(new rpt_DailyCommunicationSum());
+                    return;
+                case "Application Month End Report":
+                    await LoadReport(new rpt_Application_MonthEnd_Summory());
+                    return;
+            }
+           
+            
+            await reportViewer.UpdateZoomAsync(1);
+            
+        }
+       
+        await base.OnAfterRenderAsync(firstRender);
+    }
+
+
+    
+
+    private async Task<List<ReportNames>> GetReport()
+    {
+        RestClientOptions options;
+        clsGlobals _clG = new clsGlobals();
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetReports?Page=0&perPage=10&Search=" + ReportName + "");
+
+       
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            
+            model = JsonConvert.DeserializeObject<List<ReportNames>>(response.Content);
+            return model;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task Getdata(Report_Name _Report)
+    {
+        string output = JsonConvert.SerializeObject(_Report,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetReportData");
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.PostAsync(request);
+
+            tableSTPLL = JsonConvert.DeserializeObject<DataTable>(response.Content);
+            
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+           
+        }
+    }
+}

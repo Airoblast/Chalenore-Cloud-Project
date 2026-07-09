@@ -1,0 +1,250 @@
+﻿@page "/Batch/ViewBatch"
+
+@using SMSWizard_Cloud.Components.Model
+@using SMSWizard_Cloud.Components.Scripts
+@using SharedModels.Model
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject MudBlazor.IDialogService Dialog
+@inject IConfiguration Configuration
+
+<title>Batches</title>
+<MudText Align="Align.Center" Typo="Typo.h4">View Batches</MudText>
+
+
+<MudPaper Elevation="3" Class="pa-3">
+    <MudGrid Class="pl-2 pb-2">
+        <MudItem lg="12">
+            <MudDataGrid Filterable Dense="@_dense" T="Batch" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" Items="@AllItems" SortMode="@_sortMode" RowClick="OnRowClick" Hover="true">
+                <Columns>
+                    <PropertyColumn Property="x => x.BatchNo" Title="Batch No" />
+                    <PropertyColumn Property="x => x.Date" Title="Date Send" />
+                    <PropertyColumn Property="x => x.Template" Title="Template Used" />
+                    <PropertyColumn Property="x => x.NumberOfMessages" Title="Number of Messages" />
+                    <PropertyColumn Property="x => x.SendMessages" Title="Total Messages Send" />
+                </Columns>
+                <PagerContent>
+                    <MudDataGridPager T="Batch" />
+                </PagerContent>
+            </MudDataGrid>
+
+
+
+
+        </MudItem>
+
+    </MudGrid> 
+    <MudButton OnClick="EditBatch" Variant="Variant.Outlined" Color="Color.Success" Class="mt-3">View Batch</MudButton> 
+    <MudButton OnClick="AddBatch" Variant="Variant.Outlined" Color="Color.Error" Class="mt-3">Delete Batch</MudButton>
+</MudPaper>
+
+
+@code {
+
+    public List<Batch> AllItems { get; set; }
+    Batch modelItem = new Batch();
+
+    private SortMode _sortMode = SortMode.Multiple;
+    private bool _dense = true;
+    string selectedThing;
+
+    protected async override void OnInitialized()
+    {
+        // StateHasChanged();
+    }
+
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+
+        if (firstRender)
+        {
+            clsGlobalVar.CloseDialog = false;
+            await OpenDialogAsync();
+            await GetItems();
+            StateHasChanged();
+            clsGlobalVar.CloseDialog = true;
+        }
+    }
+
+    private Task OpenDialogAsync()
+    {
+        var options = new DialogOptions { BackdropClick = false };
+        return Dialog.ShowAsync<InProgeressDialog>("Loading...", options);
+    }
+
+    public async Task GetSelectedRecordsItem(RowSelectEventArgs<Batch> args)
+    {
+        modelItem.BatchNo = args.Data.BatchNo;
+        StateHasChanged();
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<Batch> args)
+    {
+        modelItem.BatchNo = args.Item.BatchNo;
+        selectedThing = args.Item.BatchNo;
+        StateHasChanged();
+    }
+
+    private string TblRowStyle(Batch thing, int index)
+    {
+        if (thing.BatchNo == selectedThing)
+        {
+            return $"background: #cde3ef";
+        }
+        else
+        {
+            if (index % 2 == 0)
+            {
+                return $"background: #ededed";
+            }
+            else
+            {
+                return "";
+            }
+        }
+    }
+    private async Task GetItems()
+    {
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetBatches");
+
+        var client = new RestClient(options);
+
+        var request = new RestRequest("", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            AllItems = JsonConvert.DeserializeObject<List<Batch>>(response.Content);
+
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task DeleteBatch()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options;
+
+        options = new RestClientOptions(serverUrl + "DelBatch?BatchNo=" + selectedThing);
+
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Delete);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Batch deleted");
+                await GetItems();
+                StateHasChanged();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Cant Delete Batch");
+            }
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task EditBatch()
+    {
+        if (modelItem.BatchNo == "" || modelItem.BatchNo == null)
+        {
+
+        }
+        else
+        {
+            navigationManager.NavigateTo($"/Batch/ViewBatch/" + selectedThing, true);
+        }
+
+    }
+
+    private async Task AddBatch()
+    {
+        bool confirmed = await js.InvokeAsync<bool>("confirm", "Are you sure you want to Delete Batch?");
+        if (confirmed)
+        {
+           await DeleteBatch();
+            // navigationManager.NavigateTo($"/Rolls/AddEditRoll/", true);
+        }
+    }
+
+}
+
+
+<style>
+
+
+
+    .HeadingColour {
+        color: #0278d7;
+    }
+
+    .e-grid .e-altrow {
+        background-color: #f0f2d6;
+    }
+
+
+    .photo img {
+        width: 200px;
+        height: 200px;
+        border-radius: 50px;
+        box-shadow: inset 0 0 1px #e0e0e0, inset 0 0 14px rgba(0, 0, 0, 0.2);
+    }
+
+    .photo,
+    .details {
+        border-color: #e0e0e0;
+        border-style: solid;
+    }
+
+    .photo {
+        border-width: 1px 0px 0px 0px;
+        text-align: center;
+    }
+
+    .details {
+        border-width: 1px 0px 0px 0px;
+        padding-left: 18px;
+    }
+
+    .e-bigger .details {
+        padding-left: 25px;
+    }
+
+    .e-device .details {
+        padding-left: 8px;
+    }
+
+    .details > table {
+        width: 100%;
+    }
+
+    .CardHeader {
+        font-weight: 600;
+    }
+
+    td {
+        padding: 2px 2px 3px 4px;
+    }
+</style>

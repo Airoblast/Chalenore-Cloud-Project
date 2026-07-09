@@ -1,0 +1,179 @@
+﻿@page "/EditDealer/{AccountID}"
+@using SharedModels.Model
+@using SharedModels.Models
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<title>Edit Dealer</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Edit Dealer</MudText>
+
+<EditForm Model="@model" OnValidSubmit="OnValidSubmit">
+    <DataAnnotationsValidator />
+    <MudGrid>
+        <MudItem xs="12" sm="6">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.h4">Dealer Info</MudText>
+                    <MudTextField Label="ID" Disabled=true Class="mt-3"
+                                  @bind-Value="model.Line" For="@(() => model.Line)" />
+                    <MudGrid>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Sales Rep" Class="mt-3"
+                                          @bind-Value="model.SalesRep" For="@(() => model.SalesRep)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Dealer Name" Class="mt-3"
+                                          @bind-Value="model.DealerName" For="@(() => model.DealerName)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Dealer code" Class="mt-3"
+                                          @bind-Value="model.DealerCode" For="@(() => model.DealerCode)" />
+                        </MudItem>
+
+                    </MudGrid>
+
+
+
+                   
+                    <MudGrid>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Address" Class="mt-3"
+                                          @bind-Value="model.Address" For="@(() => model.Address)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="City" Class="mt-3"
+                                          @bind-Value="model.City" For="@(() => model.City)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+
+                            <MudTextField Label="Postal Code" Class="mt-3"
+                                          @bind-Value="model.PostalCode" For="@(() => model.PostalCode)" />
+                        </MudItem>
+
+                       
+                    </MudGrid>
+                    <MudGrid>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Cell" Class="mt-3"
+                                          @bind-Value="model.Cell" For="@(() => model.Cell)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+                            <MudTextField Label="Owner" Class="mt-3"
+                                          @bind-Value="model.Owner" For="@(() => model.Owner)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+
+                            <MudTextField Label="Contact" Class="mt-3"
+                                          @bind-Value="model.Contact" For="@(() => model.Contact)" />
+                        </MudItem>
+                        <MudItem xs="3" sm="3">
+
+                            <MudTextField Label="Contact No" Class="mt-3"
+                                          @bind-Value="model.ContactNo" For="@(() => model.ContactNo)" />
+                        </MudItem>
+
+                    </MudGrid>
+                  
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Save</MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+    </MudGrid>
+</EditForm>
+
+@code {
+    [Parameter]
+    public string AccountID { get; set; }
+
+    W_Dealer model = new W_Dealer();
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        // execute conditionally for loading data, otherwise this will load
+        // every time the page refreshes
+        if (firstRender)
+        {
+            await LoadDealer();
+            // Do work to load page data and set properties
+        }
+    }
+
+    private async Task LoadDealer()
+    {
+
+
+        var MyAccount = new List<W_Dealer>();
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetDealer?ID=" + AccountID + "");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            var MyMsg = new List<W_Dealer>();
+            MyMsg = JsonConvert.DeserializeObject<List<W_Dealer>>(response.Content);
+            model = MyMsg[0];
+
+            //return MyMsg;
+            //return await Task.FromResult(response.Content);
+
+            StateHasChanged();
+        }
+        catch
+        {
+            //return null;
+        }
+    }
+
+
+    private async void OnValidSubmit(EditContext context)
+    {
+
+        List<MessagePut> _success = await SendDealer(model);
+        if (_success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Details Saved");
+            StateHasChanged();
+        }
+
+    }
+
+    private async Task<List<MessagePut>> SendDealer(W_Dealer _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostUpdateDealer");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await Dealer.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+}

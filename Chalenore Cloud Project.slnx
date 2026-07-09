@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="HeroHubBlazor/HeroHubBlazor.csproj" />
+  <Project Path="HeroHubRest/HeroHubRest.csproj" />
+  <Project Path="SharedModels/SharedModels.csproj" />
+  <Project Path="SMSWizardREST/SMSWizardREST.csproj" />
+  <Project Path="SMSWizardServiceNew/SMSWizardServiceCloud.csproj" Id="3bdbedde-80c7-4099-9446-2db17d07d9b4" />
+  <Project Path="SMSWizard_Cloud/SMSWizard_Cloud.csproj" />
+</Solution>

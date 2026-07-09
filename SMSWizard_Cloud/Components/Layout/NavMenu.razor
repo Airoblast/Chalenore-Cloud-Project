@@ -1,0 +1,281 @@
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<MudDrawerHeader>
+    <MudImage Src="https://static.wixstatic.com/media/909a91_87355b6e4cce4a23aaad428256b02b19~mv2.png" Fluid="true" />
+</MudDrawerHeader>
+<MudNavMenu>
+
+    <MudNavLink Href="/" Match="NavLinkMatch.All">Home</MudNavLink>
+
+    <AuthorizeView>
+        <Authorized>
+
+            <MudNavGroup Disabled="@mnuAdmin" Title="Admin" Expanded="false">
+                <MudNavLink Disabled="@Teams" Href="/Teams" Match="NavLinkMatch.Prefix">View Teams</MudNavLink>
+                <MudNavLink Disabled="@Chatbot" Href="/Chatbot" Match="NavLinkMatch.Prefix">Chatbot</MudNavLink>
+                <MudNavLink Disabled="@Chatbot" Href="/ChatBotTemplates" Match="NavLinkMatch.Prefix">ChatBot Templates</MudNavLink>
+                <MudNavLink Disabled="@FailedStatements" Href="/FailedStatements" Match="NavLinkMatch.Prefix">Failed Statements</MudNavLink>
+                <MudNavLink Disabled="@mnuAdmin" Href="/ViewUsers" Match="NavLinkMatch.Prefix">Users</MudNavLink>
+                <MudNavLink Disabled="@mnuAdmin" Href="/EditCategorys" Match="NavLinkMatch.Prefix">Categorys</MudNavLink>
+                
+                <MudNavLink Disabled="@mnuAdmin" Href="/wizard/manage-short-links" Match="NavLinkMatch.Prefix">Manage Short Links</MudNavLink>
+                <MudNavLink Disabled="@mnuAdmin" Href="/wizard/manage-lookups" Match="NavLinkMatch.Prefix">Manage Installment Limits</MudNavLink>
+                <MudNavGroup Disabled="@mnuAdmin" Title="Gemini" Expanded="false">
+                    <MudNavLink Href="/gemini-prompts" Match="NavLinkMatch.Prefix">Manage Gemini AI</MudNavLink>
+                    </MudNavGroup>
+            </MudNavGroup>
+
+            <MudNavGroup Title="Clients" Expanded="false">
+                <MudNavLink Disabled="@ViewClient" Href="/Clients" Match="NavLinkMatch.Prefix">View Clients</MudNavLink>
+
+            </MudNavGroup>
+
+            @if (Applications == true)
+            {
+               @*  <MudNavGroup Title="Online applications" Expanded="false">
+                    <MudNavLink Href="/ViewApplications" Match="NavLinkMatch.Prefix">View Applications</MudNavLink>
+                    <MudNavLink Href="/ViewApplicationsToProcess" Match="NavLinkMatch.Prefix">View Applications To Process</MudNavLink>
+
+                </MudNavGroup> *@
+            }
+             @if (Applications == true)
+            {
+                <MudNavGroup Title="Amplifin" Expanded="false">
+                    <MudNavLink Href="/wizard/debicheck-mandates" Match="NavLinkMatch.Prefix">View Mandates</MudNavLink>
+                    <MudNavLink Href="/wizard/tracking-manifests" Match="NavLinkMatch.Prefix">View Tracking Installments</MudNavLink>
+                    <MudNavLink Href="/wizard/incomplete-installments" Match="NavLinkMatch.Prefix">View Incomplete Installments</MudNavLink>
+                    <MudNavLink Href="/wizard/amplifin-tracking-update" Match="NavLinkMatch.Prefix">Bulk Tracking Update</MudNavLink>
+                </MudNavGroup>
+            }
+            @if (Applications == true)
+            {
+                <MudNavGroup Title="HeroHub Applications" Expanded="false">
+                    <MudNavLink Href="/wizard/applications" Match="NavLinkMatch.Prefix">View Applications</MudNavLink>
+                    <MudNavLink Href="/wizard/applications-history" Match="NavLinkMatch.Prefix">Applications History</MudNavLink>
+                    <MudNavLink Href="/wizard/month-end-management" Match="NavLinkMatch.Prefix">Month End Management</MudNavLink>
+                    <MudNavLink Href="/applications-report" Match="NavLinkMatch.Prefix">Applications Report</MudNavLink>
+                    <MudNavLink Href="/referrers" Match="NavLinkMatch.Prefix">Manage Refferers</MudNavLink>
+                    <MudNavLink Href="/gemini-extraction-dashboard" Match="NavLinkMatch.Prefix">Gemini Extraction Dashboard</MudNavLink>
+                    <MudNavLink Href="/wizard/vetting-suggestions" Match="NavLinkMatch.Prefix">Vetting Suggestions</MudNavLink>
+
+
+                </MudNavGroup>
+               @*  <MudNavGroup Title="OCR Bankstatement Test" Expanded="false">
+                    <MudNavLink Href="/wizard/applicationstest" Match="NavLinkMatch.Prefix">View Test Applications</MudNavLink>
+
+                </MudNavGroup> *@
+            }
+            @if (isStaffLoanAuthorizedUser)
+            {
+                <MudNavGroup Title="Staff Loans" Expanded="false">
+                    <MudNavLink Href="/wizard/staff-loan-new-application" Match="NavLinkMatch.Prefix">New Staff Loan</MudNavLink>
+                    <MudNavLink Href="/wizard/staff-loan-applications" Match="NavLinkMatch.Prefix">Staff Loan List</MudNavLink>
+                </MudNavGroup>
+            }
+           
+            <MudNavGroup Title="Employers" Expanded="false">
+                <MudNavLink Disabled="@ViewEmployer" Href="/ViewEmployers" Match="NavLinkMatch.Prefix">View Employer</MudNavLink>
+                
+                <MudNavLink Disabled="@mnuAdmin" Href="/wizard/manage-employers" Match="NavLinkMatch.Prefix">Manage New Employers</MudNavLink>
+            </MudNavGroup>
+
+            <MudNavGroup Title="Dealers" Expanded="false">
+                <MudNavLink Href="/Dealers" Match="NavLinkMatch.Prefix">View Dealers</MudNavLink>
+                <MudNavLink Href="/ViewWebDealers" Match="NavLinkMatch.Prefix">View Web Dealers</MudNavLink>
+                <MudNavLink Href="/DealerSubmissions" Match="NavLinkMatch.Prefix">Dealer Submissions</MudNavLink>
+
+            </MudNavGroup>
+            <MudNavGroup Title="Groups" Expanded="false">
+                <MudNavLink Href="/ViewGroups" Match="NavLinkMatch.Prefix">View Groups</MudNavLink>
+                <MudNavLink Href="/ManageGroups" Match="NavLinkMatch.Prefix">Manage Groups</MudNavLink>
+
+            </MudNavGroup>
+            <MudNavGroup Title="Send Msg" Expanded="false">
+                <MudNavLink Disabled="@QuickMsg" Href="/QuickMsg" Match="NavLinkMatch.Prefix">Quick Message</MudNavLink>
+                <MudNavLink Disabled="@BulkMsg" Href="/BulkMsg" Match="NavLinkMatch.Prefix">Bulk Message</MudNavLink>
+                @*  <MudNavLink Disabled="@MobiladdMsg" Href="/MobiladdMsg" Match="NavLinkMatch.Prefix">Mobile Advertising Message</MudNavLink>
+                <MudNavLink Disabled="@CreateAutoMsg" Href="/CreateAutoMsg" Match="NavLinkMatch.Prefix">Create Auto Message</MudNavLink>
+                <MudNavLink Disabled="@OpenAppMsg" Href="/OpenAppMsg" Match="NavLinkMatch.Prefix">Open Application Message</MudNavLink>
+                <MudNavLink Disabled="@QuickBalanceMsg" Href="/QuickBalanceMsg" Match="NavLinkMatch.Prefix">Quick Balance Message</MudNavLink> *@
+            </MudNavGroup>
+
+            <MudNavGroup Title="Conversations" Expanded="false">
+                <MudNavLink Disabled="@Conversations" Href="/Conversations" Match="NavLinkMatch.Prefix">Incoming Conversations</MudNavLink>
+                <MudNavLink Disabled="@Conversations" Href="/ConversationsOld" Match="NavLinkMatch.Prefix">Incoming Conversations Old</MudNavLink>
+                @* <MudNavLink Disabled="@Conversations" Href="/ConversationsNew" Match="NavLinkMatch.Prefix">Incoming Conversations Test</MudNavLink> *@
+                <MudNavLink Href="/DirectConversations" Match="NavLinkMatch.Prefix">Outgoing Conversations</MudNavLink>
+
+            </MudNavGroup>
+
+            <MudNavGroup Title="Reports" Expanded="false">
+                <MudNavLink Disabled="@Reports" Href="/Reports" Match="NavLinkMatch.Prefix">Reports</MudNavLink>
+                <MudNavLink Disabled="@Reports" Href="/DynamicReports" Match="NavLinkMatch.Prefix">Dynamic Reports</MudNavLink>
+                <MudNavLink Disabled="@Reports" Href="/remotesendreport" Match="NavLinkMatch.Prefix">WhatsApp Send Logs</MudNavLink>
+                <MudNavLink Disabled="@Reports" Href="/sms-logs" Match="NavLinkMatch.Prefix">SMS In and Out</MudNavLink>
+                <MudNavLink Disabled="@WhatsApp" Href="/WhatsAppAdmin" Match="NavLinkMatch.Prefix">WhatsApp  In and Out</MudNavLink>
+                @* <MudNavLink Disabled="@Reports" Href="/SMSAdmin" Match="NavLinkMatch.Prefix">SMS In and Out</MudNavLink> *@
+
+            </MudNavGroup>
+
+            <MudNavGroup Title="Message Templates" Expanded="false">
+                <MudNavLink Href="/MyTemplates" Match="NavLinkMatch.Prefix">My Templates</MudNavLink>
+                <MudNavLink Href="/GeneralTemplates" Match="NavLinkMatch.Prefix">General Templates</MudNavLink>
+            </MudNavGroup>
+            <MudNavGroup Title="Meta Templates" Expanded="false">
+                <MudNavLink Href="/MetaTemplates" Match="NavLinkMatch.Prefix">Meta Templates</MudNavLink>
+
+            </MudNavGroup>
+
+            <MudNavGroup Title="Mailing" Expanded="false">
+                <MudNavLink Href="/Batch/ViewBatch" Match="NavLinkMatch.Prefix">View Batches</MudNavLink>
+                <MudNavLink Href="/MailingTemplates" Match="NavLinkMatch.Prefix">Mailing Templates</MudNavLink>
+                <MudNavLink Href="/ProcessMailingList" Match="NavLinkMatch.Prefix">Send Mailing List</MudNavLink>
+            </MudNavGroup>
+        </Authorized>
+    </AuthorizeView>
+
+</MudNavMenu>
+
+@code {
+    bool QuickMsg = true;
+    bool BulkMsg = true;
+    bool MobiladdMsg = true;
+    bool CreateAutoMsg = true;
+    bool OpenAppMsg = true;
+    bool QuickBalanceMsg = true;
+    bool WhatsApp = true;
+    bool Conversations = true;
+    bool Teams = true;
+    bool mnuAdmin = true;
+    bool Chatbot = true;
+    bool FailedStatements = true;
+    bool ViewClient = true;
+    bool Reports = true;
+    bool ViewEmployer = true;
+    bool Applications = false;
+    bool isStaffLoanAuthorizedUser = false;
+    public List<RoleAccess> _RoleAccess = new List<RoleAccess>();
+    protected override async Task OnInitializedAsync()
+    {
+        clsGlobals _clG = new clsGlobals();
+        string Role = await _clG.getLogedinUserRoll(authStateProvider);
+        string currentUsername = await _clG.getLogedinUserEmail(authStateProvider);
+        var allowedUsers = new List<string> { "Debbie", "Vera", "Carel", "Seema" };
+        isStaffLoanAuthorizedUser = allowedUsers.Any(u => 
+            string.Equals(u, currentUsername, StringComparison.OrdinalIgnoreCase));
+
+        if (Role == null)
+        {
+            QuickMsg = true;
+        }
+        else
+        {
+            if (_RoleAccess.Count != 0)
+            {
+
+            }
+            else
+            {
+                try
+                {
+
+                    await CheckAccess(Role);
+                }
+                catch
+                {
+
+                }
+            }
+            try
+            {
+                if (_RoleAccess[0].QuickMsg == "true") QuickMsg = false;
+                if (_RoleAccess[0].BulkMsg == "true") BulkMsg = false;
+                if (_RoleAccess[0].Mobileadvert == "true") MobiladdMsg = false;
+                if (_RoleAccess[0].CreateAuto == "true") CreateAutoMsg = false;
+                if (_RoleAccess[0].OpenApp == "true") OpenAppMsg = false;
+                if (_RoleAccess[0].QuickBal == "true") QuickBalanceMsg = false;
+                if (_RoleAccess[0].WhatsApp == "true") WhatsApp = false;
+                if (_RoleAccess[0].Conversation == "true") Conversations = false;
+                if (_RoleAccess[0].Teams == "true") Teams = false;
+
+                if (_RoleAccess[0].Admin == "true") mnuAdmin = false;
+                if (_RoleAccess[0].Chatbot == "true") Chatbot = false;
+                if (_RoleAccess[0].FailedStatements == "true") FailedStatements = false;
+                if (_RoleAccess[0].ViewClient == "true") ViewClient = false;
+                if (_RoleAccess[0].Reports == "true") Reports = false;
+                if (_RoleAccess[0].ViewEmploye == "true") ViewEmployer = false;
+            }
+            catch
+            {
+
+            }
+
+            //Test = _RoleAccess[0].Admin;
+        }
+
+    }
+
+    private async Task CheckAccess(string Role)
+    {
+        if (Role == "")
+        {
+            return;
+        }
+
+        var MyAccount = new List<Accounts>();
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetRole?Role=" + Role + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        try
+        {
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        }
+        catch
+        {
+            return;
+        }
+
+
+        request.AddHeader("accept", "application/json");
+        //var client = new HttpClient();
+        // string url = serverUrl + "GetRole?Role=" + Role + "";
+        // client.BaseAddress = new Uri(url);
+        // HttpResponseMessage response = await client.GetAsync("");
+
+        try
+        {
+            clsGlobals _clG = new clsGlobals();
+            var response = await client.GetAsync(request);
+            //var MyMsg = new List<RoleAccess>();
+            //MyMsg = JsonConvert.DeserializeObject<List<RoleAccess>>(response.Content);
+            _RoleAccess = JsonConvert.DeserializeObject<List<RoleAccess>>(response.Content);
+            // Test = MyMsg[0].Admin;
+
+            //return MyMsg;
+            //return await Task.FromResult(response.Content);
+            if (_RoleAccess[0].Role == "Admin" || _RoleAccess[0].Role == "Vetting Clark" || _RoleAccess[0].Role == "Vetting Manager" || _RoleAccess[0].Role == "Senior Vetting Clark")
+            {
+                Applications = true;
+            }
+            string User = await _clG.getLogedinUserEmail(authStateProvider);
+            if (User.Contains("Tracy"))
+            {
+                Applications = true;
+            }
+            StateHasChanged();
+        }
+        catch
+        {
+            //return null;
+        }
+
+        //
+    }
+}

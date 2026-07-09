@@ -1,0 +1,220 @@
+@page "/DynamicReports"
+@using SharedModels.Model
+@using SMSWizard_Cloud.Components.Data
+@using Newtonsoft.Json
+@using Newtonsoft.Json.Linq
+
+@inject ReportingService ReportingService
+@inject NavigationManager NavigationManager
+@inject ISnackbar Snackbar
+@inject IJSRuntime js
+
+<title>Dynamic Reports</title>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudText Typo="Typo.h4" GutterBottom="true">Dynamic Reports Selection</MudText>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Elevation="3">
+                <MudText Typo="Typo.h6" Class="mb-4">Available Reports</MudText>
+                @if (reports == null)
+                {
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                }
+                else if (!reports.Any())
+                {
+                    <MudAlert Severity="Severity.Info">No dynamic reports found.</MudAlert>
+                }
+                else
+                {
+                    <MudList T="SharedReport_Name" Clickable="true" @bind-SelectedValue="selectedReport" @bind-SelectedValue:after="OnReportSelected">
+                        @foreach (var report in reports)
+                        {
+                            <MudListItem Value="@report" Text="@report.ReportName" Icon="@(report.IsExcel ? Icons.Custom.FileFormats.FileExcel : Icons.Material.Filled.Assignment)" IconColor="@(report.IsExcel ? Color.Success : Color.Default)" />
+                        }
+                    </MudList>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4" Elevation="3">
+                @if (selectedReport == null)
+                {
+                    <MudAlert Severity="Severity.Info">Please select a report from the list to see parameters.</MudAlert>
+                }
+                else
+                {
+                    <MudText Typo="Typo.h5" Class="mb-4">Parameters for @selectedReport.ReportName</MudText>
+                    <MudDivider Class="mb-4" />
+
+                    @if (dynamicParameters != null && dynamicParameters.Any())
+                    {
+                        <MudGrid>
+                            @foreach (var par in dynamicParameters)
+                            {
+                                <MudItem xs="12" sm="6">
+                                    @if (par.Type == "Date")
+                                    {
+                                        <MudDatePicker Label="@par.Label" @bind-Date="par.DateValue" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    }
+                                    else if (par.Type == "Number")
+                                    {
+                                        <MudNumericField T="double?" Label="@par.Label" @bind-Value="par.NumericValue" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    }
+                                    else if (par.Type == "Boolean")
+                                    {
+                                        <MudCheckBox T="bool" @bind-Value="par.BoolValue" Label="@par.Label" Color="Color.Primary" />
+                                    }
+                                    else
+                                    {
+                                        <MudTextField T="string" Label="@par.Label" @bind-Value="par.StringValue" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                    }
+                                </MudItem>
+                            }
+                        </MudGrid>
+
+                        <MudButton Variant="Variant.Filled" Color="@(selectedReport.IsExcel ? Color.Success : Color.Primary)" Class="mt-6" OnClick="GenerateReport" StartIcon="@(selectedReport.IsExcel ? Icons.Custom.FileFormats.FileExcel : Icons.Material.Filled.PlayArrow)">
+                            @(selectedReport.IsExcel ? "Download Excel Report" : "Generate Report")
+                        </MudButton>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body1">This report has no configurable parameters.</MudText>
+                        <MudButton Variant="Variant.Filled" Color="@(selectedReport.IsExcel ? Color.Success : Color.Primary)" Class="mt-6" OnClick="GenerateReport" StartIcon="@(selectedReport.IsExcel ? Icons.Custom.FileFormats.FileExcel : Icons.Material.Filled.PlayArrow)">
+                            @(selectedReport.IsExcel ? "Download Excel Report" : "Generate Report")
+                        </MudButton>
+                    }
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+@code {
+    private List<SharedReport_Name> reports;
+    private SharedReport_Name selectedReport;
+    private List<DynamicParameterItem> dynamicParameters = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        reports = await ReportingService.GetDynamicReportsAsync();
+    }
+
+    private void OnReportSelected()
+    {
+        dynamicParameters.Clear();
+        if (selectedReport != null && !string.IsNullOrEmpty(selectedReport.Parameters))
+        {
+            try
+            {
+                var json = JArray.Parse(selectedReport.Parameters);
+                foreach (var item in json)
+                {
+                    var type = item["Type"]?.ToString() ?? "Text";
+                    var defaultValue = item["DefaultValue"]?.ToString();
+                    
+                    var paramItem = new DynamicParameterItem
+                    {
+                        Name = item["Name"]?.ToString() ?? "",
+                        Label = item["Label"]?.ToString() ?? "",
+                        Type = type,
+                        StringValue = defaultValue
+                    };
+
+                    if (!string.IsNullOrEmpty(defaultValue))
+                    {
+                        if (type == "Number" && double.TryParse(defaultValue, out double num))
+                        {
+                            paramItem.NumericValue = num;
+                        }
+                        else if (type == "Boolean" && bool.TryParse(defaultValue, out bool b))
+                        {
+                            paramItem.BoolValue = b;
+                        }
+                        else if (type == "Date" && DateTime.TryParse(defaultValue, out DateTime d))
+                        {
+                            paramItem.DateValue = d;
+                        }
+                    }
+
+                    dynamicParameters.Add(paramItem);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error parsing report parameters: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task GenerateReport()
+    {
+        if (selectedReport == null) return;
+
+        if (selectedReport.IsExcel)
+        {
+            var p = new ReportQueryParameters { ReportName = selectedReport.ReportName };
+            foreach (var par in dynamicParameters)
+            {
+                string val = "";
+                if (par.Type == "Date" && par.DateValue.HasValue) val = par.DateValue.Value.ToString("yyyy-MM-dd");
+                else if (par.Type == "Number") val = par.NumericValue?.ToString() ?? "";
+                else if (par.Type == "Boolean") val = par.BoolValue.ToString();
+                else val = par.StringValue ?? "";
+
+                if (par.Name == "Par1") p.Par1 = val;
+                else if (par.Name == "Par2") p.Par2 = val;
+                else if (par.Name == "Par3") p.Par3 = val;
+                else if (par.Name == "Par4") p.Par4 = val;
+                else if (par.Name == "Par5") p.Par5 = val;
+                else if (par.Name == "Par6") p.Par6 = val;
+                else if (par.Name == "Par7") p.Par7 = val;
+                else if (par.Name == "Par8") p.Par8 = val;
+                else if (par.Name == "Par9") p.Par9 = val;
+                else if (par.Name == "Par10") p.Par10 = val;
+            }
+
+            var downloadUrl = await ReportingService.GetExcelReportUrl(p);
+            await js.InvokeVoidAsync("open", downloadUrl, "_blank");
+            return;
+        }
+
+        var queryParams = new List<string>();
+        queryParams.Add($"reportName={Uri.EscapeDataString(selectedReport.ReportName)}");
+        queryParams.Add($"reportFile={Uri.EscapeDataString(selectedReport.ReportFile ?? "")}");
+
+        foreach (var par in dynamicParameters)
+        {
+            string val = "";
+            if (par.Type == "Date" && par.DateValue.HasValue)
+                val = par.DateValue.Value.ToString("yyyy-MM-dd");
+            else if (par.Type == "Number")
+                val = par.NumericValue?.ToString() ?? "";
+            else if (par.Type == "Boolean")
+                val = par.BoolValue.ToString();
+            else
+                val = par.StringValue ?? "";
+
+            if (!string.IsNullOrEmpty(val))
+            {
+                queryParams.Add($"{par.Name}={Uri.EscapeDataString(val)}");
+            }
+        }
+
+        var url = $"/ReportViewerJson?{string.Join("&", queryParams)}";
+        NavigationManager.NavigateTo(url);
+    }
+
+    public class DynamicParameterItem
+    {
+        public string Name { get; set; }
+        public string Label { get; set; }
+        public string Type { get; set; }
+        public string StringValue { get; set; }
+        public DateTime? DateValue { get; set; }
+        public double? NumericValue { get; set; }
+        public bool BoolValue { get; set; }
+    }
+}

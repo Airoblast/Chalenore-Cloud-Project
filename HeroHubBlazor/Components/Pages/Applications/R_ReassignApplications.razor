@@ -1,0 +1,446 @@
+@page "/reassign-applications"
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.Dealers
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject RestClient _restClient
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Deal Reassignment</title>
+
+<div class="reassign-container">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header Section with Title -->
+        <div class="page-header">
+            <h1 class="page-title">Deal Reassignment</h1>
+            <p class="page-subtitle">Manage and reassign applications to valid dealer accounts within your hierarchy.</p>
+        </div>
+
+        <!-- DevExpress Grid Card Container -->
+        <div class="grid-card-container bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden p-1">
+            <DxGrid Data="@Applications"
+                    AllowSort="true"
+                    PageSize="50"
+                    AllowSelectRowByClick="true"
+                    ShowSearchBox="true"
+                    CssClass="reassign-grid">
+                <Columns>
+                    <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.ApplicationID)" Caption="App ID" Width="110px" DisplayFormat="D" />
+                    <DxGridDataColumn FieldName="@nameof(HeroHubApplicationGridDto.ClientName)" Caption="Client Name" />
+                    
+                    <DxGridDataColumn Caption="Current Assignment" Width="250px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (HeroHubApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col text-xs font-Montserrat">
+                                    <span class="font-extrabold text-[#0e6aba]">@app.DealerName</span>
+                                    <span class="text-slate-400 font-bold font-mono text-[10px]">Code: @app.DealerCode</span>
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn Caption="Creator" Width="200px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (HeroHubApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col text-xs font-Montserrat">
+                                    <span class="font-extrabold text-slate-700">@app.CreatorName</span>
+                                    <span class="text-slate-400 font-bold text-[10px]">@app.CreatorCode</span>
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn Caption="Status" Width="140px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (HeroHubApplicationGridDto)context.DataItem;
+                                <span class="status-badge @GetStatusBadgeClass(app.Status) text-[9px] font-black uppercase tracking-wider">
+                                    @app.Status
+                                </span>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn Caption="Action" Width="140px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (HeroHubApplicationGridDto)context.DataItem;
+                                <button @onclick="() => OpenReassignPopup(app)" class="btn-reassign">
+                                    Reassign Deal
+                                </button>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                </Columns>
+            </DxGrid>
+        </div>
+    </div>
+</div>
+
+@* Reassignment Popup *@
+<DxPopup @bind-Visible="@IsPopupVisible"
+         HeaderText="Reassign Application"
+         HeaderCssClasses="bg-[#0c2b4c] text-white font-extrabold font-Montserrat text-sm"
+         Width="450px"
+         CloseOnOutsideClick="false">
+    <BodyContentTemplate>
+        @if (SelectedApp != null)
+        {
+            <div class="p-4 space-y-6 font-Montserrat">
+                <div class="bg-blue-50 border border-blue-100 p-4 rounded-2xl">
+                    <p class="text-[9px] font-black uppercase text-blue-700 tracking-wider mb-1">Reassigning Deal For</p>
+                    <p class="text-base font-extrabold text-slate-800">@SelectedApp.ClientName</p>
+                    <p class="text-[11px] text-slate-500 font-bold">Application ID: <span class="font-mono font-extrabold">#@SelectedApp.ApplicationID</span></p>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="field-label">Select Target Account</label>
+                    <div class="dx-input-custom">
+                        <DxComboBox @bind-Value="@NewDealerCode"
+                                    Data="@HierarchyDealers"
+                                    TextFieldName="DealerName"
+                                    ValueFieldName="DealerCode"
+                                    FilteringMode="DataGridFilteringMode.Contains"
+                                    NullText="Search accounts..." />
+                    </div>
+                    <p class="text-[10px] text-slate-400 font-bold italic mt-1">Only accounts within your authorized hierarchy are listed.</p>
+                </div>
+
+                <div class="flex gap-3 pt-4 border-t border-slate-100">
+                    <button @onclick="ProcessReassignment"
+                            disabled="@(string.IsNullOrEmpty(NewDealerCode) || IsProcessing)"
+                            class="btn-primary-action flex-1 py-3 text-xs uppercase font-extrabold tracking-wider">
+                        @(IsProcessing ? "Processing..." : "Confirm")
+                    </button>
+                    <button @onclick="() => IsPopupVisible = false"
+                            class="btn-back flex-1 py-3 text-xs uppercase font-extrabold tracking-wider text-center justify-center">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        }
+    </BodyContentTemplate>
+</DxPopup>
+
+<style>
+    .reassign-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 2.5rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .grid-card-container {
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.006) !important;
+    }
+
+    /* DevExpress Grid Styles Custom Overrides */
+    .reassign-grid .dxbl-grid {
+        border: none !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+    
+    .reassign-grid .dxbl-grid-header-row {
+        background-color: #f8fafc !important;
+        border-bottom: 2px solid #e2e8f0 !important;
+    }
+
+    .reassign-grid .dxbl-grid-header-row th {
+        color: #64748b !important;
+        font-weight: 800 !important;
+        text-transform: uppercase !important;
+        font-size: 10px !important;
+        letter-spacing: 0.05em !important;
+        padding: 1rem 0.75rem !important;
+    }
+
+    .reassign-grid .dxbl-grid-data-row td {
+        padding: 0.875rem 0.75rem !important;
+        font-weight: 600 !important;
+        color: #334155 !important;
+        vertical-align: middle !important;
+        font-size: 12px !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    .reassign-grid .dxbl-grid-data-row:hover {
+        background-color: #f8fafc !important;
+    }
+
+    .reassign-grid .dxbl-grid-search-panel-container {
+        padding: 0.75rem !important;
+        background-color: #ffffff !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    .reassign-grid .dxbl-grid-search-panel-container .dxbl-input-edit-container {
+        border-radius: 0.75rem !important;
+        border-color: #cbd5e1 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 600 !important;
+        max-width: 300px !important;
+    }
+
+    /* DevExpress ComboBox Custom Styling */
+    .dx-input-custom .dxbl-input-edit-container {
+        border-radius: 0.75rem !important;
+        border: 1px solid #cbd5e1 !important;
+        background-color: #ffffff !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 600 !important;
+        transition: all 0.2s ease-in-out !important;
+        padding: 0.25rem 0.5rem !important;
+    }
+
+    .dx-input-custom .dxbl-input-edit-container:focus-within {
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .field-label {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 700 !important;
+        font-size: 0.75rem !important;
+        color: #475569 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        margin-bottom: 0.35rem !important;
+        display: block;
+    }
+
+    /* Premium Buttons */
+    .btn-reassign {
+        background-color: #0e6aba !important;
+        color: white !important;
+        padding: 0.5rem 1rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 750 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(14, 106, 186, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.7rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+        display: inline-block !important;
+    }
+
+    .btn-reassign:hover {
+        background-color: #0c5aa2 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        padding: 0.75rem 1.5rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 750 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        cursor: pointer !important;
+    }
+
+    .btn-primary-action:hover {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-back {
+        background-color: #ffffff !important;
+        color: #475569 !important;
+        padding: 0.75rem 1.5rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #e2e8f0 !important;
+        cursor: pointer !important;
+        transition: all 0.2s !important;
+        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+    }
+
+    .btn-back:hover {
+        background-color: #f8fafc !important;
+        border-color: #cbd5e1 !important;
+        color: #0f172a !important;
+    }
+
+    /* Status Badges */
+    .status-badge {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 800 !important;
+        font-size: 9px !important;
+        text-transform: uppercase !important;
+        padding: 0.25rem 0.625rem !important;
+        border-radius: 9999px !important;
+        letter-spacing: 0.05em !important;
+        display: inline-block !important;
+        text-align: center !important;
+    }
+
+    .status-badge-approved { background-color: #d1fae5 !important; color: #065f46 !important; }
+    .status-badge-declined { background-color: #fee2e2 !important; color: #991b1b !important; }
+    .status-badge-cancelled { background-color: #f3f4f6 !important; color: #374151 !important; }
+    .status-badge-under-review { background-color: #eff6ff !important; color: #1e40af !important; }
+    .status-badge-pending { background-color: #fef3c7 !important; color: #92400e !important; }
+    .status-badge-default { background-color: #f1f5f9 !important; color: #475569 !important; }
+</style>
+
+@code {
+    private List<HeroHubApplicationGridDto> Applications { get; set; } = new();
+    private List<DealerDto> HierarchyDealers { get; set; } = new();
+    
+    private bool IsPopupVisible { get; set; }
+    private HeroHubApplicationGridDto? SelectedApp { get; set; }
+    private string NewDealerCode { get; set; } = "";
+    private bool IsProcessing { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        cls_Globals _clG = new cls_Globals();
+        string userId = await _clG.getLogedinClaim(authStateProvider, "UserID");
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+
+        await LoadData(userId);
+    }
+
+    private async Task LoadData(string userId)
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success) return;
+
+        string token = session.Value.Token;
+
+        // Load Applications (Using dedicated reassignable endpoint with hierarchy filtering)
+        var appRequest = new RestRequest($"/GetReassignableApplications?userId={userId}", Method.Get);
+        appRequest.AddHeader("Authorization", $"Bearer {token}");
+        var appResponse = await _restClient.ExecuteAsync(appRequest);
+        if (appResponse.IsSuccessful && appResponse.Content != null)
+        {
+            Applications = JsonConvert.DeserializeObject<List<HeroHubApplicationGridDto>>(appResponse.Content) ?? new();
+        }
+
+        // Load Hierarchy Dealers
+        var dealerRequest = new RestRequest($"/GetHierarchyDealers?userId={userId}", Method.Get);
+        dealerRequest.AddHeader("Authorization", $"Bearer {token}");
+        var dealerResponse = await _restClient.ExecuteAsync(dealerRequest);
+        if (dealerResponse.IsSuccessful && dealerResponse.Content != null)
+        {
+            HierarchyDealers = JsonConvert.DeserializeObject<List<DealerDto>>(dealerResponse.Content) ?? new();
+        }
+    }
+
+    private void OpenReassignPopup(HeroHubApplicationGridDto app)
+    {
+        SelectedApp = app;
+        NewDealerCode = "";
+        IsPopupVisible = true;
+    }
+
+    private async Task ProcessReassignment()
+    {
+        if (SelectedApp == null || string.IsNullOrEmpty(NewDealerCode)) return;
+
+        IsProcessing = true;
+        
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        string token = session.Value.Token;
+
+        var request = new RestRequest("/UpdateApplicationDealercode", Method.Post);
+        request.AddHeader("Authorization", $"Bearer {token}");
+        request.AddJsonBody(new { ApplicationID = SelectedApp.ApplicationID, NewDealerCode = NewDealerCode });
+
+        var response = await _restClient.ExecuteAsync(request);
+        IsProcessing = false;
+
+        if (response.IsSuccessful)
+        {
+            IsPopupVisible = false;
+            cls_Globals _clG = new cls_Globals();
+            string userId = await _clG.getLogedinClaim(authStateProvider, "UserID");
+            await LoadData(userId);
+            StateHasChanged();
+            await js.InvokeVoidAsync("alert", "Application reassigned successfully.");
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", $"Error: {response.ErrorMessage ?? "Could not complete reassignment"}");
+        }
+    }
+
+    private string GetStatusBadgeClass(string? status)
+    {
+        if (string.IsNullOrEmpty(status)) return "status-badge-default";
+        return status.ToLower() switch
+        {
+            "approved" => "status-badge-approved",
+            "declined" => "status-badge-declined",
+            "cancelled" => "status-badge-cancelled",
+            "under review" or "in progress" => "status-badge-under-review",
+            "pending" => "status-badge-pending",
+            _ => "status-badge-default"
+        };
+    }
+}

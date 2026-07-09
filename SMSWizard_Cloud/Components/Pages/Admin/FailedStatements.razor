@@ -1,0 +1,367 @@
+﻿@page "/FailedStatements"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SMSWizard_Cloud.Components.Data
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Inputs
+@using Syncfusion.Blazor.Navigations
+@using System.Collections.ObjectModel
+@using static SMSWizard_Cloud.Components.Model.Messages
+@using System.Timers
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+
+@inject NavigationManager navigationManager
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+
+<title>View Failed Statements</title>
+
+<MudText Align="Align.Center" Typo="Typo.h3">View Failed Statements</MudText>
+
+<MudGrid Justify="Justify.FlexStart" Class="pa-3">
+
+     <MudItem xs="6" lg="6">
+        <MudGrid>
+            <MudItem xs="3" lg="3">
+                <MudText Typo="Typo.h6">Email List</MudText>
+            </MudItem>
+            <MudItem xs="5" lg="5">
+                <MudSpacer />
+                <MudTextField @bind-Value="searchString" Placeholder="Email Address" Adornment="Adornment.Start" Immediate="true"
+                              AdornmentIcon="@Icons.Material.Filled.Email" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+            </MudItem>
+            <MudItem xs="2" lg="2">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" Class="mt-0" StartIcon="@Icons.Material.Filled.Email" OnClick="SendEmail">Send</MudButton>
+            </MudItem>
+        </MudGrid>
+        </MudItem>
+
+
+    <SfListView ID="listConv"
+                DataSource="@DataSource"
+                ShowHeader="true"
+                Height="420px"
+                HeaderTitle="Failed Statements">
+        <ListViewFieldSettings TValue="Faluere" Id="Id" Text="Text"></ListViewFieldSettings>
+        <ListViewTemplates TValue="Faluere">
+
+            <Template>
+                @{
+                    Faluere currentData = context as Faluere;
+                    <MudGrid>
+                        <MudItem>
+                        </MudItem>
+                    </MudGrid>
+
+
+                    <div class="flex item__container e-list-wrappere-list-badge">
+                        
+                        <div class="flex content__containerConv flex__8 vertical padding">
+                           
+                                <div class="bold">@currentData.AccountID</div>
+                                <div class="bold">@currentData.FDateTime</div>
+
+                           
+                        </div>
+                    </div>
+                }
+            </Template>
+
+
+        </ListViewTemplates>
+    </SfListView>
+    <SfPager @ref="@Page" PageSize=@_requestDto.PageSize NumericItemsCount=4 TotalItemsCount=@_requestDto.TotalRecords ItemClick="Click">
+    </SfPager>
+    </MudGrid>
+
+@code {
+    private string searchString;
+    ObservableCollection<Faluere> DataSource = new ObservableCollection<Faluere>();
+    SfPager Page;
+    private GridDataRequestDto _requestDto = new();
+
+    private async void SendEmail()
+    {
+        EmailRequest _emailRequest = new EmailRequest();
+        _emailRequest.Email = searchString;
+        _emailRequest.Type = "FailedStatements";
+
+        List<MessagePut> _Success = await SendEmailRequest(_emailRequest);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Email Send");
+            searchString = "";
+        }
+    }
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 3000; // The number of items per page
+        public int TotalRecords { get; set; } = 0;
+
+    }
+    public void Click(PagerItemClickEventArgs args)
+    {
+        _requestDto.Page = args.CurrentPage - 1;
+        _requestDto.PageSize = Page.PageSize;
+    }
+    protected override async void OnInitialized()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        // GetConversationsMsges();
+
+
+        List<Faluere> _lConv = new List<Faluere>();
+
+        Faluere _conv = new Faluere();
+        _conv.FalureID = "1";
+        _conv.AccountID = "Loading ...";
+        _conv.FDateTime = DateTime.Now.ToString();
+
+        DataSource.Add(_conv);
+
+        //_timer.Enabled = true;
+    }
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await GetConversationsNew();
+
+        }
+    }
+
+    private async Task GetConversationsNew()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+
+        options = new RestClientOptions(serverUrl + "GetFailedStatementsAll");
+
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            DataSource = JsonConvert.DeserializeObject<ObservableCollection<Faluere>>(response.Content);
+            _requestDto.TotalRecords = DataSource.Count;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
+
+    private async Task<List<MessagePut>> SendEmailRequest(EmailRequest _emailRequest)
+    {
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+        string output = JsonConvert.SerializeObject(_emailRequest,
+         Newtonsoft.Json.Formatting.None,
+                         new JsonSerializerSettings
+                             {
+                                 NullValueHandling = NullValueHandling.Ignore
+                             });
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                             options = new RestClientOptions(serverUrl + "PostEmailRequest");
+
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch (Exception ex)
+        {
+            return null;
+        }
+    }
+
+}
+
+
+<style>
+
+
+
+    #listChat {
+        box-shadow: 0 1px 4px #ddd;
+        border-bottom: 1px solid #ddd;
+    }
+
+    #sample {
+        height: 220px;
+        margin: 0 auto;
+        display: block;
+        max-width: 350px;
+    }
+
+    #list {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #listConv {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #listChat .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 22px;
+        padding: 8px;
+    }
+
+    #listConv .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 15px;
+        padding: 3px;
+    }
+
+    #listChat.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #listConv.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #list .e-list-item.e-active {
+        background-color: transparent;
+    }
+
+    #list .e-list-item.e-hover {
+        background-color: transparent;
+    }
+
+    .padding {
+        padding: 4px;
+    }
+
+    .right__align {
+        text-align: right;
+        margin-right: 8px;
+        padding-right: 8px;
+        justify-content: flex-end;
+    }
+
+    .left__align {
+        margin-left: 8px;
+        padding-left: 8px;
+    }
+
+    .content__container {
+        background-color: lightgoldenrodyellow;
+    }
+
+    .flex {
+        display: flex;
+    }
+
+    .flex__center {
+        justify-content: center;
+    }
+
+    .vertical__center {
+        align-items: center;
+    }
+
+    .vertical {
+        flex-direction: column;
+    }
+
+    .flex__order__1 {
+        order: 1;
+    }
+
+    .flex__order__2 {
+        order: 2;
+    }
+
+    .flex__1 {
+        flex: 1;
+    }
+
+    .flex__2 {
+        flex: 2;
+    }
+
+    .flex__3 {
+        flex: 3;
+    }
+
+    .flex__5 {
+        flex: 5;
+    }
+
+    .flex__8 {
+        flex: 8;
+    }
+
+    .bold {
+        font-weight: 500;
+    }
+
+    .margin {
+        margin: 10px;
+        width: 350px;
+    }
+
+    .small__font {
+        font-size: 13px;
+        margin: 2px 0;
+    }
+
+    .pic01 {
+        background-image: url("https://smswizard.challenorfinance.co.za/images/site-icon.png");
+    }
+
+    .pic02 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/3.png");
+    }
+
+    .pic03 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/5.png");
+    }
+
+    .pic04 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/2.png");
+    }
+</style>
+

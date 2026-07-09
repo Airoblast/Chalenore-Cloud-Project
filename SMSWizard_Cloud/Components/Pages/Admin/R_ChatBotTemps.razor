@@ -1,0 +1,292 @@
+﻿@page "/ChatBotTemplates"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.Models
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Chatbot Template Admin</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Chatbot Template Admin</MudText>
+
+
+<MudGrid Justify="Justify.Center" Class="pa-3">
+
+    <MudItem xs="12" lg="6">
+        <MudDataGrid ServerData="LoadGridData"
+                     T="ChatBotTemp" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.id)" Title="Template ID" />
+                <PropertyColumn Property="@(item => item.Name)" Title="Name" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="ChatBotTemp" />
+            </PagerContent>
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Search</MudText>
+                <MudSpacer />
+                <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                              AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+            </ToolBarContent>
+        </MudDataGrid>
+        <MudButton @onclick="AddTemplate" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add New</MudButton>
+
+    </MudItem>
+    <MudItem xs="12" sm="6">
+        <MudCard Elevation="3">
+            <MudCardContent>
+                <MudText Typo="Typo.h4" Color="Color.Success">Chatbot Template</MudText>
+                <MudTextField Label="ID" Class="mt-3" Disabled=true
+                              @bind-Value="model.id" For="@(() => model.id)" />
+                <MudTextField Label="Name" Class="mt-3"
+                              @bind-Value="model.Name" For="@(() => model.Name)" />
+                <MudTextField Label="Template Message" AutoGrow=true Class="mt-3"
+                              @bind-Value="model.Template" For="@(() => model.Template)" />
+              
+
+            </MudCardContent>
+            <MudCardActions>
+                <MudButton @onclick="SaveTemplate" Variant="Variant.Outlined" Color="Color.Primary" Class="ml-2">Save</MudButton>
+                <MudButton @onclick="DelTemplate" Variant="Variant.Outlined" Color="Color.Primary" Class="ml-2">Delete</MudButton>
+
+            </MudCardActions>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+
+@code {
+    private MudDataGrid<ChatBotTemp>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    ChatBotTemp model = new ChatBotTemp();
+    string selectedThing;
+
+
+    private string TblRowStyle(ChatBotTemp thing, int index)
+    {
+        if (thing.id == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private async void SaveTemplate()
+    {
+
+        List<MessagePut> _success = await SendClient(model);
+        if (_success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Details Saved");
+            await _dataGrid.ReloadServerData();
+            StateHasChanged();
+        }
+
+    }
+    private async Task<List<MessagePut>> SendClient(ChatBotTemp _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostUpdateChatbotTemp");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void EditItem(ChatBotTemps item)
+    {
+        navigationManager.NavigateTo($"/Channel", true);
+
+        // YourEditMethod(item);
+    }
+    private async Task<GridData<ChatBotTemp>> LoadGridData(GridState<ChatBotTemp> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+        ChatBotTemps apiResponse = await GetWhatsApps();
+        GridData<ChatBotTemp> data = new()
+            {
+                Items = apiResponse.ChatBotTemp,
+                TotalItems = apiResponse.TotalCount
+
+            };
+
+        return data;
+    }
+
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<ChatBotTemp> args)
+    {
+        model.id = args.Item.id;
+        model.Name = args.Item.Name;
+        model.Template = args.Item.Template;
+        selectedThing = args.Item.id;
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+
+
+    private async Task<ChatBotTemps> GetWhatsApps()
+    {
+        RestClientOptions options;
+        if (searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetChatBotTemplates?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetChatBotTemplates?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Search=" + searchString + "");
+
+        }
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new ChatBotTemps();
+            MyMsg = JsonConvert.DeserializeObject<ChatBotTemps>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 10; // The number of items per page
+    }
+
+    private async void DelTemplate()
+    {
+
+        List<MessagePut> _success = await DelClient(model);
+        if (_success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Details Saved");
+            await _dataGrid.ReloadServerData();
+            StateHasChanged();
+        }
+
+    }
+    private async Task<List<MessagePut>> DelClient(ChatBotTemp _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostDeleteChatbotTemp");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async void AddTemplate()
+    {
+
+        List<MessagePut> _success = await AddClient();
+        if (_success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "New Template Added");
+            await _dataGrid.ReloadServerData();
+            StateHasChanged();
+        }
+
+    }
+    private async Task<List<MessagePut>> AddClient()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+      
+        var options = new RestClientOptions(serverUrl + "PostAddChatbotTemp");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        //request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+}

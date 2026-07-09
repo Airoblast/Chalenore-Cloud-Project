@@ -1,0 +1,234 @@
+﻿@page "/MetaTemplates"
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject MudBlazor.IDialogService Dialog
+@inject IConfiguration Configuration
+
+<title>Meta Templates</title>
+<MudText Align="Align.Center" Typo="Typo.h4">Meta Templates</MudText>
+
+<MudPaper Elevation="3" Class="pa-3">
+    <MudGrid Class="pl-2 pb-2">
+        <MudItem lg="12">
+            <MudDataGrid Filterable Dense="@_dense" T="MetaTemplates" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" Items="@AllItems" SortMode="@_sortMode" RowClick="OnRowClick" Hover="true">
+                <Columns>
+                    <PropertyColumn Property="x => x.MetaMessageID" Title="Message ID" />
+                    <PropertyColumn Property="x => x.Name" Title="Name" />
+                    <PropertyColumn Property="x => x.Category" Title="Category" />
+                    <PropertyColumn Property="x => x.WizardCategory" Title="Wizard Category" />
+                    <PropertyColumn Property="x => x.Status" Title="Status" CellStyleFunc="@_cellStyleFunc" />
+                </Columns>
+                <PagerContent>
+                    <MudDataGridPager T="MetaTemplates" />
+                </PagerContent>
+            </MudDataGrid>
+
+
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudSelect Margin="Margin.Dense" T="string" Class="pt-1" ValueChanged="SelectedCategory" Label="Category" Variant="Variant.Outlined">
+                @foreach (var template in Cats)
+                {
+                    <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+                }
+
+            </MudSelect>
+
+             <MudButton OnClick="AddTemplate" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Link Selected to Category</MudButton>
+        </MudItem>
+    </MudGrid>
+   @*  <MudButton OnClick="AddTemplate" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add New Template</MudButton>
+    <MudButton OnClick="EditTemplate" Variant="Variant.Outlined" Color="Color.Success" Class="mt-3">Edit Template</MudButton> *@
+</MudPaper>
+
+
+@code {
+    public List<MetaTemplates> AllItems { get; set; }
+    private bool _dense = true;
+    decimal selectedThing;
+    private SortMode _sortMode = SortMode.Multiple;
+    MetaTemplates modelItem = new MetaTemplates();
+    List<string> Cats = new List<string>();
+    string selectedCategory;
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+
+            // clsGlobalVar.CloseDialog = false;
+            // await OpenDialogAsync();
+            await GetItems();
+            await LoadDropdownCats();
+            StateHasChanged();
+            //_timer.Enabled = true;
+        }
+    }
+
+    private void SelectedCategory(string selectedValue)
+    {
+        selectedCategory = selectedValue;
+        //LoadDropdown();
+        StateHasChanged();
+    }
+    private async Task LoadDropdownCats()
+    {
+
+
+        Cats = new List<string>();
+        var MyAccount = new List<mod_Categorys>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetCategorys";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<mod_Categorys>>(content);
+                selectedCategory = "";
+                foreach (var template in MyAccount)
+                {
+
+                    Cats.Add(template.CategoryName);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task GetItems()
+    {
+        RestClientOptions options;
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetMetaTemplates");
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // request.AddHeader("Authorization", "Bearer " + @Configuration["SiteConfiguration:Token"]);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            // var MyMsg = new List<BO_ItemStores>();
+            // MyMsg = JsonConvert.DeserializeObject<List<BO_ItemStores>>(response.Content);
+            AllItems = JsonConvert.DeserializeObject<List<MetaTemplates>>(response.Content);
+            //clsGlobalVar.CloseDialog = true;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+
+        }
+    }
+
+    private string TblRowStyle(MetaTemplates thing, int index)
+    {
+        if (thing.MetaMessageID == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            if (index % 2 == 0)
+            {
+                return $"background: #d8e6ff";
+            }
+            else
+            {
+                return "";
+            }
+        }
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<MetaTemplates> args)
+    {
+        modelItem = args.Item;
+        selectedThing = args.Item.MetaMessageID;
+        StateHasChanged();
+    }
+
+    private async Task AddTemplate()
+    {
+        RestClientOptions options;
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "PostMetaTemplateCategory?_TempName=" + selectedThing + "&_Category=" + selectedCategory);
+
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // request.AddHeader("Authorization", "Bearer " + @Configuration["SiteConfiguration:Token"]);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Template linked to category");
+                await GetItems();
+                StateHasChanged();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Error linking template to category");
+            }
+            
+            // var MyMsg = new List<BO_ItemStores>();
+            // MyMsg = JsonConvert.DeserializeObject<List<BO_ItemStores>>(response.Content);
+            //AllItems = JsonConvert.DeserializeObject<List<MetaTemplates>>(response.Content);
+            //clsGlobalVar.CloseDialog = true;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+
+        }
+
+      //  navigationManager.NavigateTo($"/MetaTemplates/AddEditTemplate/NewTemplate", true);
+    }
+
+    private async Task EditTemplate()
+    {
+         navigationManager.NavigateTo($"/MetaTemplates/AddEditTemplate/"  + modelItem.MetaMessageID, true);
+    }
+
+    private Func<MetaTemplates, string> _cellStyleFunc => x =>
+       {
+       string style = "";
+
+       if (x.Status == "APPROVED")
+               style += "color:#21a208";
+
+       else if (x.Status != "APPROVED")
+               style += "color:#e11c23";
+
+
+
+       return style;
+       };
+
+
+}

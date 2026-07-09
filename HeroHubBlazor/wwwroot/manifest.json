@@ -1,0 +1,16 @@
+﻿{
+  "short_name": "Hero Hub",
+  "name": "Hero Hub",
+  "icons": [
+    {
+      "src": "favicon.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#033355",
+  "display": "standalone",
+  "scope": "/",
+  "theme_color": "#033355"
+}

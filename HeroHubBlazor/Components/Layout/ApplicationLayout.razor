@@ -1,0 +1,391 @@
+@using HeroHubBlazor.Components.Authentication
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.WebUtilities
+@using MudBlazor
+@using MudBlazor.Utilities
+@using RestSharp
+@using SharedModels.DTO
+@using Microsoft.AspNetCore.SignalR.Client
+
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject NavigationManager navigationManager
+@inject ICookie cookie
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject ISnackbar Snackbar
+
+<MudThemeProvider @ref="@_mudThemeProvider" Theme="@MyCustomTheme" IsDarkMode="false" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudLayout>
+
+    <MudAppBar Elevation="1" Style="@HeaderStyle" Dense=true>
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+        <MudText Typo="Typo.h5" Style="color: #ffffff; font-weight: bold;" Class="ml-3 font-Montserrat">@Configuration["SiteConfiguration:SiteName"]</MudText>
+        <MudSpacer />
+       
+    </MudAppBar>
+
+   @*  <MudDrawer id="nav-drawer" Class="pt-2" @bind-Open="_drawerOpen" Style="@HeaderStyleDrawer" ClipMode="DrawerClipMode.Always" Elevation="2">
+        <AuthorizeView>
+        </AuthorizeView>
+        <NavMenu />
+    </MudDrawer> *@
+    <MudMainContent class="min-h-screen flex flex-col bg-gray-100 text-gray-700">
+        <MudContainer MaxWidth="MaxWidth.Large">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private string _AvatarURL = "";
+    private string _Name = ""; // Cleared default
+    private string _Entity = "";
+    private string Avatar = "";
+    private string CurrentUserID; // Added to store UserID
+    private HubConnection? hubConnection;
+    private bool _drawerOpen = true;
+    private bool _isDarkMode = false;
+    private MudThemeProvider _mudThemeProvider;
+    string HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(16,36,228,1) 5.2%, rgba(16,36,228,1) 91.1% )";
+    string HeaderStyleDrawer = "background-image: linear-gradient( 129.6deg,  rgba(2,62,104,1) 5.2%, rgba(3,51,85,1) 61.1% )";
+    private string themeName;
+    private bool showlogin = true;
+    private bool isMenuOpen = false;
+    private bool isNotificationsMenuOpen = false;
+
+    private List<NotificationItemDto> Notifications { get; set; } = new List<NotificationItemDto>();
+    private List<NotificationItemDto> UnreadNotifications => Notifications.Where(n => !n.IsRead).ToList();
+
+    private void ToggleMenu()
+    {
+        isMenuOpen = !isMenuOpen;
+    }
+
+    private void ToggleNotificationsMenu()
+    {
+        isNotificationsMenuOpen = !isNotificationsMenuOpen;
+    }
+
+    MudTheme MyCustomTheme = new MudTheme()
+    {
+        PaletteLight = new PaletteLight()
+        {
+            Primary = new MudColor("#0e6aba"),
+            White = new MudColor("#FFFFFF")
+        }
+    };
+
+    protected override void OnInitialized()
+    {
+        navigationManager.LocationChanged += OnLocationChanged;
+
+        string BlueL = @Configuration["SiteConfiguration:BlueL"];
+        string GreenL = @Configuration["SiteConfiguration:GreenL"];
+        string RedL = @Configuration["SiteConfiguration:RedL"];
+        string BlueR = @Configuration["SiteConfiguration:BlueR"];
+        string GreenR = @Configuration["SiteConfiguration:GreenR"];
+        string RedR = @Configuration["SiteConfiguration:RedR"];
+        if (_isDarkMode)
+        {
+            HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(" + RedL + "," + GreenL + "," + BlueL + ",1) 5.2%, rgba(" + RedR + "," + GreenR + "," + BlueR + ",1) 91.1% )";
+        }
+        else
+        {
+            HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(" + RedR + "," + GreenR + "," + BlueR + ",1) 5.2%, rgba(" + RedL + "," + GreenL + "," + BlueL + ",1) 91.1% )";
+        }
+    }
+
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        await InvokeAsync(async () =>
+        {
+            await CheckAuthAndRefresh();
+        });
+    }
+
+    private async Task CheckAuthAndRefresh()
+    {
+        try
+        {
+            cls_Auth _Auth = new cls_Auth(localStorage, authStateProvider, Configuration, _restClient);
+            await _Auth.SetAuthorizeHeader();
+        }
+        catch
+        {
+        }
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            cls_Auth _Auth = new cls_Auth(localStorage, authStateProvider, Configuration, _restClient);
+            await _Auth.SetAuthorizeHeader();
+            _isDarkMode = false; // Disabled system preference detection
+            // await _mudThemeProvider.WatchSystemPreference(OnSystemPreferenceChanged);
+
+            // ... Existing Color Logic ...
+            string BlueL = @Configuration["SiteConfiguration:BlueL"];
+            string GreenL = @Configuration["SiteConfiguration:GreenL"];
+            string RedL = @Configuration["SiteConfiguration:RedL"];
+            string BlueR = @Configuration["SiteConfiguration:BlueR"];
+            string GreenR = @Configuration["SiteConfiguration:GreenR"];
+            string RedR = @Configuration["SiteConfiguration:RedR"];
+            if (_isDarkMode)
+            {
+                HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(" + RedL + "," + GreenL + "," + BlueL + ",1) 5.2%, rgba(" + RedR + "," + GreenR + "," + BlueR + ",1) 91.1% )";
+            }
+            else
+            {
+                HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(" + RedR + "," + GreenR + "," + BlueR + ",1) 5.2%, rgba(" + RedL + "," + GreenL + "," + BlueL + ",1) 91.1% )";
+            }
+
+            // // --- USER LOADING LOGIC ---
+            // cls_Globals _clG = new cls_Globals();
+            // string UsersName = await _clG.getLogedinClaim(authStateProvider, "Name");
+            // string UserIdStr = await _clG.getLogedinClaim(authStateProvider, "UserID");
+
+            // if (!string.IsNullOrEmpty(UserIdStr))
+            // {
+            //     CurrentUserID = UserIdStr;
+            //     await _Auth.GetTokenAsync();
+            //     await LoadNotifications();
+            //     await ConnectToNotificationHub(CurrentUserID);
+            // }
+
+
+            // if (UsersName != null)
+            // {
+            //     string firstLetters = "";
+            //     _Name = UsersName;
+            //     foreach (var part in UsersName.Split(' '))
+            //     {
+            //         firstLetters += part.Substring(0, 1);
+            //     }
+            //     Avatar = firstLetters;
+            // }
+            StateHasChanged();
+        }
+    }
+
+    // --- NEW API METHODS ---
+
+    private async Task LoadNotifications()
+    {
+        // CHANGE 3: Check for empty string
+        if (string.IsNullOrEmpty(CurrentUserID)) return;
+
+        try
+        {
+            var request = new RestRequest($"Notifications/unread/{CurrentUserID}", Method.Get);
+            var response = await _restClient.ExecuteAsync<List<NotificationItemDto>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                Notifications = response.Data;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error loading notifications: " + ex.Message);
+        }
+    }
+
+    private async Task NavigateToNotification(NotificationItemDto notification)
+    {
+        // 1. Call API to mark as read
+        try
+        {
+            var request = new RestRequest($"Notifications/read/{notification.NotificationId}", Method.Put);
+            await _restClient.ExecuteAsync(request);
+
+            // 2. Update Local UI instantly
+            notification.IsRead = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error marking read: " + ex.Message);
+        }
+
+        // 3. Navigation
+        isNotificationsMenuOpen = false;
+        if (!string.IsNullOrEmpty(notification.TargetUrl))
+        {
+            navigationManager.NavigateTo(notification.TargetUrl);
+        }
+    }
+
+    private async Task MarkAllAsRead()
+    {
+        if (CurrentUserID == null) return;
+
+        try
+        {
+            var request = new RestRequest($"Notifications/read-all/{CurrentUserID}", Method.Put);
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                // Update local list
+                Notifications.ForEach(n => n.IsRead = true);
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error marking all read: " + ex.Message);
+        }
+    }
+
+    // --- END NEW API METHODS ---
+
+    private Task OnSystemPreferenceChanged(bool newValue)
+    {
+        _isDarkMode = false;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private string GetNotificationClass(NotificationItemDto notification)
+    {
+        string baseClass = "flex cursor-pointer p-3 border-b dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-150";
+        if (!notification.IsRead)
+        {
+            baseClass += " bg-blue-50/50 dark:bg-blue-900/20";
+        }
+        return baseClass;
+    }
+
+    private string GetIconStyle(NotificationType type)
+    {
+        return type switch
+        {
+            NotificationType.ApplicationStatusUpdate => "p-1.5 rounded-full bg-green-500 text-white",
+            NotificationType.NewNote => "p-1.5 rounded-full bg-yellow-500 text-white",
+            NotificationType.SystemAlert => "p-1.5 rounded-full bg-red-500 text-white",
+            _ => "p-1.5 rounded-full bg-gray-500 text-white"
+        };
+    }
+
+    private RenderFragment GetIcon(NotificationType type) => builder =>
+    {
+        string iconPath = type switch
+        {
+            NotificationType.ApplicationStatusUpdate => Icons.Material.Filled.CheckCircle,
+            NotificationType.NewNote => Icons.Material.Filled.Chat,
+            NotificationType.SystemAlert => Icons.Material.Filled.Warning,
+            _ => Icons.Material.Filled.Info
+        };
+        builder.OpenComponent<MudIcon>(0);
+        builder.AddAttribute(1, "Icon", iconPath);
+        builder.AddAttribute(2, "Size", Size.Small);
+        builder.CloseComponent();
+    };
+
+    private async void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private async void DarkModeToggle()
+    {
+        await cookie.SetValue("DarkMode", _isDarkMode.ToString());
+        string BlueL = @Configuration["SiteConfiguration:BlueL"];
+        string GreenL = @Configuration["SiteConfiguration:GreenL"];
+        string RedL = @Configuration["SiteConfiguration:RedL"];
+        string BlueR = @Configuration["SiteConfiguration:BlueR"];
+        string GreenR = @Configuration["SiteConfiguration:GreenR"];
+        string RedR = @Configuration["SiteConfiguration:RedR"];
+        _isDarkMode = !_isDarkMode;
+        if (_isDarkMode)
+        {
+            HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(" + RedL + "," + GreenL + "," + BlueL + ",1) 5.2%, rgba(" + RedR + "," + GreenR + "," + BlueR + ",1) 91.1% )";
+        }
+        else
+        {
+            HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(" + RedR + "," + GreenR + "," + BlueR + ",1) 5.2%, rgba(" + RedL + "," + GreenL + "," + BlueL + ",1) 91.1% )";
+        }
+    }
+
+    private readonly PaletteLight _lightPalette = new()
+    {
+        Black = "#110e2d",
+        AppbarText = "#424242",
+        DrawerBackground = "#ffffff",
+        GrayLight = "#e8e8e8",
+        GrayLighter = "#f9f9f9",
+    };
+
+    private readonly PaletteDark _darkPalette = new()
+    {
+        Primary = "#7e6fff",
+        Surface = "#1e1e2d",
+        Background = "#1a1a27",
+        BackgroundGray = "#151521",
+        AppbarText = "#92929f",
+        DrawerBackground = "#1a1a27",
+        ActionDefault = "#74718e",
+        ActionDisabled = "#9999994d",
+        ActionDisabledBackground = "#605f6d4d",
+        TextPrimary = "#b2b0bf",
+        TextSecondary = "#92929f",
+        TextDisabled = "#ffffff33",
+        DrawerIcon = "#92929f",
+        DrawerText = "#92929f",
+        GrayLight = "#2a2833",
+        GrayLighter = "#1e1e2d",
+        Info = "#4a86ff",
+        Success = "#3dcb6c",
+        Warning = "#ffb545",
+        Error = "#ff3f5f",
+        LinesDefault = "#33323e",
+        TableLines = "#33323e",
+        Divider = "#292838",
+        OverlayLight = "#1e1e2d80",
+    };
+
+    public string DarkLightModeButtonIcon => _isDarkMode switch
+    {
+        true => Icons.Material.Rounded.AutoMode,
+        false => Icons.Material.Outlined.DarkMode,
+    };
+
+    async void btnLogout()
+    {
+        await ((CustomAuthenticationStateProvider)authStateProvider).MarkUserAsLoggedOut();
+        navigationManager.NavigateTo("/", true);
+    }
+
+    void btnLogin()
+    {
+        navigationManager.NavigateTo($"/Account/Login", true);
+    }
+    private async void btnProfile()
+    {
+        navigationManager.NavigateTo($"/Accounts/MyProfile/", true);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        navigationManager.LocationChanged -= OnLocationChanged;
+        if (hubConnection is not null)
+        {
+            await hubConnection.DisposeAsync();
+        }
+    }
+}

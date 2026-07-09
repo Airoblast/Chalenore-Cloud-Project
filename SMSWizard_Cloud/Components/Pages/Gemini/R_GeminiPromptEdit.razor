@@ -1,0 +1,351 @@
+﻿@page "/wizard/gemini-prompts/add"
+@page "/wizard/gemini-prompts/edit/{PromptKey}"
+
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<!-- ... existing style block ... -->
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .btn-wizard-primary {
+        background-color: var(--color-primary-wizard);
+        color: white;
+    }
+
+        .btn-wizard-primary:hover {
+            opacity: 0.9;
+        }
+
+    .btn-wizard-secondary {
+        background-color: #6b7280; /* Gray-500 */
+        color: white;
+    }
+
+        .btn-wizard-secondary:hover {
+            background-color: #4b5563;
+        }
+    /* Gray-600 */
+</style>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-4xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl font-extrabold text-center mb-2">@PageTitle</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            @(IsEditMode ? "Modify the prompt instructions and description." : "Create a new prompt for the Gemini AI.")
+        </p>
+    </div>
+
+    <!-- Edit Form -->
+    <div class="bg-white rounded-xl shadow-lg p-6 max-w-4xl mx-auto">
+        <!-- FIXED: Model is now bound to the new 'editModel' for validation -->
+        <EditForm EditContext="@formEditContext" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit" class="space-y-6">
+            <DataAnnotationsValidator />
+
+            <!-- PromptKey -->
+            <div class="relative">
+                <label class="block text-gray-700 text-sm font-medium mb-1" for="promptKey">Prompt Key</label>
+                <!-- FIXED: Bind to editModel -->
+                <DxTextBox @bind-Text="editModel.PromptKey"
+                           InputId="promptKey"
+                           ReadOnly="IsEditMode"
+                           CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                <!-- FIXED: Validate editModel -->
+                <ValidationMessage For="@(() => editModel.PromptKey)" class="text-red-500 text-sm mt-1" />
+            </div>
+
+            <!-- Description -->
+            <div class="relative">
+                <label class="block text-gray-700 text-sm font-medium mb-1" for="description">Description</label>
+                <!-- FIXED: Bind to editModel -->
+                <DxTextBox @bind-Text="editModel.Description"
+                           InputId="description"
+                           CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                <!-- FIXED: Validate editModel -->
+                <ValidationMessage For="@(() => editModel.Description)" class="text-red-500 text-sm mt-1" />
+            </div>
+
+            <!-- PromptInstruction -->
+            <div class="relative">
+                <label class="block text-gray-700 text-sm font-medium mb-1" for="instruction">Prompt Instruction (System Prompt)</label>
+                <!-- FIXED: Bind to editModel -->
+                <DxMemo @bind-Text="editModel.PromptInstruction"
+                        InputId="instruction"
+                        Rows="10"
+                        CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                <!-- FIXED: Validate editModel -->
+                <ValidationMessage For="@(() => editModel.PromptInstruction)" class="text-red-500 text-sm mt-1" />
+            </div>
+
+            <!-- JsonSchemaDefinition -->
+            <div class="relative">
+                <label class="block text-gray-700 text-sm font-medium mb-1" for="jsonSchema">JSON Schema Definition (Read-only in Edit mode)</label>
+                <!-- FIXED: Bind to editModel -->
+                <DxMemo @bind-Text="editModel.JsonSchemaDefinition"
+                        InputId="jsonSchema"
+                        ReadOnly="IsEditMode"
+                        Rows="15"
+                        CssClass="w-full p-1.5 rounded-lg border border-gray-300" />
+                <!-- FIXED: Validate editModel (though not required, good practice) -->
+                <ValidationMessage For="@(() => editModel.JsonSchemaDefinition)" class="text-red-500 text-sm mt-1" />
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex justify-end space-x-4 pt-6 border-t border-gray-200">
+                <button type="button" @onclick="GoBack" class="btn-wizard-secondary px-6 py-2 text-base font-semibold rounded-lg shadow-md transition-colors">
+                    Back
+                </button>
+                <button type="button" @onclick="ManualSubmit" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 text-base font-semibold rounded-lg shadow-md transition-colors" disabled="@isLoading">
+                    @(isLoading ? "Saving..." : "Save Prompt")
+                </button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string PromptKey { get; set; }
+
+    // Use the original DTO for fetching data
+    private GeminiPrompt promptModel = new GeminiPrompt();
+    private RestClient _restClient;
+    // NEW: Create a local model for the EditForm to enable validation
+    private PromptEditModel editModel = new PromptEditModel();
+    private EditContext? formEditContext;
+    private string PageTitle = "Add New Prompt";
+    private bool IsEditMode = false;
+    private bool isLoading = false;
+    private string errorMessage = string.Empty;
+
+    // NEW: Local validation model
+    public class PromptEditModel
+    {
+        [Required(ErrorMessage = "Prompt Key is required.")]
+        public string PromptKey { get; set; }
+
+        [Required(ErrorMessage = "Description is required.")]
+        public string Description { get; set; }
+
+        [Required(ErrorMessage = "Prompt Instruction is required.")]
+        public string PromptInstruction { get; set; }
+
+        public string JsonSchemaDefinition { get; set; } // Not required
+    }
+    protected override void OnInitialized()
+    {
+        // Initialize EditContext *immediately* with the existing editModel.
+        // This guarantees formEditContext is not null on the first render.
+        formEditContext = new EditContext(editModel);
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        //formEditContext = new EditContext(editModel);
+        var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!sessionState.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options = new RestClientOptions(serverUrl + "");
+        _restClient = new RestClient(options);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Value.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+
+
+        if (!string.IsNullOrEmpty(PromptKey))
+        {
+            IsEditMode = true;
+            PageTitle = $"Edit Prompt: {PromptKey}";
+            await LoadPromptData();
+        }
+        else
+        {
+            IsEditMode = false;
+            PageTitle = "Add New Prompt";
+            promptModel = new GeminiPrompt();
+            editModel = new PromptEditModel(); // Ensure it's a new object
+
+            // Re-assign the context in case editModel was re-created
+            //formEditContext = new EditContext(editModel);
+        }
+        StateHasChanged();
+    }
+
+    private async Task LoadPromptData()
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                navigationManager.NavigateTo("/account/wizard-login");
+                return;
+            }
+
+            var request = new RestRequest($"/GetPrompt{PromptKey}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                promptModel = JsonConvert.DeserializeObject<GeminiPrompt>(response.Content);
+
+                // FIXED: Do NOT create a new editModel or EditContext.
+                // Update the *properties* of the existing editModel.
+                // This keeps the EditContext's reference intact.
+                editModel.PromptKey = promptModel.PromptKey;
+                editModel.Description = promptModel.Description;
+                editModel.PromptInstruction = promptModel.PromptInstruction;
+                editModel.JsonSchemaDefinition = promptModel.JsonSchemaDefinition;
+
+                StateHasChanged(); // Tell Blazor to update the UI with the loaded data
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Error: Could not load prompt '{PromptKey}'.");
+                navigationManager.NavigateTo("/wizard/gemini-prompts");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"An error occurred: {ex.Message}");
+        }
+    }
+    private async Task ManualSubmit()
+    {
+        if (formEditContext == null) return;
+
+        // Manually trigger validation
+        var isValid = formEditContext.Validate();
+
+        if (isValid)
+        {
+            // If valid, call the original save logic
+            await HandleValidSubmit();
+        }
+        else
+        {
+            // If invalid, call the original invalid logic
+            await HandleInvalidSubmit();
+        }
+    }
+    private async Task HandleValidSubmit()
+    {
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                navigationManager.NavigateTo("/account/wizard-login");
+                return;
+            }
+
+            RestRequest request;
+            if (IsEditMode)
+            {
+                // PUT (Update)
+                request = new RestRequest($"/UpdatePrompt{PromptKey}", Method.Put);
+
+                // FIXED: Create UpdateDto from the validated editModel
+                var updateDto = new UpdatePromptDto
+                    {
+                        PromptInstruction = editModel.PromptInstruction,
+                        Description = editModel.Description
+                    };
+                request.AddJsonBody(updateDto);
+            }
+            else
+            {
+                // POST (Create)
+                request = new RestRequest("/CreatePrompt", Method.Post);
+
+                // FIXED: Create the new GeminiPrompt from the validated editModel
+                var newPrompt = new GeminiPrompt
+                    {
+                        PromptKey = editModel.PromptKey,
+                        Description = editModel.Description,
+                        PromptInstruction = editModel.PromptInstruction,
+                        JsonSchemaDefinition = editModel.JsonSchemaDefinition
+                    };
+                request.AddJsonBody(newPrompt);
+            }
+
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Prompt saved successfully!");
+                navigationManager.NavigateTo("/gemini-prompts");
+            }
+            else
+            {
+                errorMessage = $"Save failed: {response.StatusCode} - {response.Content}";
+                await js.InvokeVoidAsync("alert", errorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An exception occurred: {ex.Message}";
+            await js.InvokeVoidAsync("alert", errorMessage);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    private async Task HandleInvalidSubmit()
+    {
+        errorMessage = "Form is invalid. Please check all required fields.";
+        // Use JS alert as a high-visibility way to show the error
+        await js.InvokeVoidAsync("alert", "Please fill in all required fields: Prompt Key, Description, and Prompt Instruction.");
+    }
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+}

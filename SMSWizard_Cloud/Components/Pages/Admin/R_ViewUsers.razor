@@ -1,0 +1,619 @@
+﻿@page "/ViewUsers"
+
+@using SharedModels.Model
+@using SharedModels.Models
+@using System.Collections.ObjectModel
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Navigations
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Forms
+@using static SMSWizard_Cloud.Components.Model.Messages
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+
+
+@inject NavigationManager navigationManager
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<title>View and Manage Users</title>
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .border-primary-wizard {
+        border-color: var(--color-primary-wizard);
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    /* User List Item Styles */
+    .user-list-item {
+        cursor: pointer;
+        transition: all 0.2s ease;
+        border-left: 4px solid transparent;
+    }
+
+        .user-list-item:hover {
+            background-color: #f3f4f6;
+        }
+
+        .user-list-item.selected {
+            background-image: linear-gradient(109.6deg, var(--color-primary-wizard) 5.2%, #2563eb 91.1%);
+            color: white;
+            border-left: 4px solid var(--color-accent-wizard);
+        }
+
+            .user-list-item.selected .user-subtext {
+                color: #e5e7eb;
+            }
+
+    /* Avatar sizing */
+    .user-avatar {
+        width: 3rem;
+        height: 3rem;
+        border-radius: 50%;
+        object-fit: cover;
+        background-color: #e5e7eb;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+        color: #4b5563;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-8 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <!-- Header -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-6 mb-8 max-w-7xl mx-auto text-center">
+        <h1 class="text-3xl font-extrabold text-accent-wizard mb-1">USER MANAGEMENT</h1>
+        <p class="text-lg text-white font-light">Manage system access and user profiles</p>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto">
+
+        <!-- Left Column: User List -->
+        <div class="lg:col-span-4 flex flex-col gap-4">
+
+            <!-- Search Bar -->
+            <div class="bg-white p-4 rounded-xl shadow-md border border-gray-200">
+                <h2 class="text-sm font-bold text-gray-500 uppercase mb-2">Search Users</h2>
+                <div class="flex gap-2">
+                    <div class="flex-1">
+                        <DxTextBox @bind-Text="searchString" NullText="Search by name..." ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                    </div>
+                    <button @onclick="() => GetUsers()" class="bg-primary-wizard text-white p-2 rounded-lg hover:opacity-90 transition">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- User List Container -->
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden flex-1 flex flex-col">
+                <div class="bg-primary-wizard text-white px-4 py-3 font-semibold">
+                    Users List
+                </div>
+
+                <div class="overflow-y-auto h-[500px] divide-y divide-gray-100">
+                    @if (DataSourceUsers.Count > 0 && DataSourceUsers[0].User != null)
+                    {
+                        @foreach (var user in DataSourceUsers[0].User)
+                        {
+                            bool isSelected = user.AccountID == selectedThing;
+                            <div class="user-list-item flex items-center p-3 gap-3 @(isSelected ? "selected" : "")"
+                                 @onclick="(e => OnSelect(user))">
+
+                                <div class="flex-shrink-0">
+                                    @if (!string.IsNullOrEmpty(user.Avatar))
+                                    {
+                                        <img src="@user.Avatar" class="user-avatar" alt="Avatar" />
+                                    }
+                                    else
+                                    {
+                                        <div class="user-avatar text-xl">
+                                            @user.Name.FirstOrDefault()
+                                        </div>
+                                    }
+                                </div>
+
+                                <div class="flex-1 min-w-0">
+                                    <div class="font-semibold truncate">@user.Name</div>
+                                    <div class="text-xs truncate user-subtext @(isSelected ? "" : "text-gray-500")">@user.Role</div>
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="p-8 text-center text-gray-500">
+                            No users found.
+                        </div>
+                    }
+                </div>
+
+                <!-- Pager & Add Button -->
+                <div class="p-4 border-t bg-gray-50">
+                    <SfPager @ref="@Page" PageSize=@_requestDto.PageSize NumericItemsCount=3 TotalItemsCount=@_requestDto.TotalRecords ItemClick="Click"></SfPager>
+
+                    <button @onclick="AddNewUser" class="w-full mt-3 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 transition shadow">
+                        + Add New User
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: User Profile Form -->
+        <div class="lg:col-span-8">
+            <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+                <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+                    <h2 class="text-xl font-bold text-gray-800">Profile Information</h2>
+                    @if (!string.IsNullOrEmpty(model.Name))
+                    {
+                        <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded dark:bg-blue-200 dark:text-blue-800">
+                            @model.Role
+                        </span>
+                    }
+                </div>
+
+                <div class="p-6">
+                    <EditForm Model="@model" OnValidSubmit="UpdateUser">
+                        <DataAnnotationsValidator />
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+
+                            <!-- Name -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+                                <DxTextBox @bind-Text="model.Name" CssClass="w-full" />
+                                <ValidationMessage For="@(() => model.Name)" />
+                            </div>
+
+                            <!-- Email -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+                                <DxTextBox @bind-Text="model.Email" CssClass="w-full" />
+                                <ValidationMessage For="@(() => model.Email)" />
+                            </div>
+
+                            <!-- Roles -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Role</label>
+                                <DxComboBox Data="@templates" @bind-Value="model.Role" CssClass="w-full" NullText="Select a role..." />
+                            </div>
+
+                            <!-- Group -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">User Group</label>
+                                <DxComboBox Data="@_UserGroupTemp" @bind-Value="model.UserGroup" CssClass="w-full" NullText="Select a group..." />
+                            </div>
+
+                            <!-- Mailbox Username -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Mailbox Username</label>
+                                <DxTextBox @bind-Text="model.MailboxUsername" CssClass="w-full" />
+                            </div>
+
+                            <!-- Mailbox Password -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Mailbox Password</label>
+                                <DxTextBox @bind-Text="model.MailBoxPassword" Password="true" CssClass="w-full" />
+                            </div>
+
+                            <!-- Challenor Username -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">System Username</label>
+                                <DxTextBox @bind-Text="model.ChallenorSystemUsername" CssClass="w-full" />
+                            </div>
+
+                            <!-- PBX Username -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">PBX Username</label>
+                                <DxTextBox @bind-Text="model.PBXUserToUsername" CssClass="w-full" />
+                            </div>
+
+                            <!-- WhatsApp Link -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">WhatsApp Link</label>
+                                <DxTextBox @bind-Text="model.WhatsAppLink" CssClass="w-full" />
+                            </div>
+
+                            <!-- NEW: Approve Type -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Approve Type</label>
+                                <DxComboBox Data="@approverTypeOptions"
+                                            @bind-Value="model.approverType"
+                                            CssClass="w-full"
+                                            NullText="Select type..." />
+                            </div>
+
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t border-gray-100">
+                            @if (!string.IsNullOrEmpty(model.AccountID))
+                            {
+                                <button type="button" @onclick="DeleteUser" class="px-6 py-2 bg-red-100 text-red-700 font-bold rounded-lg hover:bg-red-200 transition border border-red-200">
+                                    Delete User
+                                </button>
+                                <button type="button" @onclick="ResetUser" class="px-6 py-2 bg-yellow-100 text-yellow-800 font-bold rounded-lg hover:bg-yellow-200 transition border border-yellow-200">
+                                    Reset Password
+                                </button>
+                            }
+                            <button type="submit" class="px-8 py-2 bg-primary-wizard text-white font-bold rounded-lg hover:opacity-90 transition shadow-md">
+                                Save Changes
+                            </button>
+                        </div>
+
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+@code {
+
+    mod_User model = new mod_User();
+
+    private string searchStringDep;
+    ObservableCollection<mod_Users> DataSourceUsers = new ObservableCollection<mod_Users>();
+    private GridDataRequestDto _requestDto = new();
+    string selectedThing;
+    private string searchString;
+    List<string> templates = new List<string>();
+    List<string> _UserGroupTemp = new List<string>();
+    SfPager Page;
+    mod_User Selected;
+    string Selectedrole;
+
+    // NEW: Approve Type Options
+    List<string> approverTypeOptions = new List<string> { "None", "Below10", "Above10" };
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 20; // The number of items per page
+        public int TotalRecords { get; set; } = 0;
+
+    }
+
+    async void OnSelect(mod_User listData)
+    {
+        try
+        {
+            Selected = listData;
+            selectedThing = Selected.AccountID;
+            model.AccountID = Selected.AccountID;
+            model.Name = Selected.Name;
+            model.Email = Selected.Email;
+            Selectedrole = Selected.Role;
+            model.Role = Selected.Role;
+            model.MailboxUsername = Selected.MailboxUsername;
+            model.MailBoxPassword = Selected.MailBoxPassword;
+            model.ChallenorSystemUsername = Selected.ChallenorSystemUsername;
+            model.PBXUserToUsername = Selected.PBXUserToUsername;
+            model.UserGroup = Selected.UserGroup;
+            model.WhatsAppLink = Selected.WhatsAppLink;
+
+            // NEW: Map approverType
+            model.approverType = string.IsNullOrEmpty(Selected.approverType) ? "None" : Selected.approverType;
+
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+
+    }
+
+    public async void Click(PagerItemClickEventArgs args)
+    {
+        _requestDto.Page = args.CurrentPage - 1;
+        _requestDto.PageSize = Page.PageSize;
+        await GetUsers();
+    }
+
+    private void Usergroups()
+    {
+        _UserGroupTemp.Add("");
+        _UserGroupTemp.Add("Remote Area Managers");
+        _UserGroupTemp.Add("Loan Agents");
+    }
+
+    protected async override void OnInitialized()
+    {
+
+        List<mod_User> _lConv = new List<mod_User>();
+
+        mod_User _conv = new mod_User();
+        _conv.Name = "";
+        _conv.Name = "Loading ...";
+        _lConv.Add(_conv);
+
+        DataSourceUsers.Add(new mod_Users
+        {
+            User = _lConv
+        });
+
+        // Ensure default for new form
+        model.approverType = "None";
+
+        await GetUsers();
+        await LoadDropdown();
+        Usergroups();
+
+        //_timer.Enabled = true;
+    }
+
+    private async Task GetUsers()
+    {
+
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+
+        if (searchString == null)
+        {
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetUsers?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetUsers?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search=" + searchString + "");
+
+        }
+
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            DataSourceUsers = JsonConvert.DeserializeObject<ObservableCollection<mod_Users>>(response.Content);
+
+            _requestDto.TotalRecords = DataSourceUsers[0].TotalCount;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
+
+    private void SelectedValue(string selectedValue)
+    {
+        model.Role = selectedValue;
+        StateHasChanged();
+    }
+    private void SelectedValueGroup(string selectedValue)
+    {
+        model.UserGroup = selectedValue;
+        StateHasChanged();
+    }
+    private async Task LoadDropdown()
+    {
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetRolls";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                Selectedrole = "";
+                foreach (var template in MyAccount)
+                {
+
+                    templates.Add(template.Name);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task ResetUser()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostResetUser?AccountID=" + model.AccountID);
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        // request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            await js.InvokeVoidAsync("alert", "User Password Reset!");
+            await GetUsers();
+        }
+        catch
+        {
+            await GetUsers();
+        }
+    }
+
+    private async Task UpdateUser()
+    {
+        mod_User _user = new mod_User();
+        _user.AccountID = model.AccountID;
+        _user.Name = model.Name;
+        _user.Email = model.Email;
+        _user.Role = model.Role;
+        _user.MailboxUsername = model.MailboxUsername;
+        _user.MailBoxPassword = model.MailBoxPassword;
+        _user.ChallenorSystemUsername = model.ChallenorSystemUsername;
+        _user.PBXUserToUsername = model.PBXUserToUsername;
+        _user.UserGroup = model.UserGroup;
+        _user.WhatsAppLink = model.WhatsAppLink;
+
+        // NEW: Include approverType in update payload
+        _user.approverType = model.approverType;
+
+        await _UpdateUser(_user);
+        await js.InvokeVoidAsync("alert", "User has been Updated!");
+        await GetUsers();
+    }
+
+    private async Task DeleteUser()
+    {
+        // Using Javascript confirm for deletion since we removed MudDialog
+        bool confirmed = await js.InvokeAsync<bool>("confirm", $"Are you sure you want to delete user {model.Name}?");
+        if (!confirmed) return;
+
+        mod_User _user = new mod_User();
+        _user.AccountID = model.AccountID;
+        _user.Name = model.Name;
+        _user.Email = model.Email;
+        _user.Role = model.Role;
+
+        MessagePut _status = await _DeleteUser(_user);
+        if (_status.success == true)
+        {
+            model = new mod_User();
+            // Reset default for new user
+            model.approverType = "None";
+            selectedThing = null;
+        }
+        await js.InvokeVoidAsync("alert", "User has been Deleted!");
+        await GetUsers();
+    }
+
+    private async Task AddNewUser()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        // Logic for adding a new user (initially creates a placeholder or blank user via API)
+        var options = new RestClientOptions(serverUrl + "PostNewAccount");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+
+        var response = await client.PutAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+
+            await js.InvokeVoidAsync("alert", "New User has been Added!");
+            await GetUsers();
+        }
+        catch
+        {
+            await GetUsers();
+        }
+    }
+
+
+
+    private async Task<List<MessagePut>> _UpdateUser(mod_User _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        var options = new RestClientOptions(serverUrl + "PostUpdateUser");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.PostAsync(request);
+
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<MessagePut> _DeleteUser(mod_User _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostDeleteUser");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.PostAsync(request);
+
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+}

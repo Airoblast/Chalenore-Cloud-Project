@@ -1,0 +1,151 @@
+@page "/Account/RegisterRequest"
+@using System.ComponentModel.DataAnnotations
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject RestClient _restClient
+
+<style>
+    /* Local Button Styles for Older Browsers */
+    .btn-primary { background-color: #2563eb; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-primary:hover { background-color: #1d4ed8; }
+
+    .btn-secondary { background-color: #eab308; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-secondary:hover { background-color: #ca8a04; }
+
+    .btn-success { background-color: #16a34a; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-success:hover { background-color: #15803d; }
+
+    .btn-danger { background-color: #dc2626; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-danger:hover { background-color: #b91c1c; }
+
+    .btn-gray { background-color: #6b7280; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-gray:hover { background-color: #4b5563; }
+    
+    .btn-light { background-color: #f3f4f6; color: #1f2937; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-light:hover { background-color: #e5e7eb; }
+</style>
+
+<div class="p-8 font-sans">
+    <div class="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-lg">
+        <h1 class="text-3xl font-bold text-center mb-1 text-gray-800">Registration Request</h1>
+        <p class="text-center text-gray-600 mb-6">Submit your details for verification. Our office staff will create your account once approved.</p>
+
+        <EditForm Model="@UserProfile" OnValidSubmit="HandleRequestSubmit" OnInvalidSubmit="HandleInvalidSubmit">
+            <DataAnnotationsValidator />
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Full Name</label>
+                    <input type="text" @bind-value="@UserProfile.PName"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.PName)" />
+                </div>
+
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Email</label>
+                    <input type="email" @bind-value="@UserProfile.Email"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.Email)" />
+                </div>
+
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Cell No</label>
+                    <input type="tel" @bind-value="@UserProfile.CellNo"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.CellNo)" />
+                </div>
+            </div>
+
+            <h2 class="text-2xl font-bold mb-4 text-gray-800">Affiliation Details</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Rep ID</label>
+                    <input type="text" @bind-value="@UserProfile.RepID"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Dealer ID</label>
+                    <input type="text" @bind-value="@UserProfile.DealerID"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Consultant ID</label>
+                    <input type="text" @bind-value="@UserProfile.ConsultentID"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-4 mt-6">
+                <button type="submit" class="btn-primary">
+                    Submit Registration Request
+                </button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(statusMessage))
+            {
+                <div class="mt-4 text-center font-semibold @(isError ? "text-red-500" : "text-green-600")">
+                    @statusMessage
+                </div>
+            }
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private NewUserProfileDto UserProfile = new NewUserProfileDto();
+    private string statusMessage = "";
+    private bool isError = false;
+
+    private async Task HandleRequestSubmit()
+    {
+        // Validation: Ensure at least one affiliation ID is provided
+        if (string.IsNullOrEmpty(UserProfile.RepID) &&
+            string.IsNullOrEmpty(UserProfile.DealerID) &&
+            string.IsNullOrEmpty(UserProfile.ConsultentID))
+        {
+            isError = true;
+            statusMessage = "Please fill in at least one User ID field (Rep, Dealer, or Consultant).";
+            return;
+        }
+        UserProfile.ID = "0";
+        try
+        {
+            // Prepare the request to the new Registration Request endpoint
+            var request = new RestRequest("SubmitRegistrationRequest", Method.Post);
+            request.AddHeader("accept", "application/json");
+            request.AddJsonBody(UserProfile);
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                isError = false;
+                statusMessage = "Your request has been submitted successfully!";
+                await js.InvokeVoidAsync("alert", "Request sent! Our office will verify your details and contact you.");
+                navigationManager.NavigateTo("/Account/Login", true);
+            }
+            else
+            {
+                isError = true;
+                statusMessage = "Failed to submit request. Please try again later.";
+                await js.InvokeVoidAsync("alert", "Submission failed.");
+            }
+        }
+        catch (Exception ex)
+        {
+            isError = true;
+            statusMessage = "An error occurred while processing your request.";
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    private void HandleInvalidSubmit()
+    {
+        isError = true;
+        statusMessage = "Please correct the errors in the form.";
+    }
+}

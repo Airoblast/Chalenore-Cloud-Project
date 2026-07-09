@@ -1,0 +1,1300 @@
+@page "/Admin/Commissions"
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.Commission
+@using MudBlazor
+@using DevExpress.Blazor
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject RestClient _restClient
+@inject IConfiguration Configuration
+@inject AuthenticationStateProvider authStateProvider
+@using Microsoft.AspNetCore.Components.Authorization
+@using HeroHubBlazor.Components.Scripts
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Commission Management</title>
+
+<div class="comm-container">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header Block -->
+        <div class="page-header">
+            <h1 class="page-title">Commission & Payout Management</h1>
+            <p class="page-subtitle">Dynamically configure Dealer & Consultant profiles, execute month-end compilations, and output financial audits.</p>
+        </div>
+
+        @if (Loading)
+        {
+            <div class="flex flex-col items-center justify-center py-24">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" />
+                <p class="mt-4 text-slate-500 font-bold font-Montserrat text-sm">Loading commission configurations...</p>
+            </div>
+        }
+        else
+        {
+            <MudTabs Elevation="4" Rounded="true" Color="Color.Primary" ActivePanelIndexChanged="OnTabChanged">
+                <!-- TAB 1: PROFILES MANAGEMENT -->
+                <MudTabPanel Text="Commission Profiles" Icon="@Icons.Material.Filled.AssignmentInd">
+                    <div class="p-6">
+                        @if (SelectedProfile == null)
+                        {
+                            <!-- Dashboard View -->
+                            <div class="flex justify-between items-center mb-6">
+                                <h2 class="section-title text-lg">Active Recipient Configurations</h2>
+                                <button @onclick="CreateNewProfile" class="btn-primary-action flex items-center gap-2">
+                                    <span>➕ Add New Profile</span>
+                                </button>
+                            </div>
+
+                            <div class="comm-table-container">
+                                <table class="comm-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Recipient Name</th>
+                                            <th>Type</th>
+                                            <th>Comm. Contact Info</th>
+                                            <th>Active Rules</th>
+                                            <th>Status</th>
+                                            <th class="text-center">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @if (!Profiles.Any())
+                                        {
+                                            <tr>
+                                                <td colspan="6" class="p-8 text-center text-slate-400 font-semibold">No profiles currently configured.</td>
+                                            </tr>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var profile in Profiles)
+                                            {
+                                                <tr class="hover:bg-slate-50/50">
+                                                    <td class="p-4 font-bold text-slate-800">@profile.RecipientName (@profile.RecipientID)</td>
+                                                    <td class="p-4">
+                                                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(profile.RecipientType == "Dealer" ? "bg-purple-50 text-purple-700 border border-purple-100" : "bg-orange-50 text-orange-700 border border-orange-100")">
+                                                            @profile.RecipientType
+                                                        </span>
+                                                    </td>
+                                                    <td class="p-4 text-xs font-semibold text-slate-600">
+                                                        @if (!string.IsNullOrEmpty(profile.CommunicationEmail)) { <div>📧 @profile.CommunicationEmail</div> }
+                                                        @if (!string.IsNullOrEmpty(profile.CommunicationCell)) { <div>💬 @profile.CommunicationCell</div> }
+                                                        @if (string.IsNullOrEmpty(profile.CommunicationEmail) && string.IsNullOrEmpty(profile.CommunicationCell)) { <span class="text-slate-400">None</span> }
+                                                    </td>
+                                                    <td class="p-4">
+                                                        <div class="flex flex-wrap gap-1.5">
+                                                            @foreach (var rule in profile.Rules.Where(r => r.IsActive))
+                                                            {
+                                                                <span class="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded font-bold">
+                                                                    @FormatRuleType(rule.RuleType)
+                                                                </span>
+                                                            }
+                                                        </div>
+                                                    </td>
+                                                    <td class="p-4">
+                                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold @(profile.IsActive ? "bg-emerald-50 text-emerald-700 border border-emerald-100" : "bg-slate-50 text-slate-500 border border-slate-200")">
+                                                            <span class="h-1.5 w-1.5 rounded-full @(profile.IsActive ? "bg-emerald-500" : "bg-slate-400")"></span>
+                                                            @(profile.IsActive ? "Active" : "Disabled")
+                                                        </span>
+                                                    </td>
+                                                    <td class="p-4 text-center">
+                                                        <div class="flex justify-center gap-4">
+                                                            <button @onclick="() => EditProfile(profile)" class="text-blue-600 hover:text-blue-800 font-bold transition-all text-xs uppercase tracking-wide">Edit</button>
+                                                            <button @onclick="() => DeleteProfile(profile.ProfileID)" class="text-red-500 hover:text-red-750 font-bold transition-all text-xs uppercase tracking-wide">Delete</button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <!-- Profile Editor View -->
+                            <div class="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-100 shadow-sm p-6 sm:p-8 my-6">
+                                <h2 class="section-title mb-6">
+                                    @(SelectedProfile.ProfileID == 0 ? "Create New Commission Profile" : $"Modify Profile: {SelectedProfile.RecipientName}")
+                                </h2>
+
+                                <EditForm Model="@SelectedProfile" OnValidSubmit="SaveProfile">
+                                    <DataAnnotationsValidator />
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                                        <div>
+                                            <label class="field-label">Recipient / User</label>
+                                            @if (SelectedProfile.ProfileID == 0)
+                                            {
+                                                <DxComboBox Data="@UsersListFiltered"
+                                                            TData="dto_AllUsers"
+                                                            TValue="string"
+                                                            Value="SelectedProfile.RecipientID"
+                                                            ValueChanged="OnRecipientChanged"
+                                                            ValueFieldName="UserID"
+                                                            TextFieldName="PName"
+                                                            FilteringMode="DataGridFilteringMode.Contains"
+                                                            CssClass="dx-select-custom"
+                                                            NullText="-- Select Recipient --"
+                                                            ValidationEnabled="false">
+                                                    <Columns>
+                                                        <DxListEditorColumn FieldName="PName" Caption="Name" />
+                                                        <DxListEditorColumn FieldName="UserID" Caption="User ID" />
+                                                        <DxListEditorColumn FieldName="CodeID" Caption="Code/ID" />
+                                                    </Columns>
+                                                </DxComboBox>
+                                            }
+                                            else
+                                            {
+                                                <input type="text" value="@SelectedProfile.RecipientName (@SelectedProfile.RecipientID)" readonly class="comm-input-readonly" />
+                                            }
+                                        </div>
+
+                                        <div>
+                                            <label class="field-label">Recipient Type</label>
+                                            <select @bind="SelectedProfile.RecipientType" class="comm-select-custom">
+                                                <option value="Dealer">Dealer (Store)</option>
+                                                <option value="Consultant">Consultant (Individual)</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label class="field-label">Commission Email</label>
+                                            <input type="email" @bind="SelectedProfile.CommunicationEmail" placeholder="finance@dealer.com" class="comm-input-custom" />
+                                        </div>
+
+                                        <div>
+                                            <label class="field-label">WhatsApp Cell No</label>
+                                            <input type="text" @bind="SelectedProfile.CommunicationCell" placeholder="0821234567" class="comm-input-custom" />
+                                        </div>
+
+                                        <div class="flex items-center mt-6">
+                                            <label class="inline-flex items-center cursor-pointer">
+                                                <input type="checkbox" @bind="SelectedProfile.IsActive" class="h-5 w-5 text-blue-650 border-gray-300 rounded focus:ring-blue-500 cursor-pointer" />
+                                                <span class="ml-3 text-sm font-bold text-slate-700 font-Montserrat">Profile Active & Enabled</span>
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div class="border-t border-slate-100 pt-6">
+                                        <div class="flex justify-between items-center mb-4">
+                                            <h3 class="section-title text-md">Rules Configurations</h3>
+                                            <button type="button" @onclick="AddRule" class="btn-secondary-action text-xs py-2 px-4">➕ Add Payout Rule</button>
+                                        </div>
+
+                                        @if (!SelectedProfile.Rules.Any())
+                                        {
+                                            <div class="text-center p-8 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 font-semibold font-Montserrat text-sm">
+                                                No active rules defined. Click "Add Payout Rule" to configure payouts.
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="space-y-6">
+                                                @foreach (var rule in SelectedProfile.Rules)
+                                                {
+                                                    var localRule = rule;
+                                                    <div class="bg-slate-50/50 border border-slate-100 rounded-2xl p-5 relative">
+                                                        <button type="button" @onclick="() => RemoveRule(localRule)" class="absolute top-4 right-4 text-red-500 hover:text-red-700 text-xs font-bold uppercase tracking-wider">Remove</button>
+
+                                                        <div class="grid grid-cols-1 md:grid-cols-4 gap-5">
+                                                            <div>
+                                                                <label class="field-label-sub">Rule Recipient</label>
+                                                                <select @bind="localRule.ConsultantID" class="comm-select-custom bg-white">
+                                                                    <option value="">Dealer Store (Default)</option>
+                                                                    @foreach (var consultant in ConsultantsList)
+                                                                    {
+                                                                        <option value="@consultant.UserID">Consultant: @consultant.PName (@consultant.UserID)</option>
+                                                                    }
+                                                                </select>
+                                                            </div>
+
+                                                            <div>
+                                                                <label class="field-label-sub">Rule Type</label>
+                                                                <select @bind="localRule.RuleType" class="comm-select-custom bg-white">
+                                                                    <option value="WeeklyWages">Weekly Wages (Periodic Static)</option>
+                                                                    <option value="FixedRandValue">Fixed Rand Value (Flat OSpv / deal)</option>
+                                                                    <option value="PercentageWithThresholds">Percentage with Thresholds & Fallbacks</option>
+                                                                    <option value="TieredDealArrangement">Tiered Sliding Scale arrangements</option>
+                                                                    <option value="TargetBasedCompetition">Target-Based volume competitions</option>
+                                                                </select>
+                                                            </div>
+
+                                                            <!-- Standard Base Value -->
+                                                            @if (localRule.RuleType != "TieredDealArrangement" && localRule.RuleType != "TargetBasedCompetition")
+                                                            {
+                                                                <div>
+                                                                    <label class="field-label-sub">
+                                                                        @(localRule.RuleType == "PercentageWithThresholds" ? "Commission Percentage (e.g. 0.03 for 3%)" : "Payout Value (ZAR)")
+                                                                    </label>
+                                                                    <input type="number" step="0.0001" @bind="localRule.Value" class="comm-input-custom bg-white" />
+                                                                </div>
+                                                            }
+                                                            else
+                                                            {
+                                                                <div></div>
+                                                            }
+
+                                                            <div class="flex items-center mt-6">
+                                                                <label class="inline-flex items-center cursor-pointer">
+                                                                    <input type="checkbox" @bind="localRule.GoodsCheck" class="h-5 w-5 text-blue-655 border-gray-300 rounded focus:ring-blue-500 cursor-pointer" />
+                                                                    <span class="ml-2 text-xs font-bold text-slate-655 font-Montserrat">Goods Check</span>
+                                                                </label>
+                                                            </div>
+                                                        </div>
+
+                                                        <!-- Goods Values Override -->
+                                                        @if (localRule.GoodsCheck && localRule.RuleType != "TieredDealArrangement" && localRule.RuleType != "TargetBasedCompetition")
+                                                        {
+                                                            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mt-4 p-4 bg-amber-50/40 border border-amber-100 rounded-xl">
+                                                                <div>
+                                                                    <label class="field-label-sub text-amber-800">
+                                                                        Rate with Goods (e.g. 0.04 for 4% / ZAR 100)
+                                                                    </label>
+                                                                    <input type="number" step="0.0001" @bind="localRule.GoodsValue" class="comm-input-custom bg-white" />
+                                                                </div>
+                                                                <div>
+                                                                    <label class="field-label-sub text-amber-800">
+                                                                        Rate NO Goods (e.g. 0.05 for 5% / ZAR 150)
+                                                                    </label>
+                                                                    <input type="number" step="0.0001" @bind="localRule.NoGoodsValue" class="comm-input-custom bg-white" />
+                                                                </div>
+                                                            </div>
+                                                        }
+
+                                                        <!-- Percentage with Threshold Fields -->
+                                                        @if (localRule.RuleType == "PercentageWithThresholds")
+                                                        {
+                                                            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-4 p-4 border border-slate-200 rounded-xl bg-white">
+                                                                <div>
+                                                                    <label class="field-label-sub">Monthly Min Turnover (Min_T/O_PM)</label>
+                                                                    <input type="number" step="0.01" @bind="localRule.MinTurnover" class="comm-input-custom" />
+                                                                </div>
+                                                                <div>
+                                                                    <label class="field-label-sub">Max Cap Per Deal (Capped_PD)</label>
+                                                                    <input type="number" step="0.01" @bind="localRule.CappedPerDeal" class="comm-input-custom" />
+                                                                </div>
+                                                                <div>
+                                                                    <label class="field-label-sub">Fallback Flat OSpv (ZAR)</label>
+                                                                    <input type="number" step="0.01" @bind="localRule.FallbackFlatRate" class="comm-input-custom" />
+                                                                </div>
+                                                            </div>
+                                                        }
+
+                                                        <!-- Sliding scale brackets editor -->
+                                                        @if (localRule.RuleType == "TieredDealArrangement")
+                                                        {
+                                                            <div class="mt-4 p-4 border border-slate-100 rounded-xl bg-white">
+                                                                <div class="flex justify-between items-center mb-3">
+                                                                    <h4 class="field-label-sub font-extrabold text-[11px]">Sliding Scale Brackets</h4>
+                                                                    <button type="button" @onclick="() => AddBracket(localRule)" class="btn-secondary-action text-[10px] py-1 px-3">➕ Add Row</button>
+                                                                </div>
+                                                                <div class="overflow-x-auto comm-table-container">
+                                                                    <table class="comm-table text-xs">
+                                                                        <thead>
+                                                                            <tr>
+                                                                                <th>Min Sum (ZAR)</th>
+                                                                                <th>Max Sum (ZAR)</th>
+                                                                                <th>Pct (e.g. 0.03 for 3%)</th>
+                                                                                <th>Max Cap (ZAR)</th>
+                                                                                <th class="text-center">Action</th>
+                                                                            </tr>
+                                                                        </thead>
+                                                                        <tbody>
+                                                                            @if (!localRule.TierBrackets.Any())
+                                                                            {
+                                                                                <tr>
+                                                                                    <td colspan="5" class="p-4 text-center text-slate-400 font-semibold">No brackets defined.</td>
+                                                                                </tr>
+                                                                            }
+                                                                            else
+                                                                            {
+                                                                                @foreach (var b in localRule.TierBrackets)
+                                                                                {
+                                                                                    var localBracket = b;
+                                                                                    <tr class="hover:bg-slate-50/50">
+                                                                                        <td class="p-1"><input type="number" step="0.01" @bind="localBracket.MinAmount" class="comm-input-custom text-xs py-1" /></td>
+                                                                                        <td class="p-1"><input type="number" step="0.01" @bind="localBracket.MaxAmount" class="comm-input-custom text-xs py-1" /></td>
+                                                                                        <td class="p-1"><input type="number" step="0.0001" @bind="localBracket.Percentage" class="comm-input-custom text-xs py-1" /></td>
+                                                                                        <td class="p-1"><input type="number" step="0.01" @bind="localBracket.CappedPerDeal" class="comm-input-custom text-xs py-1" /></td>
+                                                                                        <td class="p-1 text-center">
+                                                                                            <button type="button" @onclick="() => localRule.TierBrackets.Remove(localBracket)" class="text-red-500 hover:text-red-700 font-bold">Del</button>
+                                                                                        </td>
+                                                                                    </tr>
+                                                                                }
+                                                                            }
+                                                                        </tbody>
+                                                                    </table>
+                                                                </div>
+                                                            </div>
+                                                        }
+
+                                                        <!-- Volume targets editor -->
+                                                        @if (localRule.RuleType == "TargetBasedCompetition")
+                                                        {
+                                                            <div class="mt-4 p-4 border border-slate-100 rounded-xl bg-white">
+                                                                <div class="flex justify-between items-center mb-3">
+                                                                    <h4 class="field-label-sub font-extrabold text-[11px]">Volume Performance Targets</h4>
+                                                                    <button type="button" @onclick="() => AddVolumeTarget(localRule)" class="btn-secondary-action text-[10px] py-1 px-3">➕ Add Row</button>
+                                                                </div>
+                                                                <div class="overflow-x-auto comm-table-container">
+                                                                    <table class="comm-table text-xs">
+                                                                        <thead>
+                                                                            <tr>
+                                                                                <th>Min Volume (Approved Deals Count)</th>
+                                                                                <th>Payout Per Deal (ZAR)</th>
+                                                                                <th class="text-center">Action</th>
+                                                                            </tr>
+                                                                        </thead>
+                                                                        <tbody>
+                                                                            @if (!localRule.VolumeTargets.Any())
+                                                                            {
+                                                                                <tr>
+                                                                                    <td colspan="3" class="p-4 text-center text-slate-400 font-semibold">No volume targets defined.</td>
+                                                                                </tr>
+                                                                            }
+                                                                            else
+                                                                            {
+                                                                                @foreach (var vt in localRule.VolumeTargets)
+                                                                                {
+                                                                                    var localTarget = vt;
+                                                                                    <tr class="hover:bg-slate-50/50">
+                                                                                        <td class="p-1"><input type="number" @bind="localTarget.MinDeals" class="comm-input-custom text-xs py-1" /></td>
+                                                                                        <td class="p-1"><input type="number" step="0.01" @bind="localTarget.PayoutPerDeal" class="comm-input-custom text-xs py-1" /></td>
+                                                                                        <td class="p-1 text-center">
+                                                                                            <button type="button" @onclick="() => localRule.VolumeTargets.Remove(localTarget)" class="text-red-500 hover:text-red-700 font-bold">Del</button>
+                                                                                        </td>
+                                                                                    </tr>
+                                                                                }
+                                                                            }
+                                                                        </tbody>
+                                                                    </table>
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+
+                                    <div class="flex justify-end gap-4 border-t border-slate-100 pt-6 mt-8">
+                                        <button type="button" @onclick="CancelEditor" class="btn-light">Cancel</button>
+                                        <button type="submit" class="btn-primary-action px-6 py-3">Save Profile Configuration</button>
+                                    </div>
+                                </EditForm>
+                            </div>
+                        }
+                    </div>
+                </MudTabPanel>
+
+                <!-- TAB 2: MONTH-END & REPORTING RUN -->
+                <MudTabPanel Text="Month-End Run & Ledger" Icon="@Icons.Material.Filled.EventAvailable" OnClick="LoadLedgerData">
+                    <div class="p-6">
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 mb-8">
+                            <!-- Control Card -->
+                            <div class="bg-white border border-slate-100 rounded-2xl shadow-sm p-6">
+                                <h3 class="section-title text-md mb-4">Month-End Processing</h3>
+                                
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="field-label">Period Year</label>
+                                        <select @bind="RunYear" class="comm-select-custom">
+                                            <option value="2025">2025</option>
+                                            <option value="2026">2026</option>
+                                            <option value="2027">2027</option>
+                                            <option value="2028">2028</option>
+                                            <option value="2029">2029</option>
+                                            <option value="2030">2030</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label class="field-label">Period Month</label>
+                                        <select @bind="RunMonth" class="comm-select-custom">
+                                            <option value="01">January</option>
+                                            <option value="02">February</option>
+                                            <option value="03">March</option>
+                                            <option value="04">April</option>
+                                            <option value="05">May</option>
+                                            <option value="06">June</option>
+                                            <option value="07">July</option>
+                                            <option value="08">August</option>
+                                            <option value="09">September</option>
+                                            <option value="10">October</option>
+                                            <option value="11">November</option>
+                                            <option value="12">December</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="pt-4 flex flex-col gap-3">
+                                        <button @onclick="TriggerMonthEndRun" class="btn-success-action w-full py-3 flex items-center justify-center gap-2">
+                                            <span>⚡ Run Month-End Compilation</span>
+                                        </button>
+
+                                        <button @onclick="DownloadExcelReport" class="btn-secondary-action w-full py-3 flex items-center justify-center gap-2">
+                                            <span>📥 Download Audit Report</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Aggregate Information card -->
+                            <div class="bg-white border border-slate-100 rounded-2xl shadow-sm p-6 lg:col-span-2">
+                                <h3 class="section-title text-md mb-4">Batch Aggregate Summary for @TargetPeriod</h3>
+
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+                                    <div class="metric-card border-t-4 border-t-blue-500">
+                                        <div class="metric-icon bg-blue-50 text-blue-600">📊</div>
+                                        <div class="metric-label">Finalized Deals</div>
+                                        <div class="metric-value text-blue-800">@LedgerRows.Count(x => x.ApplicationID > 0)</div>
+                                    </div>
+                                    <div class="metric-card border-t-4 border-t-purple-500">
+                                        <div class="metric-icon bg-purple-50 text-purple-600">💰</div>
+                                        <div class="metric-label">Standard Pay</div>
+                                        <div class="metric-value text-purple-800">R @LedgerRows.Sum(x => x.CalculatedPayout).ToString("N2")</div>
+                                    </div>
+                                    <div class="metric-card border-t-4 border-t-amber-500">
+                                        <div class="metric-icon bg-amber-50 text-amber-600">🏆</div>
+                                        <div class="metric-label">Bonus Pay</div>
+                                        <div class="metric-value text-amber-850">R @LedgerRows.Sum(x => x.BonusPayout).ToString("N2")</div>
+                                    </div>
+                                    <div class="metric-card border-t-4 border-t-emerald-500">
+                                        <div class="metric-icon bg-emerald-50 text-emerald-600">💎</div>
+                                        <div class="metric-label">Total Payout</div>
+                                        <div class="metric-value text-emerald-800">R @LedgerRows.Sum(x => x.TotalPaid).ToString("N2")</div>
+                                    </div>
+                                </div>
+
+                                <p class="text-xs text-slate-500 font-semibold leading-relaxed font-Montserrat">
+                                    This dashboard displays historically saved audit records. Running a month-end compilation recalculates and locking-in approved deal commissions for the chosen period.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Ledger Table -->
+                        <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden mb-6">
+                            <div class="p-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
+                                <h4 class="section-title text-sm font-extrabold">Itemized Ledger Audit Trail</h4>
+                            </div>
+                            <div class="overflow-x-auto comm-table-container">
+                                <table class="comm-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Deal ID</th>
+                                            <th>Recipient</th>
+                                            <th>Type</th>
+                                            <th>Goods Condition</th>
+                                            <th>Principal Sum</th>
+                                            <th>Applied Rule</th>
+                                            <th>Payout</th>
+                                            <th>Bonus</th>
+                                            <th>Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @if (!LedgerRows.Any())
+                                        {
+                                            <tr>
+                                                <td colspan="9" class="p-8 text-center text-slate-400 font-semibold">No ledger entries for this period. Click "Run Month-End Compilation" to populate records.</td>
+                                            </tr>
+                                        }
+                                        else
+                                        {
+                                            @foreach (var row in LedgerRows)
+                                            {
+                                                <tr class="hover:bg-slate-50/50">
+                                                    <td class="p-3 font-bold text-slate-800">@(row.ApplicationID == 0 ? "WAGES" : row.ApplicationID.ToString())</td>
+                                                    <td class="p-3 font-bold text-blue-600">@row.RecipientName (@row.RecipientID)</td>
+                                                    <td class="p-3">
+                                                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(row.RecipientType == "Dealer" ? "bg-purple-50 text-purple-700 border border-purple-100" : "bg-orange-50 text-orange-700 border border-orange-100")">
+                                                            @row.RecipientType
+                                                        </span>
+                                                    </td>
+                                                    <td class="p-3">@(row.ApplicationID == 0 ? "-" : (row.HasGoods ? $"Yes (R{row.GoodsAmount:F2})" : "No"))</td>
+                                                    <td class="p-3 font-mono">R @row.DealTotalValue.ToString("N2")</td>
+                                                    <td class="p-3 text-slate-500 font-semibold text-xs">@row.RuleApplied</td>
+                                                    <td class="p-3 font-mono">R @row.CalculatedPayout.ToString("N2")</td>
+                                                    <td class="p-3 font-mono">R @row.BonusPayout.ToString("N2")</td>
+                                                    <td class="p-3 font-mono font-bold text-emerald-600 bg-emerald-50/20">R @row.TotalPaid.ToString("N2")</td>
+                                                </tr>
+                                            }
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </MudTabPanel>
+            </MudTabs>
+        }
+    </div>
+</div>
+
+<style>
+    .comm-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 3rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .section-title {
+        font-size: 1.2rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        border-bottom: 2px solid #facc15;
+        padding-bottom: 0.5rem;
+        display: inline-block;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .field-label {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 700 !important;
+        font-size: 0.75rem !important;
+        color: #475569 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        margin-bottom: 0.35rem !important;
+        display: block;
+    }
+
+    .field-label-sub {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 700 !important;
+        font-size: 0.65rem !important;
+        color: #475569 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        margin-bottom: 0.25rem !important;
+        display: block;
+    }
+
+    .comm-input-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+
+    .comm-input-custom:focus {
+        outline: none !important;
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .comm-select-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        background-color: #ffffff !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+
+    .comm-select-custom:focus {
+        outline: none !important;
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .comm-input-readonly {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        color: #64748b !important;
+        background-color: #f1f5f9 !important;
+        font-weight: 600 !important;
+        cursor: not-allowed !important;
+    }
+
+    .comm-table-container {
+        background-color: #ffffff !important;
+        border: 1px solid #f1f5f9 !important;
+        border-radius: 1rem !important;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02) !important;
+        overflow: hidden !important;
+    }
+
+    .comm-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .comm-table th {
+        background-color: #f8fafc !important;
+        color: #475569 !important;
+        font-weight: 700 !important;
+        font-size: 0.7rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        padding: 1rem !important;
+        border-bottom: 2px solid #e2e8f0 !important;
+    }
+
+    .comm-table td {
+        padding: 1rem !important;
+        font-size: 0.8rem !important;
+        color: #334155 !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+        font-weight: 600 !important;
+        vertical-align: middle !important;
+    }
+
+    .comm-table tr:hover {
+        background-color: #f8fafc !important;
+    }
+
+    .metric-card {
+        background-color: #ffffff !important;
+        border: 1px solid #f1f5f9 !important;
+        border-radius: 1rem !important;
+        padding: 1.25rem !important;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02) !important;
+        transition: all 0.2s ease-in-out !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        text-align: center !important;
+    }
+
+    .metric-card:hover {
+        transform: translateY(-4px) !important;
+        box-shadow: 0 10px 15px -3px rgba(0,0,0,0.05) !important;
+    }
+
+    .metric-icon {
+        width: 2.5rem !important;
+        height: 2.5rem !important;
+        border-radius: 50% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        font-size: 1.2rem !important;
+        margin-bottom: 0.75rem !important;
+    }
+
+    .metric-label {
+        font-size: 0.7rem !important;
+        font-weight: 700 !important;
+        color: #64748b !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        margin-bottom: 0.25rem !important;
+    }
+
+    .metric-value {
+        font-size: 1.15rem !important;
+        font-weight: 800 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    /* Branded Buttons */
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-primary-action:hover {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-secondary-action {
+        background-color: #0e6aba !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(14, 106, 186, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-secondary-action:hover {
+        background-color: #0b4e8c !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-success-action {
+        background-color: #10b981 !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-success-action:hover {
+        background-color: #059669 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-light {
+        background-color: #f1f5f9 !important;
+        color: #334155 !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        transition: all 0.2s !important;
+        border: 1px solid #e2e8f0 !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-light:hover {
+        background-color: #e2e8f0 !important;
+    }
+
+    /* MudTabs Overrides to match theme colors */
+    .mud-tabs {
+        background-color: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 1.25rem !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.006) !important;
+        overflow: hidden !important;
+    }
+
+    .mud-tabs-toolbar,
+    .mud-tabs-toolbar.mud-theme-primary,
+    .mud-tabs-toolbar.mud-theme-default {
+        background-color: #0e6aba !important;
+        border-bottom: 2px solid #0b4e8c !important;
+    }
+
+    .mud-tab {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 700 !important;
+        font-size: 0.8rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        color: #cbd5e1 !important;
+        min-height: 48px !important;
+        padding: 0 1.5rem !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+
+    .mud-tab:hover {
+        color: #ffffff !important;
+    }
+
+    .mud-tab:hover .mud-icon-root {
+        color: #ffffff !important;
+    }
+
+    .mud-tab .mud-icon-root {
+        color: #cbd5e1 !important;
+        transition: color 0.2s ease-in-out !important;
+    }
+
+    .mud-tab-active {
+        color: #ffffff !important;
+    }
+
+    .mud-tab-active .mud-icon-root {
+        color: #ffffff !important;
+    }
+
+    .mud-tab-slider {
+        background-color: #facc15 !important;
+        height: 3.5px !important;
+    }
+
+    .dx-select-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        transition: all 0.2s ease-in-out !important;
+        background-color: #ffffff !important;
+    }
+
+    .dx-select-custom:focus-within {
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .dx-select-custom .dxbl-input {
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        background-color: transparent !important;
+        color: #334155 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 600 !important;
+    }
+</style>
+
+@code {
+    private List<CommissionProfileDto> Profiles { get; set; } = new();
+    private List<dto_AllUsers> UsersList { get; set; } = new();
+    private List<CommissionLedgerDto> LedgerRows { get; set; } = new();
+
+    private CommissionProfileDto? SelectedProfile { get; set; }
+
+    private bool Loading { get; set; } = true;
+    private string RunYear { get; set; } = DateTime.Now.Year.ToString();
+    private string RunMonth { get; set; } = DateTime.Now.ToString("MM");
+
+    private string TargetPeriod => $"{RunMonth}-{RunYear}";
+
+    private List<dto_AllUsers> UsersListFiltered => UsersList.Where(u => u.Role == "Dealer" || u.Role == "Rep" || u.IsSubRep).ToList();
+    private List<HierarchyNodeDto> ConsultantsList { get; set; } = new();
+
+    private async Task LoadConsultantsForRecipient(string recipientId)
+    {
+        ConsultantsList.Clear();
+        if (string.IsNullOrEmpty(recipientId)) return;
+
+        try
+        {
+            string token = await GetTokenAsync();
+            var request = new RestRequest($"GetUserHierarchy?userId={recipientId}&getChildren=true", Method.Get);
+            AttachAuthHeader(request, token);
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var list = JsonConvert.DeserializeObject<List<HierarchyNodeDto>>(response.Content);
+                if (list != null)
+                {
+                    ConsultantsList = list.Where(n => n.Role.Equals("Consultant", StringComparison.OrdinalIgnoreCase)).ToList();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading consultants for recipient: {ex.Message}");
+        }
+    }
+
+    private async Task OnRecipientChanged(string val)
+    {
+        if (SelectedProfile != null)
+        {
+            SelectedProfile.RecipientID = val;
+            var selectedUser = UsersList.FirstOrDefault(u => u.UserID == val);
+            if (selectedUser != null)
+            {
+                SelectedProfile.RecipientName = selectedUser.PName;
+                SelectedProfile.RecipientType = selectedUser.Role;
+            }
+            else
+            {
+                SelectedProfile.RecipientName = string.Empty;
+                SelectedProfile.RecipientType = string.Empty;
+            }
+
+            await LoadConsultantsForRecipient(val);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        cls_Globals _cls = new cls_Globals();
+        string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (role != "Admin")
+        {
+            navigationManager.NavigateTo($"/", true);
+            return;
+        }
+
+        await LoadProfiles();
+        await LoadUsers();
+        await LoadLedgerData();
+        Loading = false;
+    }
+
+    private async Task OnTabChanged(int index)
+    {
+        if (index == 1)
+        {
+            await LoadLedgerData();
+        }
+    }
+
+    private async Task LoadProfiles()
+    {
+        try
+        {
+            var request = new RestRequest("api/commissions/profiles", Method.Get);
+            AttachAuthHeader(request, await GetTokenAsync());
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<List<CommissionProfileDto>>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    Profiles = serviceResponse.Data ?? new List<CommissionProfileDto>();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading profiles: {ex.Message}");
+        }
+    }
+
+    private async Task LoadUsers()
+    {
+        try
+        {
+            var request = new RestRequest("GetUsersAsync", Method.Get);
+            AttachAuthHeader(request, await GetTokenAsync());
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                UsersList = JsonConvert.DeserializeObject<List<dto_AllUsers>>(response.Content) ?? new List<dto_AllUsers>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading users: {ex.Message}");
+        }
+    }
+
+    private async Task LoadLedgerData()
+    {
+        try
+        {
+            var request = new RestRequest($"api/commissions/ledger?period={TargetPeriod}", Method.Get);
+            AttachAuthHeader(request, await GetTokenAsync());
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<List<CommissionLedgerDto>>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    LedgerRows = serviceResponse.Data ?? new List<CommissionLedgerDto>();
+                }
+                else
+                {
+                    LedgerRows = new List<CommissionLedgerDto>();
+                }
+            }
+            else
+            {
+                LedgerRows = new List<CommissionLedgerDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading ledger: {ex.Message}");
+        }
+    }
+
+    private void CreateNewProfile()
+    {
+        SelectedProfile = new CommissionProfileDto
+        {
+            SplitType = 'S',
+            IsActive = true,
+            Rules = new List<CommissionRuleDto>()
+        };
+        ConsultantsList.Clear();
+    }
+
+    private async Task EditProfile(CommissionProfileDto profile)
+    {
+        // Deep copy rules for safe local cancel
+        var json = JsonConvert.SerializeObject(profile);
+        SelectedProfile = JsonConvert.DeserializeObject<CommissionProfileDto>(json);
+        if (SelectedProfile != null)
+        {
+            await LoadConsultantsForRecipient(SelectedProfile.RecipientID);
+        }
+    }
+
+    private async Task DeleteProfile(int id)
+    {
+        bool confirm = await js.InvokeAsync<bool>("confirm", "Are you sure you want to delete this commission profile?");
+        if (!confirm) return;
+
+        try
+        {
+            var request = new RestRequest($"api/commissions/profiles/{id}", Method.Delete);
+            AttachAuthHeader(request, await GetTokenAsync());
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    await js.InvokeVoidAsync("alert", "Profile deleted successfully.");
+                    await LoadProfiles();
+                }
+                else
+                {
+                    string errMsg = serviceResponse?.Message ?? "Delete failed.";
+                    await js.InvokeVoidAsync("alert", $"Failed to delete profile: {errMsg}");
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Failed to delete profile: {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error deleting profile: {ex.Message}");
+        }
+    }
+
+    private void AddRule()
+    {
+        if (SelectedProfile != null)
+        {
+            SelectedProfile.Rules.Add(new CommissionRuleDto
+            {
+                RuleType = "FixedRandValue",
+                Value = 0.00m,
+                IsActive = true,
+                TierBrackets = new List<CommissionTierBracketDto>(),
+                VolumeTargets = new List<CommissionVolumeTargetDto>()
+            });
+        }
+    }
+
+    private void RemoveRule(CommissionRuleDto rule)
+    {
+        SelectedProfile?.Rules.Remove(rule);
+    }
+
+    private void AddBracket(CommissionRuleDto rule)
+    {
+        rule.TierBrackets.Add(new CommissionTierBracketDto { IsActive = true });
+    }
+
+    private void AddVolumeTarget(CommissionRuleDto rule)
+    {
+        rule.VolumeTargets.Add(new CommissionVolumeTargetDto { IsActive = true });
+    }
+
+    private void CancelEditor()
+    {
+        SelectedProfile = null;
+    }
+
+    private async Task SaveProfile()
+    {
+        if (SelectedProfile == null) return;
+        if (string.IsNullOrEmpty(SelectedProfile.RecipientID))
+        {
+            await js.InvokeVoidAsync("alert", "Please select a Recipient.");
+            return;
+        }
+
+        try
+        {
+            var method = SelectedProfile.ProfileID == 0 ? Method.Post : Method.Put;
+            string endpoint = SelectedProfile.ProfileID == 0 ? "api/commissions/profiles" : $"api/commissions/profiles/{SelectedProfile.ProfileID}";
+            
+            var request = new RestRequest(endpoint, method);
+            AttachAuthHeader(request, await GetTokenAsync());
+            request.AddJsonBody(SelectedProfile);
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<dynamic>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    await js.InvokeVoidAsync("alert", "Profile saved successfully!");
+                    SelectedProfile = null;
+                    await LoadProfiles();
+                }
+                else
+                {
+                    string errMsg = serviceResponse?.Message ?? "Save failed.";
+                    await js.InvokeVoidAsync("alert", $"Failed to save profile: {errMsg}");
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Failed to save profile: {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error saving profile: {ex.Message}");
+        }
+    }
+
+    private async Task TriggerMonthEndRun()
+    {
+        bool confirm = await js.InvokeAsync<bool>("confirm", $"Compile finalized payouts and close deals for period {TargetPeriod}?");
+        if (!confirm) return;
+
+        Loading = true;
+        StateHasChanged();
+
+        try
+        {
+            var request = new RestRequest("api/commissions/month-end-run", Method.Post);
+            AttachAuthHeader(request, await GetTokenAsync());
+            request.AddJsonBody(new CommissionMonthEndRunRequestDto { Period = TargetPeriod });
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    await js.InvokeVoidAsync("alert", $"Month-end compilation completed! {serviceResponse.Message}");
+                    await LoadLedgerData();
+                }
+                else
+                {
+                    string errMsg = serviceResponse?.Message ?? "Compilation failed.";
+                    await js.InvokeVoidAsync("alert", $"Compilation failed: {errMsg}");
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Compilation failed: {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error triggering month-end: {ex.Message}");
+        }
+        finally
+        {
+            Loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DownloadExcelReport()
+    {
+        try
+        {
+            string token = await GetTokenAsync();
+            // Resolve RESTConnection from appsettings
+            string restBaseUrl = Configuration["SiteConfiguration:RESTConnection"] ?? string.Empty;
+            if (!restBaseUrl.EndsWith("/")) restBaseUrl += "/";
+
+            string downloadUrl = $"{restBaseUrl}api/commissions/download-report?period={TargetPeriod}&token={token}";
+            await js.InvokeVoidAsync("open", downloadUrl, "_blank");
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error requesting download: {ex.Message}");
+        }
+    }
+
+    private async Task<string> GetTokenAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        return session.Success && session.Value != null ? session.Value.Token : string.Empty;
+    }
+
+    private void AttachAuthHeader(RestRequest request, string token)
+    {
+        if (!string.IsNullOrEmpty(token))
+        {
+            request.AddHeader("Authorization", "Bearer " + token);
+        }
+    }
+
+    private string FormatRuleType(string type)
+    {
+        return type switch
+        {
+            "WeeklyWages" => "Weekly Wage",
+            "FixedRandValue" => "Fixed Payout",
+            "PercentageWithThresholds" => "Pct w/ Threshold",
+            "TieredDealArrangement" => "Tiered Arrangements",
+            "TargetBasedCompetition" => "Vol Competitions",
+            _ => type
+        };
+    }
+}

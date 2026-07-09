@@ -1,0 +1,207 @@
+<style>
+    .validation-message {
+        color: #ef4444; /* text-red-500 */
+        font-size: 0.875rem; /* text-sm */
+    }
+</style>
+
+@page "/Account/Register"
+@using System.ComponentModel.DataAnnotations
+@using System.Reflection
+@using System.ComponentModel.DataAnnotations
+@using System.Linq
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject ICookie cookie
+
+<div class="p-8 font-sans">
+    <div class="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-lg">
+        <h1 class="text-3xl font-bold text-center mb-1 text-gray-800">New User Registration</h1>
+        <p class="text-center text-gray-600 mb-6">Please fill in your details to create an account.</p>
+
+        <EditForm Model="@UserProfile" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit">
+            <DataAnnotationsValidator />
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Name</label>
+                    <input type="text" @bind-value="@UserProfile.PName"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.PName)" />
+                </div>
+                
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Email</label>
+                    <input type="email" @bind-value="@UserProfile.Email"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.Email)" />
+                </div>
+                
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Cell No</label>
+                    <input type="tel" @bind-value="@UserProfile.CellNo"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.CellNo)"/>
+                </div>
+            </div>
+
+            <h2 class="text-2xl font-bold mb-4 text-gray-800">User IDs</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Rep ID</label>
+                    <input type="text" @bind-value="@UserProfile.RepID"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.RepID)" />
+                </div>
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Dealer ID</label>
+                    <input type="text" @bind-value="@UserProfile.DealerID"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.DealerID)" />
+                </div>
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Consultant ID</label>
+                    <input type="text" @bind-value="@UserProfile.ConsultentID"
+                           class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.ConsultentID)" />
+                </div>
+                
+            </div>
+
+            <h2 class="text-2xl font-bold mb-4 text-gray-800">Create Password</h2>
+           @*  <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">New Password</label>
+                    <input type="password" @bind-value="UserProfile.NewPassword" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.NewPassword)" />
+                </div>
+                <div class="col-span-1">
+                    <label class="block text-gray-700 font-semibold mb-2">Confirm New Password</label>
+                    <input type="password" @bind-value="UserProfile.ConfirmPassword" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-400" />
+                    <ValidationMessage For="@(() => UserProfile.ConfirmPassword)" />
+                </div>
+                
+            </div> *@
+
+            <div class="flex justify-end space-x-4 mt-6">
+                <button type="submit" class="btn-primary">
+                    Register
+                </button>
+            </div>
+            
+            @if (!string.IsNullOrEmpty(validationMessage))
+            {
+                <div class="mt-4 text-center validation-message">
+                    @validationMessage
+                </div>
+            }
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private NewUserProfileDto UserProfile = new NewUserProfileDto();
+    private PasswordChangeDto PasswordChangeModel = new PasswordChangeDto();
+    private string validationMessage = "";
+    private string passwordValidationMessage = "";
+
+
+
+    public class PasswordChangeDto
+    {
+        public string NewPassword { get; set; }
+        public string ConfirmNewPassword { get; set; }
+
+        public PasswordChangeDto()
+        {
+            NewPassword = string.Empty;
+            ConfirmNewPassword = string.Empty;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        // No need for mock data here
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        // if (string.IsNullOrEmpty(UserProfile.NewPassword) ||
+        //     string.IsNullOrEmpty(UserProfile.ConfirmPassword))
+        // {
+        //     validationMessage = "Password fields are required for registration.";
+        //     return;
+        // }
+
+        // if (UserProfile.NewPassword != UserProfile.ConfirmPassword)
+        // {
+        //     validationMessage = "New password and confirm new password do not match.";
+        //     return;
+        // }
+
+        if (UserProfile.IsValid())
+        {
+            passwordValidationMessage = "";
+            RestClientOptions options;
+            cls_Globals cls = new cls_Globals();
+            // UserProfile.NewPassword = cls.CalculateMD5Hash(UserProfile.NewPassword);
+            // UserProfile.ConfirmPassword = UserProfile.NewPassword ;
+            UserProfile.ID = "NewUser";
+
+              string output = JsonConvert.SerializeObject(UserProfile,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+            var request = new RestRequest($"AddUser", Method.Put);
+               // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+                request.AddHeader("accept", "application/json");
+                request.AddJsonBody(UserProfile);
+                try
+                {
+                    var response = await _restClient.ExecuteAsync(request);
+                    if (response.IsSuccessful)
+                    {
+                        await js.InvokeVoidAsync("alert", "Profile Added successfully!");
+                    navigationManager.NavigateTo("/Account/Login", true);
+                    }
+                    else
+                    {
+                        await js.InvokeVoidAsync("alert", "Failed to add profile.");
+                        return;
+                    }
+                    // clsGlobalVar.CloseDialog = true;
+                }
+                catch
+                {
+
+                }
+            validationMessage = "User registered successfully!";
+            Console.WriteLine("New user registered successfully!");
+        }
+        else
+        {
+            passwordValidationMessage = "";
+            validationMessage = "Please fill in only one of the User ID fields.";
+        }
+    }
+
+    private void HandleInvalidSubmit()
+    {
+        validationMessage = "Please correct the form errors.";
+        Console.WriteLine("Form has validation errors.");
+    }
+}

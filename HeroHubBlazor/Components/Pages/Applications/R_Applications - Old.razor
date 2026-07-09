@@ -1,0 +1,700 @@
+@page "/applications_Old1/{Filter}"
+@page "/PreviousMonth1/applications_old/{Filter}"
+
+@using System
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject ICookie cookie
+
+<div class="min-h-screen bg-gray-50 dark:bg-gray-900 font-sans transition-colors duration-300 pb-20">
+    @* Dynamic Responsive Header *@
+    <div class="bg-gradient-to-br from-blue-800 to-blue-600 text-white px-4 py-8 sm:py-12 shadow-lg mb-6 sm:mb-10">
+        <div class="max-w-7xl mx-auto text-center">
+            <h1 class="text-2xl sm:text-4xl lg:text-5xl font-extrabold mb-2 tracking-tight">
+                @(Filter == "All" ? "Application Management" : $"{Filter} Applications")
+            </h1>
+            <p class="text-sm sm:text-lg font-light opacity-90">Manage your current workflow and client documents.</p>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6">
+        @if (isPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd))
+        {
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 p-4 mb-6 flex items-center justify-between">
+                <div class="text-sm text-gray-500 dark:text-gray-400">
+                    Showing data for Month End: <span class="font-bold text-gray-800 dark:text-gray-200">@SelectedMonthEnd</span>
+                </div>
+            </div>
+        }
+
+        @* Mobile View: Card List (Hidden on medium screens and up) *@
+        <div class="md:hidden mb-4">
+        <div class="relative group">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <svg class="h-4 w-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+            </div>
+            <input type="text"
+                   @bind-value="SearchQuery"
+                   @bind-value:event="oninput"
+                   placeholder="Search ID or Client Name..."
+                   class="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all dark:text-white text-sm" />
+        </div>
+    </div>
+        <div class="md:hidden space-y-4">
+            @if (FilteredApplications == null || !FilteredApplications.Any())
+            {
+                <div class="bg-white dark:bg-gray-800 p-10 rounded-2xl shadow text-center text-gray-400">
+                    <p>No applications found for this filter.</p>
+                </div>
+            }
+            else
+            {
+                @foreach (var group in GetMobileFilteredApps()
+                    .OrderBy(x => GetStepOrder(x.CurrentStep))
+                    .GroupBy(x => x.CurrentStep))
+                    {
+                    <div class="space-y-3">
+                        @* Group Header *@
+                        <div class="flex items-center justify-between px-1">
+                            <h2 class="text-xs font-black text-gray-500 uppercase tracking-widest flex items-center gap-2">
+                                <span class="w-1 h-4 bg-blue-600 rounded-full"></span>
+                                @group.Key
+                            </h2>
+                            <span class="text-[10px] font-bold bg-gray-200 dark:bg-gray-700 px-2 py-0.5 rounded-full text-gray-600 dark:text-gray-400">
+                                @group.Count()
+                            </span>
+                        </div>
+
+                        @foreach (var app in group)
+                        {
+                            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden mb-3">
+                                <div class="p-3">
+                                    <div class="flex justify-between items-start mb-2">
+                                        <div class="max-w-[70%]">
+                                            <h3 class="text-md font-bold text-gray-900 dark:text-white leading-tight truncate">@app.ClientName</h3>
+                                            <p class="text-[10px] font-mono text-gray-400 uppercase">ID: @app.ApplicationID</p>
+                                            @if (app.ApplicationSource == "W")
+                                            {
+                                                <p class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">Website</p>
+                                            }
+                                            else
+                                            {
+                                                <p class="text-[10px] text-blue-900 dark:text-blue-300 font-bold">HeroHub</p>
+                                            }
+                                            <p class="text-[11px] font-bold text-blue-600 dark:text-blue-400">Value: @((app.FinalLoanAmount ?? app.AgreedLoanAmount ?? 0).ToString("C"))</p>
+                                            <p class="text-[10px] text-gray-500">ID No: @app.Id_number</p>
+                                            @{
+                                                var mErrorNote = GetErrorNote(app);
+                                                if (!string.IsNullOrEmpty(mErrorNote))
+                                                {
+                                                    <p class="text-[10px] font-bold text-red-600 mt-1">@mErrorNote</p>
+                                                }
+                                            }
+                                        </div>
+                                        <span class="status-badge @app.StatusBadgeClass text-[9px] py-0.5 px-2">@app.Status</span>
+                                    </div>
+
+                                    <div class="space-y-1.5 mb-3">
+                                        <div class="flex items-center justify-between bg-gray-50 dark:bg-gray-700/30 px-2 py-1 rounded">
+                                            <p class="text-[10px] uppercase font-bold text-gray-400">Date Applied</p>
+                                            <p class="text-[11px] font-medium dark:text-gray-200">@app.DateApplyed</p>
+                                        </div>
+                                        @* Step is now implied by the header, but kept here for thinness/clarity *@
+                                        <div class="flex items-center justify-between bg-blue-50/50 dark:bg-blue-900/10 px-2 py-1 rounded">
+                                            <p class="text-[10px] uppercase font-bold text-blue-400">Step Status</p>
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="step-dot @app.StepColorClass h-1.5 w-1.5"></span>
+                                                <p class="text-[11px] font-bold text-blue-700 dark:text-blue-300">Active</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-3 bg-blue-50 dark:bg-blue-900/10 p-2 rounded-lg border border-blue-50 dark:border-blue-900/30">
+                                        <p class="text-[9px] uppercase font-bold text-blue-600 dark:text-blue-400">Required Action</p>
+                                        <p class="text-[11px] text-blue-800 dark:text-blue-200 font-medium leading-tight">@app.RequiredAction</p>
+                                        @if (app.Permanent_contract == "SASSA" && IsSassaUnder60(app.Id_number))
+                                        {
+                                            <p class="text-[10px] font-bold text-amber-600 mt-1">⚠️ SASSA Letter Required</p>
+                                        }
+                                    </div>
+
+                                    <div class="flex gap-2">
+                                        @if (app.Status == "Approved" || app.Status == "Declined" || app.Status == "Cancelled" || app.Status == "Closed")
+                                        {
+                                            <button @onclick="() => ViewLogs(app.ApplicationID.ToString())"
+                                                     class="flex-1 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-xs font-bold rounded-lg active:scale-95 transition-all">
+                                                View Logs
+                                            </button>
+                                            @if (app.Status == "Approved" && app.AuthForm != null && app.AuthForm != "" && app.AuthForm != "None")
+                                            {
+                                                <a href="https://smswizard.challenorfinance.co.za/documents/Applications/@app.ApplicationID/AuthFormSigned@(app.ApplicationID).pdf" target="_blank"
+                                                   class="flex-1 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 text-xs font-bold rounded-lg border border-blue-100 dark:border-blue-800 active:scale-95 text-center">
+                                                    Authform
+                                                </a>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <button @onclick="() => ViewDetails(app.ApplicationID.ToString())"
+                                                     class="flex-[2] py-2 bg-blue-600 text-white text-xs font-bold rounded-lg active:scale-95 shadow-sm">
+                                                Continue
+                                            </button>
+                                            <button @onclick="() => ViewNotes(app.ApplicationID.ToString())"
+                                                     class="flex-1 py-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold rounded-lg border border-emerald-100 dark:border-emerald-800 active:scale-95 flex items-center justify-center gap-1"
+                                                     title="Speak to Office Staff">
+                                                Chats
+                                                @if (app.UnreadNotificationCount > 0)
+                                                {
+                                                    <span class="flex h-5 w-5 items-center justify-center rounded-full bg-yellow-400 text-[10px] text-black shadow-sm">
+                                                        @app.UnreadNotificationCount
+                                                    </span>
+                                                }
+                                            </button>
+                                        }
+
+                                        @if (isAdmin && app.UploadedDocsError)
+                                        {
+                                            <a href="/upload-files/@app.ApplicationID"
+                                               class="flex-1 py-2 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-[10px] font-black rounded-lg border border-red-100 dark:border-red-800 active:scale-95 text-center flex items-center justify-center uppercase">
+                                                File Error
+                                            </a>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+
+        @* Desktop View: High-Performance Grid (Hidden on small screens) *@
+        <div class="hidden md:block bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden border border-gray-100 dark:border-gray-700">
+            <DxGrid Data="@FilteredApplications"
+                    AllowSort="true"
+                    PageSize="100"
+                    AllowSelectRowByClick="true"
+                    ShowSearchBox="true"
+                    CustomizeElement="OnCustomizeElement">
+                <GroupSummary>
+                    @* This item calculates the count for each group based on the ApplicationID *@
+                    <DxGridSummaryItem @ref="AppCountSummary"
+                                       SummaryType="GridSummaryItemType.Count"
+                                       FieldName="@nameof(ApplicationGridDto.ApplicationID)" />
+                </GroupSummary>
+                <DataColumnGroupRowTemplate>
+                    <div class="flex items-center py-2">
+                        @* Step Title: Bold and Dark *@
+                        <span class="font-extrabold text-lg text-gray-800 dark:text-gray-100 mr-3">
+                            @context.GroupValue
+                        </span>
+
+                        @* Light Blue Badge Style *@
+                        <span class="inline-flex items-center px-3 py-0.5 rounded-full text-sm font-semibold bg-blue-50 text-blue-600 border border-blue-100 shadow-sm">
+                            @if (AppCountSummary != null)
+                            {
+                                @context.Grid.GetGroupSummaryValue(AppCountSummary, context.VisibleIndex)
+                            }
+                            else
+                            {
+                                @("...")
+                            }
+                            <span class="ml-1">Applications</span>
+                        </span>
+                    </div>
+                </DataColumnGroupRowTemplate>
+                <Columns>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationGridDto.ApplicationID)" Caption="App ID" Width="100px" DisplayFormat="D">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (ApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col">
+                                    <span class="font-semibold">@app.ApplicationID</span>
+                                    @if (app.ApplicationSource == "W")
+                                    {
+                                        <div class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">Website</div>
+                                    }
+                                   
+                                    @if (app.Status == "Approved" && app.Authno != null && app.Authno != "")
+                                    {
+                                        <div class="text-[10px] text-gray-500 font-bold">Auth: @app.Authno</div>
+                                    }
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationGridDto.Authno)" Width="0px" MinWidth="0">
+                        <HeaderCaptionTemplate></HeaderCaptionTemplate>
+                        <CellDisplayTemplate></CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationGridDto.Id_number)" Width="0px" MinWidth="0">
+                        <HeaderCaptionTemplate></HeaderCaptionTemplate>
+                        <CellDisplayTemplate></CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationGridDto.UploadedDocsError)" Visible="false" />
+                    <DxGridDataColumn FieldName="@nameof(ApplicationGridDto.ClientName)">
+                        <HeaderCaptionTemplate>
+                            <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">Client Name</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (ApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col py-1">
+                                    @* Main Client Name *@
+                                    <span class="font-semibold text-gray-900 dark:text-gray-100">
+                                        @app.ClientName
+                                    </span>
+
+                                    @* Application Value *@
+                                    <span class="text-[11px] font-bold text-blue-600 dark:text-blue-400">
+                                        Value: @((app.FinalLoanAmount ?? app.AgreedLoanAmount ?? 0).ToString("C"))
+                                    </span>
+
+                                    <span class="text-[10px] text-gray-500">@app.Id_number</span>
+
+                                    @if (app.Permanent_contract == "SASSA" && IsSassaUnder60(app.Id_number))
+                                    {
+                                        <span class="text-[10px] font-bold text-amber-600">⚠️ SASSA Letter Required</span>
+                                    }
+
+                                    @* Conditional Decline Reason *@
+                                    @if (app.Status == "Declined" && app.Reason != null && app.Reason != "")
+                                    {
+                                        <div class="flex items-center gap-1 mt-1">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                            </svg>
+                                            <span class="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-tight">
+                                                Reason: @app.Reason
+                                            </span>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationGridDto.CreatorName)" Caption="Created By" Width="200px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (ApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col text-xs space-y-0.5">
+                                    <span class="font-bold text-gray-800 dark:text-gray-100">@app.CreatorName</span>
+                                    <span class="text-gray-500">Code: @app.CreatorCode</span>
+                                    <span class="text-gray-400">@app.CreatorPhone</span>
+                                    @if (!string.IsNullOrEmpty(app.CreatorContact))
+                                    {
+                                        <span class="text-gray-400 italic">Contact: @app.CreatorContact</span>
+                                    }
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn Caption="Time in Current Step" Width="150px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (ApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col">
+                                    <span class="text-xs font-bold text-orange-600 dark:text-orange-400">@CalculateTimeInStep(app)</span>
+                                    <span class="text-[10px] text-gray-400 uppercase">@app.CurrentStep</span>
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn Caption="Total Age" Width="140px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (ApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col">
+                                    <span class="text-xs font-bold text-blue-600 dark:text-blue-300">@CalculateTotalTime(app)</span>
+                                    <span class="text-[10px] text-gray-400 uppercase">Since Applied</span>
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    @* Updated Step Column with Time Tracker *@
+                    <DxGridDataColumn FieldName="@nameof(ApplicationGridDto.CurrentStep)" GroupIndex="0">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (ApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col">
+                                    <div class="flex items-center gap-2">
+                                        <span class="step-dot @app.StepColorClass"></span>
+                                        <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">@app.CurrentStep</span>
+                                    </div>
+                                    <span class="text-[10px] text-orange-500 font-bold mt-1 ml-5">
+                                        Time in step: @CalculateTimeInStep(app)
+                                    </span>
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    @* 4. Restored Action Buttons *@
+                    <DxGridDataColumn Caption="Actions" Width="140px">
+                        <CellDisplayTemplate>
+                            @{
+                                var app = (ApplicationGridDto)context.DataItem;
+                                <div class="flex flex-col items-center gap-1">
+                                    @if (app.Status == "Approved" || app.Status == "Declined" || app.Status == "Cancelled" || app.Status == "Closed")
+                                    {
+                                        <button @onclick="() => ViewLogs(app.ApplicationID.ToString())" class="text-blue-600 text-sm font-bold">View Logs</button> 
+                                        @if (app.Status == "Approved" && app.AuthForm != null && app.AuthForm != "" && app.AuthForm != "None")
+                                        {
+                                            <a href="https://smswizard.challenorfinance.co.za/documents/Applications/@app.ApplicationID/AuthFormSigned@(app.ApplicationID).pdf" target="_blank" class="text-blue-600 text-sm font-bold">Authform</a>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <button @onclick="() => ViewDetails(app.ApplicationID.ToString())" class="text-blue-600 font-bold text-sm">Continue</button> 
+                                        <button @onclick="() => ViewNotes(app.ApplicationID.ToString())" class="text-emerald-600 text-sm flex items-center">
+                                            Chats 
+                                            @if (app.UnreadNotificationCount > 0)
+                                            {
+                                                <span class="ml-1 bg-yellow-400 text-black text-[10px] px-1.5 rounded-full font-bold">@app.UnreadNotificationCount</span> 
+                                            }
+                                        </button> 
+                                    }
+
+                                    @if (isAdmin && app.UploadedDocsError)
+                                    {
+                                        <a href="/upload-files/@app.ApplicationID" class="text-red-600 text-[11px] font-black uppercase mt-1">File Error</a>
+                                    }
+                                </div>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                </Columns>
+
+                <DetailRowTemplate>
+                    @{
+                        var app = (ApplicationGridDto)context.DataItem;
+                        <div class="p-4 bg-gray-50 dark:bg-gray-900/40 border-l-4 border-blue-500 rounded-r-lg">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                @* Hierarchy Info *@
+                                <div class="space-y-3">
+                                    <h4 class="text-xs font-black uppercase tracking-widest text-blue-600">Administrative Hierarchy</h4>
+                                    <div class="grid grid-cols-2 gap-4 text-xs">
+                                        <div class="bg-white dark:bg-gray-800 p-2 rounded shadow-sm">
+                                            <p class="text-gray-400 font-bold mb-1">REPRESENTATIVE</p>
+                                            <p class="dark:text-white">@app.RepName</p>
+                                            <p class="text-gray-500">@app.RepPhone</p>
+                                        </div>
+                                        <div class="bg-white dark:bg-gray-800 p-2 rounded shadow-sm">
+                                            <p class="text-gray-400 font-bold mb-1">DEALER</p>
+                                            <p class="dark:text-white">@app.DealerName</p>
+                                            <p class="text-gray-500">@app.DealerPhone</p>
+                                        </div>
+                                    </div>
+                                    @if (isRep && !isSubRep || isAdmin)
+                                    {
+                                        <div class="mt-4 p-3 bg-blue-50 dark:bg-blue-900/10 rounded-lg border border-blue-100 dark:border-blue-800">
+                                            <h4 class="text-xs font-black uppercase tracking-widest text-blue-600 mb-2">Vetting Notes</h4>
+                                            <p class="text-xs text-gray-700 dark:text-gray-300">
+                                                @(string.IsNullOrEmpty(app.EmploymentNotes) ? "No vetting notes available." : app.EmploymentNotes)
+                                            </p>
+                                        </div>
+                                    }
+                                </div>
+
+                                @* Milestone Timings
+                                 <div class="space-y-3">
+                                     <h4 class="text-xs font-black uppercase tracking-widest text-emerald-600">Process Duration History</h4>
+                                     <div class="flex flex-wrap gap-2 text-[10px]">
+                                         <span class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded">Offer: @app.CreationToOfferDuration</span>
+                                         <span class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded">Capture: @app.OfferToDataCapturedDuration</span>
+                                         <span class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded">Vetting: @app.DataCapturedToAffordabilityDuration</span>
+                                         <span class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded">Final Appr: @app.DebicheckToApprovalDuration</span>
+                                     </div> 
+                                 </div>*@
+                            </div>
+                        </div>
+                    }
+                </DetailRowTemplate>
+            </DxGrid>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string Filter { get; set; }
+
+    // Use the new DTO for the list
+    private List<ApplicationGridDto> AllApplications { get; set; } = new List<ApplicationGridDto>();
+    private List<ApplicationGridDto> FilteredApplications { get; set; } = new List<ApplicationGridDto>();
+    private DxGridSummaryItem AppCountSummary;
+    private bool isPreviousMonth = false;
+    private List<string> MonthEnds { get; set; } = new List<string>();
+    
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "monthEnd")]
+    public string? SelectedMonthEnd { get; set; }
+    private string SearchQuery { get; set; } = "";
+    private bool isAdmin = false;
+
+    private string GetErrorNote(ApplicationGridDto app)
+    {
+        if (!isAdmin || !app.UploadedDocsError) return "";
+        return string.IsNullOrEmpty(app.UploadedDocsErrorNote) ? "File Error" : "Error: " + app.UploadedDocsErrorNote;
+    }
+
+    void OnCustomizeElement(GridCustomizeElementEventArgs e)
+    {
+        if (e.ElementType == GridElementType.DataRow && isAdmin)
+        {
+            try
+            {
+                var error = e.Grid.GetRowValue(e.VisibleIndex, "UploadedDocsError");
+                if (error != null && Convert.ToBoolean(error))
+                {
+                    e.Style = "background-color: #fff1f0;"; // Light red background
+                }
+            }
+            catch { }
+        }
+    }
+    private bool isRep = false;
+    private bool isSubRep = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+        }
+        isPreviousMonth = navigationManager.Uri.Contains("PreviousMonth", StringComparison.OrdinalIgnoreCase);
+        if (isPreviousMonth)
+        {
+            await LoadMonthEnds();
+        }
+        cls_Globals _clG = new cls_Globals();
+        string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
+        string Roll = await _clG.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (Roll == "Admin" || Roll == "Support" || Roll == "Rep")
+        {
+            isAdmin = true;
+        }
+        if (Roll == "Rep")
+        {
+            isRep = true;
+            try
+            {
+                var profileRequest = new RestRequest($"GetUserAsync?UserID={UserID}", Method.Get);
+                profileRequest.AddHeader("Authorization", "Bearer " + session.Value.Token);
+                var profileResponse = await _restClient.ExecuteAsync(profileRequest);
+                if (profileResponse.IsSuccessful && profileResponse.Content != null)
+                {
+                    var profile = JsonConvert.DeserializeObject<UserProfileDto>(profileResponse.Content);
+                    isSubRep = profile?.IsSubRep ?? false;
+                }
+            }
+            catch { }
+        }
+        await LoadApplications(UserID);
+        ApplyFilter();
+        StateHasChanged();
+    }
+
+    private string CalculateTimeInStep(ApplicationGridDto app)
+    {
+        DateTime? stepStartDate = app.ApprovedDatetime
+            ?? app.ClientconfirmedDateTime
+            ?? app.EmplymentconfirmedDateTime
+            ?? app.AffordabilityReportDate
+            ?? app.DataCapturedDate
+            ?? app.AgreedDateTime
+            ?? app.DateApplyed; 
+
+        return stepStartDate.HasValue ? FormatDuration(DateTime.Now - stepStartDate.Value) : "N/A";
+    }
+
+    // Helper for "Application Total Time" (Duration since start)
+    private string CalculateTotalTime(ApplicationGridDto app)
+    {
+        return app.DateApplyed.HasValue ? FormatDuration(DateTime.Now - app.DateApplyed.Value) : "N/A"; 
+    }
+
+    // Re-adding the formatting helper to resolve previous errors
+    private string FormatDuration(TimeSpan span)
+    {
+        if (span.TotalDays >= 1)
+            return $"{(int)span.TotalDays}d {span.Hours}h {span.Minutes}m";
+        return $"{span.Hours}h {span.Minutes}m {span.Seconds}s";
+    }
+
+
+    private int GetStepOrder(string stepName)
+    {
+        return stepName switch
+        {
+            "Quick Check" => 1,
+            "Step 2: Accept Pre-Offer" => 2,
+            "Step 3: Upload Documents" => 3,
+            "Step 5: Additional Info" => 4,
+            "Step 4: Affordability Check" => 5,
+            "Step 6: Final Offer" => 6,
+            "Step 7: Office Processing" => 7,
+            _ => 99 // Catch-all for unknown steps
+        };
+    }
+
+    // Call the new API Endpoint we created
+    private async Task LoadApplications(string UserID)
+    {
+        // Switch the endpoint based on the route [cite: 74]
+        string endpoint = isPreviousMonth ? "GetInProgressApplicationsPreviousMonth" : "GetInProgressApplications";
+
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+        }
+
+        string url = isPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd)
+            ? $"{endpoint}?UserID={UserID}&monthEnd={SelectedMonthEnd}"
+            : $"{endpoint}?UserID={UserID}";
+
+        var request = new RestRequest(url, Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                AllApplications = JsonConvert.DeserializeObject<List<ApplicationGridDto>>(response.Content) ?? new List<ApplicationGridDto>();
+            }
+        }
+        catch
+        {
+            // Handle error silently or log it
+            AllApplications = new List<ApplicationGridDto>();
+        }
+    }
+
+    private async Task LoadMonthEnds()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+        }
+        var request = new RestRequest("GetPreviousMonthEnds", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                MonthEnds = JsonConvert.DeserializeObject<List<string>>(response.Content) ?? new List<string>();
+                if (MonthEnds.Any())
+                {
+                    SelectedMonthEnd = MonthEnds.First();
+                }
+            }
+        }
+        catch
+        {
+            MonthEnds = new List<string>();
+        }
+    }
+
+
+
+    private IEnumerable<ApplicationGridDto> GetMobileFilteredApps()
+    {
+        var apps = FilteredApplications ?? new List<ApplicationGridDto>(); 
+
+        if (string.IsNullOrWhiteSpace(SearchQuery))
+            return apps;
+
+        return apps.Where(x =>
+            (x.ClientName?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (x.Id_number?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (x.ApplicationID.ToString().Contains(SearchQuery))
+        );
+    }
+    // Client-side filtering of the results returned by the API
+    private void ApplyFilter()
+    {
+        if (string.IsNullOrEmpty(Filter) || Filter == "All")
+        {
+            FilteredApplications = AllApplications.ToList();
+        }
+        else if(Filter.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications
+                .Where(app => app.Status == "Inprogress" || app.Status == "Pending Documents" || app.Status == "Awaiting Update")
+                .ToList();
+        }
+        else if (Filter.Equals("Approved", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications.Where(app => app.Status == "Approved").ToList();
+        }
+        else if (Filter.Equals("Declined", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications.Where(app => app.Status == "Declined").ToList();
+        }
+        else if (Filter.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            FilteredApplications = AllApplications.Where(app => app.Status == "Cancelled").ToList();
+        }
+        else
+        {
+            // Fallback
+            FilteredApplications = AllApplications.ToList();
+        }
+    }
+
+    private static bool IsSassaUnder60(string? idNumber)
+    {
+        if (string.IsNullOrEmpty(idNumber) || idNumber.Length < 6) return false;
+        if (!int.TryParse(idNumber.Substring(0, 2), out int yy)) return false;
+        if (!int.TryParse(idNumber.Substring(2, 2), out int mm)) return false;
+        if (!int.TryParse(idNumber.Substring(4, 2), out int dd)) return false;
+        int year = yy <= DateTime.Today.Year % 100 ? 2000 + yy : 1900 + yy;
+        try
+        {
+            var dob = new DateTime(year, mm, dd);
+            int age = DateTime.Today.Year - dob.Year;
+            if (DateTime.Today < dob.AddYears(age)) age--;
+            return age < 60;
+        }
+        catch { return false; }
+    }
+
+    // Navigation methods remain the same
+    private void ViewDetails(string appId)
+    {
+        navigationManager.NavigateTo($"/Application-Steps/{appId}", true);
+    }
+
+    private void ViewNotes(string appId)
+    {
+        navigationManager.NavigateTo($"/Application-notes/{appId}", true);
+    }
+
+    private void ViewLogs(string appId)
+    {
+        navigationManager.NavigateTo($"/Application-logs/{appId}", true);
+    }
+}

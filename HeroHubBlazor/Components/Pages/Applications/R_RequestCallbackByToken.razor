@@ -1,0 +1,220 @@
+@page "/Application-notes/Auto/{Token:guid}"
+@using HeroHubBlazor.Components.Layout
+@layout EmptyLayout
+
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.Application
+@using SharedModels.Modles
+
+@inject NavigationManager navigationManager
+@inject RestClient _restClient
+
+<div class="min-h-screen flex flex-col justify-center items-center bg-gray-50 dark:bg-gray-900 px-4 font-sans">
+    <div class="max-w-md w-full text-center space-y-6 p-8 rounded-2xl bg-white dark:bg-gray-800 shadow-xl border border-gray-100 dark:border-gray-700">
+        @if (isError)
+        {
+            <div class="w-16 h-16 mx-auto rounded-full bg-red-50 dark:bg-red-950/30 flex items-center justify-center text-red-500 dark:text-red-400 text-3xl">
+                ⚠️
+            </div>
+            <h2 class="text-2xl font-bold text-gray-800 dark:text-white">Request Invalid</h2>
+            <p class="text-sm text-gray-500 dark:text-gray-400">@errorMessage</p>
+            <div class="pt-4">
+                <button @onclick="RedirectToHome" class="w-full py-3 px-6 rounded-xl font-bold text-sm bg-blue-600 text-white hover:bg-blue-700 transition shadow">
+                    Go to Challenor Finance
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="relative w-16 h-16 mx-auto">
+                <div class="absolute top-0 left-0 w-full h-full rounded-full border-4 border-blue-100 dark:border-slate-800"></div>
+                <div class="absolute top-0 left-0 w-full h-full rounded-full border-4 border-t-blue-600 animate-spin"></div>
+            </div>
+            <h3 class="text-xl font-bold text-gray-800 dark:text-white">Requesting Callback...</h3>
+            <p class="text-sm text-gray-500 dark:text-gray-400">We are processing your request. You will be redirected shortly.</p>
+        }
+    </div>
+</div>
+
+<style>
+    .animate-spin {
+        animation: spin 1s linear infinite;
+    }
+    @@keyframes spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+    }
+</style>
+
+@code {
+    [Parameter] public Guid Token { get; set; }
+
+    private bool isError = false;
+    private string errorMessage = "Something went wrong. Please try again.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ProcessAutoRequest();
+    }
+
+    private async Task ProcessAutoRequest()
+    {
+        try
+        {
+            // 1. Fetch application details using token
+            var tokenRequest = new RestRequest($"ApplicationAccessTokens/{Token}", Method.Get);
+            tokenRequest.AddHeader("accept", "application/json");
+            var tokenResponse = await _restClient.ExecuteAsync(tokenRequest);
+
+            if (tokenResponse.IsSuccessful && !string.IsNullOrEmpty(tokenResponse.Content))
+            {
+                var tokenObj = JsonConvert.DeserializeObject<ApplicationAccessToken>(tokenResponse.Content);
+                if (tokenObj != null)
+                {
+                    // Check if token is expired or completed
+                    if (tokenObj.IsCompleted)
+                    {
+                        isError = true;
+                        errorMessage = "This request link has already been used.";
+                        StateHasChanged();
+                        await Task.Delay(2000);
+                        RedirectToHome();
+                        return;
+                    }
+                    if (tokenObj.ExpiryDate < DateTime.UtcNow)
+                    {
+                        isError = true;
+                        errorMessage = "This request link has expired.";
+                        StateHasChanged();
+                        await Task.Delay(2000);
+                        RedirectToHome();
+                        return;
+                    }
+
+                    // 2. Fetch customer details and post note requesting a callback
+                    string firstName = "Customer";
+                    string cellNo = "N/A";
+
+                    try
+                    {
+                        var appRequest = new RestRequest($"GetApplicationDetails?applicationId={tokenObj.ApplicationId}", Method.Get);
+                        appRequest.AddHeader("accept", "application/json");
+                        var appResponse = await _restClient.ExecuteAsync(appRequest);
+                        if (appResponse.IsSuccessful && !string.IsNullOrEmpty(appResponse.Content))
+                        {
+                            var appDetails = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(appResponse.Content);
+                            if (appDetails != null)
+                            {
+                                firstName = $"{appDetails.Firstname1} {appDetails.Surname}".Trim();
+                                if (string.IsNullOrEmpty(firstName))
+                                {
+                                    firstName = "Customer";
+                                }
+                                cellNo = appDetails.Phone_cell ?? "N/A";
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error fetching application details: {ex.Message}");
+                    }
+
+                    var newPost = new ApplicationNoteDto
+                    {
+                        UserID = "",
+                        Message = $@"The customer has requested that you urgently contact them to discuss their loan application.
+
+Customer Name / Cell Number: {firstName} / {cellNo}",
+                        Sender = "Client",
+                        ApplicationID = tokenObj.ApplicationId
+                    };
+                    
+                    var postRequest = new RestRequest("PostNote", Method.Post);
+                    postRequest.AddHeader("accept", "application/json");
+                    postRequest.AddJsonBody(newPost);
+                    var postResponse = await _restClient.ExecuteAsync(postRequest);
+
+                    if (postResponse.IsSuccessful)
+                    {
+                        // 3. Post a Notification for the consultant
+                        try
+                        {
+                            var notifRequest = new RestRequest("Notifications", Method.Post);
+                            notifRequest.AddHeader("accept", "application/json");
+                            var notification = new NotificationItemDto
+                            {
+                                NotificationId = 999,
+                                Title = "New Application Note",
+                                DetailMessage = $"A new note has been added to Application ID: {newPost.ApplicationID}",
+                                TargetUrl = $"/Application-notes/{newPost.ApplicationID}",
+                                IsRead = false,
+                                ApplicationId = Convert.ToInt32(newPost.ApplicationID),
+                                Type = NotificationType.NewNote,
+                                CreatedAt = DateTime.Now,
+                                Platform = "HeroHub"
+                            };
+                            notifRequest.AddJsonBody(notification);
+                            await _restClient.ExecuteAsync(notifRequest);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Error posting auto notification: {ex.Message}");
+                        }
+
+                        // 4. Update Token so it can only be used once
+                        try
+                        {
+                            var updateRequest = new RestRequest($"ApplicationAccessTokens/{tokenObj.Id}", Method.Put);
+                            var updateDto = new UpdateTokenRequest
+                            {
+                                IsCompleted = true
+                            };
+                            updateRequest.AddJsonBody(updateDto);
+                            await _restClient.ExecuteAsync(updateRequest);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Error completing token: {ex.Message}");
+                        }
+                    }
+                    else
+                    {
+                        isError = true;
+                        errorMessage = "Unable to register your callback request. Please try again later.";
+                        StateHasChanged();
+                        await Task.Delay(2000);
+                        RedirectToHome();
+                        return;
+                    }
+                }
+                else
+                {
+                    isError = true;
+                    errorMessage = "Invalid or expired request token.";
+                }
+            }
+            else
+            {
+                isError = true;
+                errorMessage = "Invalid or expired request token.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error processing auto callback request: {ex.Message}");
+            isError = true;
+            errorMessage = "An unexpected error occurred. Redirecting...";
+        }
+
+        StateHasChanged();
+        await Task.Delay(1000);
+        RedirectToHome();
+    }
+
+    private void RedirectToHome()
+    {
+        navigationManager.NavigateTo("https://challenorfinance.co.za/", forceLoad: true);
+    }
+}

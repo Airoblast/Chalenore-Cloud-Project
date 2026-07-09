@@ -1,0 +1,596 @@
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Authentication
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.WebUtilities
+@using MudBlazor
+@using MudBlazor.Utilities
+@using RestSharp
+@using SharedModels.DTO
+@using Microsoft.AspNetCore.SignalR.Client
+
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject NavigationManager navigationManager
+@inject ICookie cookie
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject ISnackbar Snackbar
+@inject IJSRuntime jsRuntime
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<style>
+    .font-Montserrat {
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .mud-appbar {
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .header-container {
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .notification-menu {
+        cursor: pointer;
+        transition: transform 0.15s ease;
+    }
+
+    .notification-menu:hover {
+        transform: scale(1.05);
+    }
+
+    .custom-menu-container {
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .menu-dropdown {
+        border: 1px solid rgba(226, 232, 240, 0.8) !important;
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -4px rgba(0, 0, 0, 0.05) !important;
+        background-color: #ffffff !important;
+        border-radius: 12px !important;
+        padding: 6px !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .menu-item {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 600 !important;
+        font-size: 0.8rem !important;
+        color: #475569 !important;
+        border-radius: 8px !important;
+        padding: 10px 12px !important;
+        transition: all 0.2s ease !important;
+    }
+
+    .menu-item:hover {
+        background-color: #f1f5f9 !important;
+        color: #0c2b4c !important;
+    }
+
+    .menu-item svg {
+        color: #64748b !important;
+        transition: color 0.2s ease !important;
+    }
+
+    .menu-item:hover svg {
+        color: #0c2b4c !important;
+    }
+
+    .notification-popup {
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid rgba(226, 232, 240, 0.8) !important;
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.08) !important;
+        border-radius: 12px !important;
+        overflow: hidden;
+    }
+</style>
+
+<MudThemeProvider @ref="@_mudThemeProvider" Theme="@MyCustomTheme" IsDarkMode="false" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudLayout>
+
+    <MudAppBar Elevation="0" Style="@HeaderStyle" Dense=true>
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+        
+        <div class="flex items-center gap-2 ml-3">
+            <img src="https://static.wixstatic.com/media/909a91_87355b6e4cce4a23aaad428256b02b19~mv2.png" alt="Challenor Logo" style="height: 28px; width: auto;" />
+            <div style="width: 1px; height: 18px; background-color: #e2e8f0; margin: 0 10px;"></div>
+            <MudText Typo="Typo.h6" Class="font-Montserrat" Style="color: #0c2b4c; font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em;">@Configuration["SiteConfiguration:SiteName"]</MudText>
+        </div>
+
+        <MudSpacer />
+        @if (showlogin == true)
+        {
+            <AuthorizeView>
+                <Authorized>
+                    <div class="header-container flex items-center gap-4">
+                        @* Notification Menu *@
+                        <div class="notification-menu relative" @onclick="ToggleNotificationsMenu">
+                            <MudBadge Content="@UnreadNotifications.Count" Overlap="true" Class="mx-2 my-1" Color="Color.Error" Visible="@(UnreadNotifications.Count > 0)">
+                                <MudIcon Icon="@Icons.Material.Filled.Notifications" Color="Color.Inherit" Size="Size.Medium" />
+                            </MudBadge>
+                        </div>
+
+                        @if (isNotificationsMenuOpen)
+                        {
+                            <div class="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-2xl z-50 transform transition-all duration-300 border border-slate-200 notification-popup">
+                                <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                                    <h3 class="text-sm font-bold text-slate-800 font-Montserrat">Notifications (@UnreadNotifications.Count)</h3>
+    
+                                    @* Container for Action Buttons *@
+                                    <div class="flex items-center gap-1">
+                                        @if (UnreadNotifications.Count > 0)
+                                        {
+                                            <MudButton OnClick="MarkAllAsRead" Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Class="font-Montserrat font-bold text-xs">Mark Read</MudButton>
+                                        }
+                                        @* The New Close Button *@
+                                        <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="ToggleNotificationsMenu" Size="Size.Small" Color="Color.Default" />
+                                    </div>
+                                </div>
+
+                                <div class="max-h-96 overflow-y-auto divide-y divide-slate-100">
+                                    @if (Notifications.Count == 0)
+                                    {
+                                        <div class="p-6 text-center text-sm text-slate-400 font-medium font-Montserrat">No new notifications.</div>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var notification in Notifications)
+                                        {
+                                            <div @onclick="() => NavigateToNotification(notification)" class="@GetNotificationClass(notification)">
+                                                <div class="flex items-start space-x-3">
+                                                    <div class="flex-shrink-0 pt-1">
+                                                        <span class="@GetIconStyle(notification.Type)">
+                                                            @GetIcon(notification.Type)
+                                                        </span>
+                                                    </div>
+                                                    <div class="flex-grow font-Montserrat">
+                                                        <p class="text-xs font-bold @(notification.IsRead ? "text-slate-500" : "text-slate-800")">
+                                                            @notification.Title
+                                                        </p>
+                                                        <p class="text-[11px] text-slate-500 mt-0.5 leading-normal">
+                                                            @notification.DetailMessage
+                                                        </p>
+                                                        <p class="text-[9px] text-slate-400 font-medium mt-1">
+                                                            @notification.CreatedAt.ToShortTimeString() - @notification.CreatedAt.ToShortDateString()
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+
+                                <div class="p-2.5 border-t border-slate-100 text-center bg-slate-50/50">
+                                    <a href="/notifications/all" class="text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors font-Montserrat">
+                                        View All Notifications
+                                    </a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="custom-menu-container relative ml-2">
+                        <div class="menu-header flex items-center cursor-pointer gap-2 p-1 rounded-lg hover:bg-slate-100 transition-colors" @onclick="ToggleMenu">
+                            <MudAvatar Style="height:32px; width:32px; font-size:0.875rem; color: #0c2b4c; border-color: #0c2b4c; border-width: 2px; font-weight: 700; background-color: #f1f5f9;" Variant="Variant.Outlined">@Avatar</MudAvatar>
+                            <span class="user-name hidden sm:inline-block">
+                                <MudText Typo="Typo.body2" Style="color: #0c2b4c; font-weight: 700;" Class="pl-1 font-Montserrat">@_Name</MudText>
+                            </span>
+                            <svg class="menu-arrow @(isMenuOpen ? "open" : "") w-4 h-4 text-slate-500 transition-transform" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M16.59 8.59L12 13.17L7.41 8.59L6 10L12 16L18 10L16.59 8.59Z" fill="currentColor" />
+                            </svg>
+                        </div>
+
+                        @if (isMenuOpen)
+                        {
+                            <div class="menu-dropdown absolute right-0 mt-2 w-48 bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-1 flex flex-col">
+                                <div class="menu-item flex items-center gap-2.5 p-2 rounded-lg cursor-pointer text-slate-700 hover:bg-slate-50 transition-colors" @onclick="btnProfile">
+                                    <svg class="w-4.5 h-4.5 text-slate-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M12 12C14.7614 12 17 9.76142 17 7C17 4.23858 14.7614 2 12 2C9.23858 2 7 4.23858 7 7C7 9.76142 9.23858 12 12 12ZM12 14C8.68629 14 6 16.6863 6 20V22H18V20C18 16.6863 15.3137 14 12 14Z" fill="currentColor" />
+                                    </svg>
+                                    <span class="text-xs font-semibold font-Montserrat">Profile</span>
+                                </div>
+                                <div class="menu-item flex items-center gap-2.5 p-2 rounded-lg cursor-pointer text-slate-700 hover:bg-slate-50 transition-colors" @onclick="btnLogout">
+                                    <svg class="w-4.5 h-4.5 text-slate-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M17 16L21 12L17 8V11H9V13H17V16ZM15 20H5V4H15V6H13V6H7V18H13V18H15V20Z" fill="currentColor" />
+                                    </svg>
+                                    <span class="text-xs font-semibold font-Montserrat text-red-600">Logout</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                </Authorized>
+                <NotAuthorized>
+                    <MudButton Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Login" Color="Color.Primary" OnClick="@((e) => btnLogin())" Class="font-Montserrat font-bold">
+                        Login
+                    </MudButton>
+                </NotAuthorized>
+            </AuthorizeView>
+        }
+    </MudAppBar>
+
+    <MudDrawer id="nav-drawer" Class="pt-2" @bind-Open="_drawerOpen" Style="@HeaderStyleDrawer" ClipMode="DrawerClipMode.Always" Elevation="0">
+        <AuthorizeView>
+        </AuthorizeView>
+        <NavMenu />
+    </MudDrawer>
+    <MudMainContent class="min-h-screen flex flex-col bg-gray-100 text-gray-700">
+        <MudContainer MaxWidth="MaxWidth.Large">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private string _AvatarURL = "";
+    private string _Name = ""; // Cleared default
+    private string _Entity = "";
+    private string Avatar = "";
+    private string CurrentUserID; // Added to store UserID
+    private HubConnection? hubConnection;
+    private bool _drawerOpen = true;
+    private bool _isDarkMode = false;
+    private MudThemeProvider _mudThemeProvider;
+    string HeaderStyle = "background-color: #ffffff !important; border-bottom: 1px solid #e2e8f0 !important; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05) !important; color: #0c2b4c !important; height: 60px !important;";
+    string HeaderStyleDrawer = "background: linear-gradient(180deg, #0c2b4c 0%, #06192e 100%) !important; border-right: 1px solid #1e293b !important;";
+    private string themeName;
+    private bool showlogin = true;
+    private bool isMenuOpen = false;
+    private bool isNotificationsMenuOpen = false;
+
+    private List<NotificationItemDto> Notifications { get; set; } = new List<NotificationItemDto>();
+    private List<NotificationItemDto> UnreadNotifications => Notifications.Where(n => !n.IsRead).ToList();
+
+    private void ToggleMenu()
+    {
+        isMenuOpen = !isMenuOpen;
+    }
+
+    private void ToggleNotificationsMenu()
+    {
+        isNotificationsMenuOpen = !isNotificationsMenuOpen;
+    }
+
+    MudTheme MyCustomTheme = new MudTheme()
+    {
+        PaletteLight = new PaletteLight()
+        {
+            Primary = new MudColor("#0e6aba"),
+            White = new MudColor("#FFFFFF")
+        }
+    };
+
+    protected override void OnInitialized()
+    {
+        navigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        await InvokeAsync(async () =>
+        {
+            await CheckAuthAndRefresh();
+        });
+    }
+
+    private async Task CheckAuthAndRefresh()
+    {
+        try
+        {
+            cls_Auth _Auth = new cls_Auth(localStorage, authStateProvider, Configuration, _restClient);
+            await _Auth.SetAuthorizeHeader();
+        }
+        catch
+        {
+        }
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            cls_Auth _Auth = new cls_Auth(localStorage, authStateProvider, Configuration, _restClient);
+            await _Auth.SetAuthorizeHeader();
+
+            _isDarkMode = false;
+            // await _mudThemeProvider.WatchSystemPreference(OnSystemPreferenceChanged);
+
+            // Removed dynamic gradient color logic to keep corporate styling lock
+
+            // --- USER LOADING LOGIC ---
+            try
+            {
+                cls_Globals _clG = new cls_Globals();
+                string UsersName = await _clG.getLogedinClaim(authStateProvider, "Name");
+                string UserIdStr = await _clG.getLogedinClaim(authStateProvider, "UserID");
+
+
+                if (!string.IsNullOrEmpty(UserIdStr))
+                {
+                    CurrentUserID = UserIdStr;
+                    await _Auth.GetTokenAsync();
+                    await LoadNotifications();
+                    await ConnectToNotificationHub(CurrentUserID);
+                }
+
+
+                if (UsersName != null)
+                {
+                    string firstLetters = "";
+                    _Name = UsersName;
+                    foreach (var part in UsersName.Split(' '))
+                    {
+                        firstLetters += part.Substring(0, 1);
+                    }
+                    Avatar = firstLetters;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Error loading user data: " + ex.Message);
+            }
+       
+            StateHasChanged();
+        }
+    }
+
+    // --- NEW API METHODS ---
+
+   private async Task LoadNotifications()
+    {
+        // CHANGE 3: Check for empty string
+        if (string.IsNullOrEmpty(CurrentUserID)) return;
+
+        try
+        {
+            var request = new RestRequest($"Notifications/unread/{CurrentUserID}", Method.Get);
+            var response = await _restClient.ExecuteAsync<List<NotificationItemDto>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                Notifications = response.Data;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error loading notifications: " + ex.Message);
+        }
+    }
+
+    private async Task NavigateToNotification(NotificationItemDto notification)
+    {
+        // 1. Call API to mark as read
+        try
+        {
+            var request = new RestRequest($"Notifications/read/{notification.NotificationId}", Method.Put);
+            await _restClient.ExecuteAsync(request);
+
+            // 2. Update Local UI instantly
+            notification.IsRead = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error marking read: " + ex.Message);
+        }
+
+        // 3. Navigation
+        isNotificationsMenuOpen = false;
+        if (!string.IsNullOrEmpty(notification.TargetUrl))
+        {
+            navigationManager.NavigateTo(notification.TargetUrl);
+        }
+    }
+
+    private async Task MarkAllAsRead()
+    {
+        if (CurrentUserID == null) return;
+
+        try
+        {
+            var request = new RestRequest($"Notifications/read-all/{CurrentUserID}", Method.Put);
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                // Update local list
+                Notifications.ForEach(n => n.IsRead = true);
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error marking all read: " + ex.Message);
+        }
+    }
+
+    // --- END NEW API METHODS ---
+
+
+
+    private string GetNotificationClass(NotificationItemDto notification)
+    {
+        string baseClass = "flex cursor-pointer p-3 border-b dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-150";
+        if (!notification.IsRead)
+        {
+            baseClass += " bg-blue-50/50 dark:bg-blue-900/20";
+        }
+        return baseClass;
+    }
+
+    private string GetIconStyle(NotificationType type)
+    {
+        return type switch
+        {
+            NotificationType.ApplicationStatusUpdate => "p-1.5 rounded-full bg-green-500 text-white",
+            NotificationType.NewNote => "p-1.5 rounded-full bg-yellow-500 text-white",
+            NotificationType.SystemAlert => "p-1.5 rounded-full bg-red-500 text-white",
+            _ => "p-1.5 rounded-full bg-gray-500 text-white"
+        };
+    }
+
+    private RenderFragment GetIcon(NotificationType type) => builder =>
+    {
+        string iconPath = type switch
+        {
+            NotificationType.ApplicationStatusUpdate => Icons.Material.Filled.CheckCircle,
+            NotificationType.NewNote => Icons.Material.Filled.Chat,
+            NotificationType.SystemAlert => Icons.Material.Filled.Warning,
+            _ => Icons.Material.Filled.Info
+        };
+        builder.OpenComponent<MudIcon>(0);
+        builder.AddAttribute(1, "Icon", iconPath);
+        builder.AddAttribute(2, "Size", Size.Small);
+        builder.CloseComponent();
+    };
+
+    private async void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private Task OnSystemPreferenceChanged(bool newValue)
+    {
+        _isDarkMode = false;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async void DarkModeToggle()
+    {
+        await cookie.SetValue("DarkMode", _isDarkMode.ToString());
+        _isDarkMode = !_isDarkMode;
+    }
+
+    private readonly PaletteLight _lightPalette = new()
+    {
+        Primary = "#0e6aba",
+        AppbarBackground = "#023e68",
+        AppbarText = "#ffffff",
+        Background = "#f8fafc",
+        Surface = "#ffffff",
+        DrawerBackground = "#ffffff",
+        DrawerText = "#334155",
+        TextPrimary = "#0f172a",
+        TextSecondary = "#64748b",
+    };
+
+    private readonly PaletteDark _darkPalette = new()
+    {
+        Primary = "#3b82f6", // Blue 500
+        Surface = "#0f172a", // Slate 900
+        Background = "#020617", // Slate 950
+        BackgroundGray = "#0f172a",
+        AppbarBackground = "#1e293b", // Slate 800
+        AppbarText = "#f8fafc",
+        DrawerBackground = "#0f172a",
+        DrawerText = "#e2e8f0",
+        DrawerIcon = "#3b82f6",
+        TextPrimary = "#f8fafc",
+        TextSecondary = "#94a3b8",
+        ActionDefault = "#3b82f6",
+        Divider = "#1e293b",
+        LinesDefault = "#1e293b",
+        TableLines = "#1e293b",
+        OverlayLight = "#0f172a80",
+    };
+
+    public string DarkLightModeButtonIcon => _isDarkMode switch
+    {
+        true => Icons.Material.Rounded.AutoMode,
+        false => Icons.Material.Outlined.DarkMode,
+    };
+
+    async void btnLogout()
+    {
+        await ((CustomAuthenticationStateProvider)authStateProvider).MarkUserAsLoggedOut();
+        navigationManager.NavigateTo("/", true);
+    }
+
+    void btnLogin()
+    {
+        navigationManager.NavigateTo($"/Account/Login", true);
+    }
+    private async void btnProfile()
+    {
+        navigationManager.NavigateTo($"/Accounts/MyProfile/", true);
+    }
+
+    private async Task ConnectToNotificationHub(string userId)
+    {
+        try
+        {
+            // 1. Build the connection
+            // Make sure the URL matches your API URL + /hubs/notifications
+            // If your API is on localhost:5000, it is "http://localhost:5000/hubs/notifications"
+            var apiUrl = Configuration["SiteConfiguration:RESTConnection"]; // Or hardcode for testing
+
+            hubConnection = new HubConnectionBuilder()
+                .WithUrl($"{apiUrl}hubs/notifications")
+                .WithAutomaticReconnect()
+                .Build();
+
+            // 2. Define what happens when we receive a notification
+          hubConnection.On<NotificationItemDto>("ReceiveNotification", async (notification) =>
+            {
+                // 1. Log to Browser Console (F12) so you can SEE it arrive
+                Console.WriteLine($"[SignalR] RECEIVED: {notification.Title}");
+
+                // 2. Safety check: Initialize list if null
+                if (Notifications == null) Notifications = new List<NotificationItemDto>();
+
+                // 3. Add to list
+                Notifications.Insert(0, notification);
+                Snackbar.Add($"New Notification for Application: {notification.ApplicationId}", Severity.Warning);
+
+                // 4. Force UI Refresh on the Main Thread
+                await InvokeAsync(() =>
+                {
+                    StateHasChanged();
+                });
+            });
+
+            // 3. Start Connection
+            await hubConnection.StartAsync();
+
+            // 4. Join this User's specific Group
+            await hubConnection.SendAsync("JoinUserGroup", userId);
+
+            Console.WriteLine("SignalR Connected");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error connecting to SignalR: {ex.Message}");
+        }
+    }
+
+    // Dispose the connection when the user leaves
+    public async ValueTask DisposeAsync()
+    {
+        navigationManager.LocationChanged -= OnLocationChanged;
+        if (hubConnection is not null)
+        {
+            await hubConnection.DisposeAsync();
+        }
+    }
+}

@@ -1,0 +1,357 @@
+﻿@page "/MetaTemplates/AddEditTemplate/{MetaMessageID}"
+@using SMSWizard_Cloud.Components.Data
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using Syncfusion.Blazor.Inputs
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject MudBlazor.IDialogService Dialog
+@inject CloudService cloudService
+
+@if (@MetaMessageID == "NewTemplate")
+{
+    <title>Add New Template</title>
+    <MudText Align="Align.Center" Typo="Typo.h3">Add New Template</MudText>
+}
+else
+{
+    <title>Manage Template @MetaMessageID</title>
+    <MudText Align="Align.Center" Typo="Typo.h3">Manage Template @MetaMessageID</MudText>
+}
+
+
+<MudPaper Class="pa-3" Elevation="3">
+    <MudGrid Spacing="1">
+        <MudItem xs="12" lg="4">
+            <MudTextField Margin="_margin" Label="Name" Variant="Variant.Outlined"
+            @bind-Value="model.Name" For="@(() => model.Name)" />
+        </MudItem>
+
+        <MudFlexBreak />
+        <MudItem xs="12" lg="4">
+            <MudSelect Margin="_margin" @bind-Value="model.HeaderFormat" Label="Header Format" Variant="Variant.Outlined">
+                @foreach (var state in _HeaderFormats)
+                {
+                    <MudSelectItem Value="state">@state</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudText Typo="Typo.h6">Send PDF Document</MudText>
+            <SfUploader AutoUpload="false" AllowMultiple=true>
+                <UploaderEvents ValueChange="OnChange"></UploaderEvents>
+            </SfUploader>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudTextField Margin="_margin" Label="Header Text" Variant="Variant.Outlined"
+            @bind-Value="model.Header" For="@(() => model.Header)" />
+        </MudItem>
+        <MudFlexBreak />
+        <MudItem xs="12" lg="12">
+            <MudTextField Margin="_margin" Lines=3 Label="Body" Variant="Variant.Outlined"
+            @bind-Value="model.Body" For="@(() => model.Body)" />
+        </MudItem> <MudFlexBreak />
+        <MudItem xs="12" lg="12">
+            <MudTextField Margin="_margin" Label="Footer" Variant="Variant.Outlined"
+            @bind-Value="model.Footer" For="@(() => model.Footer)" />
+        </MudItem>
+        <MudFlexBreak />
+        <MudItem xs="12" lg="4">
+            <MudSelect Margin="_margin" @bind-Value="model.Category" Label="Category" Variant="Variant.Outlined">
+                @foreach (var state in _Category)
+                {
+                    <MudSelectItem Value="state">@state</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudFlexBreak />
+        <MudItem xs="12" lg="4">
+            <MudButton OnClick="Save" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Save Template</MudButton>
+            <MudButton OnClick="Cancel" Variant="Variant.Outlined" Color="Color.Warning" Class="mt-3">Cancel</MudButton>
+        </MudItem>
+    </MudGrid>
+
+</MudPaper>
+
+@code {
+    [Parameter]
+    public string? MetaMessageID { get; set; }
+    private Margin _margin = Margin.Dense;
+    MetaTemplates model = new MetaTemplates();
+
+    private readonly string[] _HeaderFormats =
+    {
+        "DOCUMENT", "TEXT"
+    };
+
+    private readonly string[] _Category =
+       {
+        "UTILITY", "MARKETING"
+    };
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if(MetaMessageID != "NewTemplate")
+            {
+                await GetItems();
+                StateHasChanged();
+            }
+            // clsGlobalVar.CloseDialog = false;
+            // await OpenDialogAsync();
+
+            //_timer.Enabled = true;
+        }
+    }
+
+    private async Task Save()
+    {
+        if (MetaMessageID == "NewTemplate")
+        {
+            await AddTemplate();
+        }
+        else
+        {
+            await UpdateTemplasteNew();
+        }
+    }
+
+    private async Task GetItems()
+    {
+        RestClientOptions options;
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetMetaTemplate?MetaMessageID=" + MetaMessageID);
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // request.AddHeader("Authorization", "Bearer " + @Configuration["SiteConfiguration:Token"]);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            // var MyMsg = new List<BO_ItemStores>();
+            // MyMsg = JsonConvert.DeserializeObject<List<BO_ItemStores>>(response.Content);
+            model = JsonConvert.DeserializeObject<MetaTemplates>(response.Content);
+            //clsGlobalVar.CloseDialog = true;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+
+        }
+    }
+
+
+
+    private async void OnChange(UploadChangeEventArgs args)
+    {
+
+        foreach (var file in args.Files)
+        {
+            DateTime d = DateTime.Now;
+            Guid g = Guid.NewGuid();
+
+            var path = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\documents\MessageTemplateSamples\" + g + file.FileInfo.Name;
+
+            //get local wwwroot path of application
+
+            var check = cloudService.GetPath(path);
+            //create new filestream into above path
+            FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+            //write the uploaded memorystream to file stream
+            //file.Stream.WriteTo(openFileStream);
+            await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+            openFileStream.Close();
+            //again open the filstream from that path
+            FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            //access the workbook from that filtestream
+            Byte[] bytes = File.ReadAllBytes(check);
+            String filebase64 = Convert.ToBase64String(bytes);
+
+            string url = "https://smswizard.challenorfinance.co.za/documents/chats/" + g + file.FileInfo.Name;
+
+            await InvokeAsync(StateHasChanged);
+        }
+
+
+    }
+
+    private async Task AddTemplate()
+    {
+        if (model.HeaderFormat == "TEXT")
+        {
+            string accessToken = "EAARarrFZCrM0BOZBySPWfggpBdqivseCnQC5af1oR7DMIKRgsn16FO7RdAHLTTdFLbiowMyETMkgPe95RrJZC3EgHZB2fqDwElZBhMNhHy6az0wq5PDJamkFYLk0VUPMKtkVUsyF19sZCHRJgXXKRsfXLzo3QC7xKH9hI7UaezG7S9fITOvzZCKIPbNjP0CAU7ltQIKIQZDZD";
+            string businessId = "1420259602661722";
+
+            MetaTextTemplate _MetaTaxtTemo = new MetaTextTemplate();
+
+            _MetaTaxtTemo.name = model.Name;
+            _MetaTaxtTemo.language = "en_US";
+            _MetaTaxtTemo.category = model.Category;
+            List<Components> _components = new List<Components>();
+            Components _Header = new Components();
+            _Header.format = model.HeaderFormat;
+            _Header.type = "HEADER";
+            _Header.text = model.Header;
+            _components.Add(_Header);
+            Components _body = new Components();
+            _body.type = "BODY";
+            _body.text = model.Body;
+            _components.Add(_body);
+            if (model.Footer != null)
+            {
+                Components _Footer = new Components();
+                _Footer.type = "FOOTER";
+                _Footer.text = model.Footer;
+                _components.Add(_Footer);
+            }
+            _MetaTaxtTemo.components = _components;
+
+
+
+
+
+            var client = new RestClient($"https://graph.facebook.com/v22.0/{businessId}/message_templates");
+            var request = new RestRequest("", Method.Post);
+            request.AddHeader("Authorization", $"Bearer {accessToken}");
+            request.AddHeader("Content-Type", "application/json");
+
+            request.AddJsonBody(JsonConvert.SerializeObject(_MetaTaxtTemo));
+
+            RestResponse response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Template Added Successfuly ");
+                navigationManager.NavigateTo($"/MetaTemplates", true);
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", response.Content);
+            }
+            // Console.WriteLine("Response: " + response.Content);
+
+        }
+
+    }
+
+    private async Task UpdateTemplate()
+    {
+        string accessToken = "EAARarrFZCrM0BOZBySPWfggpBdqivseCnQC5af1oR7DMIKRgsn16FO7RdAHLTTdFLbiowMyETMkgPe95RrJZC3EgHZB2fqDwElZBhMNhHy6az0wq5PDJamkFYLk0VUPMKtkVUsyF19sZCHRJgXXKRsfXLzo3QC7xKH9hI7UaezG7S9fITOvzZCKIPbNjP0CAU7ltQIKIQZDZD";
+        string businessId = "1420259602661722";
+        string templateId = MetaMessageID; // Existing template ID
+
+        var client = new RestClient($"https://graph.facebook.com/v22.0/{businessId}");
+        var request = new RestRequest($"message_templates/" + templateId, Method.Post);
+        request.AddHeader("Authorization", $"Bearer {accessToken}");
+        request.AddHeader("Content-Type", "application/json");
+
+        MetaTextTemplate _MetaTaxtTemo = new MetaTextTemplate();
+
+        _MetaTaxtTemo.name = model.Name;
+        _MetaTaxtTemo.language = "en_US";
+        _MetaTaxtTemo.category = model.Category;
+        List<Components> _components = new List<Components>();
+        Components _Header = new Components();
+        _Header.format = model.HeaderFormat;
+        _Header.type = "HEADER";
+        _Header.text = model.Header;
+        _components.Add(_Header);
+        Components _body = new Components();
+        _body.type = "BODY";
+        _body.text = model.Body;
+        _components.Add(_body);
+        if (model.Footer != null)
+        {
+            Components _Footer = new Components();
+            _Footer.type = "FOOTER";
+            _Footer.text = model.Footer;
+            _components.Add(_Footer);
+        }
+        _MetaTaxtTemo.components = _components;
+
+        request.AddJsonBody(JsonConvert.SerializeObject(_MetaTaxtTemo));
+
+        RestResponse response = await client.ExecuteAsync(request);
+        if (response.IsSuccessful)
+        {
+            await js.InvokeVoidAsync("alert", "Template Updated Successfuly ");
+            navigationManager.NavigateTo($"/MetaTemplates", true);
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", response.Content);
+        }
+
+    }
+
+    private async Task Cancel()
+    {
+        navigationManager.NavigateTo($"/MetaTemplates", true);
+    }
+
+    private async Task UpdateTemplasteNew()
+    {
+        MetaTextTemplate _MetaTaxtTemo = new MetaTextTemplate();
+
+        _MetaTaxtTemo.name = model.Name;
+        _MetaTaxtTemo.language = "en_US";
+        _MetaTaxtTemo.category = model.Category;
+        List<Components> _components = new List<Components>();
+        Components _Header = new Components();
+        _Header.format = model.HeaderFormat;
+        _Header.type = "HEADER";
+        _Header.text = model.Header;
+        _components.Add(_Header);
+        Components _body = new Components();
+        _body.type = "BODY";
+        _body.text = model.Body;
+        _components.Add(_body);
+        if (model.Footer != null)
+        {
+            Components _Footer = new Components();
+            _Footer.type = "FOOTER";
+            _Footer.text = model.Footer;
+            _components.Add(_Footer);
+        }
+        _MetaTaxtTemo.components = _components;
+
+
+      await  UpdateTemplateAsync("EAARarrFZCrM0BOZBySPWfggpBdqivseCnQC5af1oR7DMIKRgsn16FO7RdAHLTTdFLbiowMyETMkgPe95RrJZC3EgHZB2fqDwElZBhMNhHy6az0wq5PDJamkFYLk0VUPMKtkVUsyF19sZCHRJgXXKRsfXLzo3QC7xKH9hI7UaezG7S9fITOvzZCKIPbNjP0CAU7ltQIKIQZDZD", MetaMessageID, JsonConvert.SerializeObject(_MetaTaxtTemo));
+    }
+
+    public static async Task<string> UpdateTemplateAsync(string accessToken, string templateId, string updatedTemplate)
+    {
+        var client = new RestClient("https://graph.facebook.com/v22.0/"); // Or your chosen API version
+
+        var request = new RestRequest($"{templateId}/messages/templates", Method.Post);
+        request.AddHeader("Authorization", $"Bearer {accessToken}");
+        request.AddHeader("Content-Type", "application/json");
+
+        // Prepare the JSON payload for the update
+        var jsonPayload = new Dictionary<string, string> { { "data", updatedTemplate } };
+        request.AddJsonBody(jsonPayload);
+
+        RestResponse response = await client.ExecuteAsync(request);
+
+        if (response.IsSuccessful)
+        {
+            // Template update was successful
+            return $"Template updated successfully. {response.Content}"; // Or return response.Content for debug
+        }
+        else
+        {
+            // Handle errors
+            return $"Error updating template: {response.Content}";
+        }
+    }
+
+}
+

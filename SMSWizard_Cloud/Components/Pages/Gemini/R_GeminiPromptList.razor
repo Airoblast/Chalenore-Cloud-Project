@@ -1,0 +1,177 @@
+﻿@page "/gemini-prompts"
+
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .header-caption {
+        color: #4B5563;
+    }
+
+    .btn-wizard-primary {
+        background-color: var(--color-primary-wizard);
+        color: white;
+    }
+
+        .btn-wizard-primary:hover {
+            opacity: 0.9;
+        }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">GEMINI PROMPT MANAGEMENT</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Manage system instructions and prompts for the AI.
+        </p>
+    </div>
+
+    <!-- Add New Button -->
+    <div class="max-w-7xl mx-auto mb-4 flex justify-end">
+        <button @onclick="NavigateToAdd" class="btn-wizard-primary px-5 py-2 text-base font-semibold rounded-lg shadow-md transition-colors">
+            + Add New Prompt
+        </button>
+    </div>
+
+    <!-- DevExpress Grid for Prompts -->
+    <div class="bg-white rounded-xl shadow-lg overflow-hidden max-w-7xl mx-auto">
+        <DxGrid Data="@prompts"
+                AllowSort="true"
+                ShowSearchBox="true"
+                PageSize="10">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(GeminiPrompt.PromptKey)" MinWidth="150">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Prompt Key
+                        </span>
+                    </HeaderCaptionTemplate>
+                </DxGridDataColumn>
+
+                <DxGridDataColumn FieldName="@nameof(GeminiPrompt.Description)" MinWidth="300">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Description
+                        </span>
+                    </HeaderCaptionTemplate>
+                </DxGridDataColumn>
+
+                <DxGridCommandColumn NewButtonVisible="false" Width="120px">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Actions
+                        </span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var prompt = (GeminiPrompt)context.DataItem;
+                            <button @onclick="() => NavigateToEdit(prompt.PromptKey)" class="text-blue-600 hover:text-blue-900 transition-colors duration-200">
+                                Edit
+                            </button>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridCommandColumn>
+            </Columns>
+        </DxGrid>
+    </div>
+</div>
+
+@code {
+    private List<GeminiPrompt> prompts = new List<GeminiPrompt>();
+    private RestClient _restClient;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!sessionState.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options = new RestClientOptions(serverUrl + "");
+        _restClient = new RestClient(options);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Value.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+        await LoadPrompts();
+    }
+
+    private async Task LoadPrompts()
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                navigationManager.NavigateTo("/account/login");
+                return;
+            }
+
+            var request = new RestRequest("/GetAllPrompts", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                prompts = JsonConvert.DeserializeObject<List<GeminiPrompt>>(response.Content);
+            }
+            else
+            {
+                Console.WriteLine($"Error fetching prompts: {response.ErrorMessage}");
+                prompts = new List<GeminiPrompt>(); // Ensure list is not null
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Exception in LoadPrompts: {ex.Message}");
+        }
+    }
+
+    private void NavigateToEdit(string promptKey)
+    {
+        navigationManager.NavigateTo($"/wizard/gemini-prompts/edit/{promptKey}");
+    }
+
+    private void NavigateToAdd()
+    {
+        navigationManager.NavigateTo("/wizard/gemini-prompts/add");
+    }
+}

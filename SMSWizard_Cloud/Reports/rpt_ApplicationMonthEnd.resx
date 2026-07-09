@@ -1,0 +1,190 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="customSqlQuery1.Sql" xml:space="preserve">
+    <value>WITH NormalizedPWords AS (
+    SELECT 
+        ID, PName, CellNo, Role,
+        CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode
+    FROM dbo.PWords
+),
+UserHierarchyPaths AS (
+    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, 0 AS Level
+    FROM NormalizedPWords
+    UNION ALL
+    SELECT uhp.StartUserID, parent.ID, parent.Role, uhp.Level + 1
+    FROM UserHierarchyPaths uhp
+    INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+    INNER JOIN NormalizedPWords parent ON uh.ParentID = parent.ID
+    WHERE uhp.CurrentRole &lt;&gt; 'Rep' AND uhp.Level &lt; 10
+),
+HierarchyMap AS (
+    SELECT 
+        StartUserID,
+        MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS DealerID
+    FROM UserHierarchyPaths
+    GROUP BY StartUserID
+),
+BaseData AS (
+    SELECT 
+        ad.ApplicationID,
+        ad.MonthEnd,
+        ISNULL(ad.FinalLoanAmount, 0) AS FinalLoanAmount, 
+        hm.DealerID,
+        -- CAPTURED: 1 for every row assigned to this financial period
+        1 AS IsCaptured,
+        -- PAID OUT: Count as 1 if the status is Approved (A)
+        CASE 
+            WHEN ad.Appr_Decl IN ('Approved', 'A') THEN 1 
+            ELSE 0 
+        END AS IsPaidOut
+    FROM ApplicationData ad
+    LEFT JOIN NormalizedPWords startingUser ON CAST(ad.Dealer_code AS VARCHAR(50)) = startingUser.ActiveCode
+    LEFT JOIN HierarchyMap hm ON startingUser.ID = hm.StartUserID
+    WHERE ad.Firstname1 &lt;&gt; 'Test' 
+      AND ad.MonthEnd IS NOT NULL
+      -- FILTER: Matches the last 4 characters of 'MM-YYYY' to our variable
+      AND RIGHT(ad.MonthEnd, 4) = @TargetYear
+)
+
+SELECT 
+    MonthEnd,
+    -- 1. Total Rand value paid out
+    SUM(CASE WHEN IsPaidOut = 1 THEN FinalLoanAmount ELSE 0 END) AS TotalRandValuePaidOut,
+    
+    -- 2. Number of applications captured (Total volume for the month)
+    SUM(IsCaptured) AS NumberOfApplicationsCaptured,
+    
+    -- 3. No. of Stores submitting Applications
+    COUNT(DISTINCT DealerID) AS StoresSubmittingApplications,
+    
+    -- 4. Number of applications paid out
+    SUM(IsPaidOut) AS NumberOfApplicationsPaidOut,
+    
+    -- 5. Number of active stores (Stores with at least one approved deal)
+    COUNT(DISTINCT CASE WHEN IsPaidOut = 1 THEN DealerID END) AS NumberOfActiveStores
+
+FROM BaseData
+GROUP BY MonthEnd
+ORDER BY RIGHT(MonthEnd, 4) DESC, LEFT(MonthEnd, 2) DESC;</value>
+  </data>
+  <data name="sqlDataSource1.ResultSchemaSerializable" xml:space="preserve">
+    <value>PERhdGFTZXQgTmFtZT0ic3FsRGF0YVNvdXJjZTEiPjxWaWV3IE5hbWU9IlF1ZXJ5Ij48RmllbGQgTmFtZT0iTW9udGhFbmQiIFR5cGU9IlN0cmluZyIgLz48RmllbGQgTmFtZT0iVG90YWxSYW5kVmFsdWVQYWlkT3V0IiBUeXBlPSJEZWNpbWFsIiAvPjxGaWVsZCBOYW1lPSJOdW1iZXJPZkFwcGxpY2F0aW9uc0NhcHR1cmVkIiBUeXBlPSJJbnQzMiIgLz48RmllbGQgTmFtZT0iU3RvcmVzU3VibWl0dGluZ0FwcGxpY2F0aW9ucyIgVHlwZT0iSW50MzIiIC8+PEZpZWxkIE5hbWU9Ik51bWJlck9mQXBwbGljYXRpb25zUGFpZE91dCIgVHlwZT0iSW50MzIiIC8+PEZpZWxkIE5hbWU9Ik51bWJlck9mQWN0aXZlU3RvcmVzIiBUeXBlPSJJbnQzMiIgLz48L1ZpZXc+PC9EYXRhU2V0Pg==</value>
+  </data>
+</root>

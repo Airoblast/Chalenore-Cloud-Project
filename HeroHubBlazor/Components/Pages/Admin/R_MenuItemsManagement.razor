@@ -1,0 +1,500 @@
+@page "/Admin/MenuItems"
+
+@using SharedModels.Model
+@using HeroHubBlazor.Components.Data
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using HeroHubBlazor.Components.Scripts
+
+@inject RbacService RbacService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Menu Items Management</title>
+
+<div class="menu-management-container select-none">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Page Header -->
+        <div class="page-header flex flex-col md:flex-row md:items-center md:justify-between pb-6 mb-8 border-b-2 border-slate-200">
+            <div>
+                <h1 class="page-title text-2xl font-black text-slate-800 tracking-tight">Navigation Menu Management</h1>
+                <p class="page-subtitle text-sm font-medium text-slate-500 mt-1">Configure and sequence system navigation tree nodes and sub-menus.</p>
+            </div>
+            <div>
+                <button type="button" @onclick="PrepareAddNew"
+                        class="btn-primary-action flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider py-2.5 px-6 rounded-xl transition-all duration-200 cursor-pointer">
+                    <i class="material-icons text-base">add</i>
+                    <span>Add Menu Item</span>
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-emerald-250 bg-emerald-50 text-emerald-850 flex items-center gap-3 transition-all duration-300">
+                <i class="material-icons text-emerald-500">check_circle</i>
+                <span class="text-xs font-bold">@successMessage</span>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-rose-250 bg-rose-50 text-rose-850 flex items-center gap-3 transition-all duration-300">
+                <i class="material-icons text-rose-500">error</i>
+                <span class="text-xs font-bold">@errorMessage</span>
+            </div>
+        }
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Left Side: Menu Tree List -->
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="bg-slate-50/70 border-b border-slate-200 px-5 py-4 flex items-center justify-between">
+                        <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Navigation Tree Structure</h3>
+                        <span class="text-[10px] font-extrabold uppercase tracking-wide bg-slate-200 text-slate-650 px-2.5 py-0.5 rounded-full">
+                            @flatMenuItems.Count Nodes
+                        </span>
+                    </div>
+
+                    <div class="p-6 space-y-4 max-h-[600px] overflow-y-auto">
+                        @if (menuTree == null)
+                        {
+                            <div class="flex flex-col items-center justify-center py-12">
+                                <span class="w-8 h-8 border-4 border-slate-250 border-t-yellow-400 rounded-full animate-spin mb-3"></span>
+                                <p class="text-xs text-slate-400 font-bold">Loading menus...</p>
+                            </div>
+                        }
+                        else if (!menuTree.Any())
+                        {
+                            <p class="text-xs text-slate-400 py-8 text-center font-bold">No menu items found. Click 'Add Menu Item' to start.</p>
+                        }
+                        else
+                        {
+                            @foreach (var parent in menuTree)
+                            {
+                                <div class="p-3 border border-slate-100 bg-slate-50/30 rounded-xl space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-3">
+                                            @if (!string.IsNullOrEmpty(parent.Icon))
+                                            {
+                                                <i class="material-icons text-lg text-slate-500">@parent.Icon</i>
+                                            }
+                                            <div>
+                                                <h4 class="text-xs font-black text-slate-850 uppercase tracking-wide flex items-center gap-1.5">
+                                                    @parent.Title
+                                                </h4>
+                                                @if (!string.IsNullOrEmpty(parent.Route))
+                                                {
+                                                    <span class="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded mt-0.5 inline-block">@parent.Route</span>
+                                                }
+                                                <span class="text-[9px] font-bold text-slate-400 block mt-0.5">Order: @parent.DisplayOrder</span>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-2">
+                                            <button type="button" @onclick="() => EditItem(parent)"
+                                                    class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer">
+                                                <i class="material-icons text-base">edit</i>
+                                            </button>
+                                            <button type="button" @onclick="() => ConfirmDelete(parent)"
+                                                    class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer">
+                                                <i class="material-icons text-base">delete</i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    @if (parent.Children != null && parent.Children.Any())
+                                    {
+                                        <div class="pl-6 border-l-2 border-slate-200/50 space-y-2 mt-2 ml-2.5">
+                                            @foreach (var child in parent.Children)
+                                            {
+                                                <div class="flex items-center justify-between p-2 bg-white rounded-lg border border-slate-100">
+                                                    <div class="flex items-center gap-2.5">
+                                                        @if (!string.IsNullOrEmpty(child.Icon))
+                                                        {
+                                                            <i class="material-icons text-base text-slate-400">@child.Icon</i>
+                                                        }
+                                                        <div>
+                                                            <span class="text-xs font-bold text-slate-750">@child.Title</span>
+                                                            @if (!string.IsNullOrEmpty(child.Route))
+                                                            {
+                                                                <span class="text-[10px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded ml-2">@child.Route</span>
+                                                            }
+                                                            <span class="text-[9px] font-bold text-slate-400 block mt-0.5">Order: @child.DisplayOrder</span>
+                                                        </div>
+                                                    </div>
+                                                    <div class="flex items-center gap-1.5">
+                                                        <button type="button" @onclick="() => EditItem(child)"
+                                                                class="p-1.5 rounded-lg text-slate-450 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer">
+                                                            <i class="material-icons text-base">edit</i>
+                                                        </button>
+                                                        <button type="button" @onclick="() => ConfirmDelete(child)"
+                                                                class="p-1.5 rounded-lg text-slate-450 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer">
+                                                            <i class="material-icons text-base">delete</i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Side: Edit/Add Form -->
+            <div class="lg:col-span-1">
+                @if (isFormVisible)
+                {
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+                        <div class="flex items-center justify-between pb-3 border-b border-slate-150">
+                            <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">
+                                @(editableItem.MenuItemID == 0 ? "Add New Menu Node" : "Edit Menu Node")
+                            </h3>
+                            <button type="button" @onclick="CloseForm" class="text-slate-400 hover:text-slate-650 focus:outline-none cursor-pointer">
+                                <i class="material-icons">close</i>
+                            </button>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-black uppercase tracking-wide text-slate-500 mb-1.5">Title <span class="text-rose-500">*</span></label>
+                                <input type="text" @bind-value="editableItem.Title" class="form-input-custom" placeholder="e.g. Inprogress Deals" />
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-black uppercase tracking-wide text-slate-500 mb-1.5">Route/URL <span class="text-[10px] font-normal text-slate-450 normal-case ml-2">(Optional for parent menus)</span></label>
+                                <input type="text" @bind-value="editableItem.Route" class="form-input-custom" placeholder="e.g. /applications/inprogress" />
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-black uppercase tracking-wide text-slate-500 mb-1.5">Icon <span class="text-[10px] font-normal text-slate-450 normal-case ml-2">(Google Material icon name, optional)</span></label>
+                                <input type="text" @bind-value="editableItem.Icon" class="form-input-custom" placeholder="e.g. home, rule, paid" />
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-black uppercase tracking-wide text-slate-500 mb-1.5">Parent Menu <span class="text-[10px] font-normal text-slate-450 normal-case ml-2">(Optional for nested items)</span></label>
+                                <select @bind="selectedParentIdString" class="form-select-custom">
+                                    <option value="">No Parent (Root Item)</option>
+                                    @foreach (var parent in flatMenuItems.Where(m => m.ParentID == null && m.MenuItemID != editableItem.MenuItemID))
+                                    {
+                                        <option value="@parent.MenuItemID">@parent.Title</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-black uppercase tracking-wide text-slate-500 mb-1.5">Display Order <span class="text-rose-500">*</span></label>
+                                <input type="number" @bind-value="editableItem.DisplayOrder" class="form-input-custom" min="0" />
+                            </div>
+                        </div>
+
+                        <div class="flex gap-3 pt-3">
+                            <button type="button" @onclick="CloseForm"
+                                    class="w-1/2 text-center text-xs font-bold uppercase tracking-wider py-2.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all cursor-pointer">
+                                Cancel
+                            </button>
+                            <button type="button" @onclick="SaveItem" disabled="@isSaving"
+                                    class="w-1/2 text-center text-xs font-bold uppercase tracking-wider py-2.5 rounded-xl btn-primary-action transition-all cursor-pointer disabled:opacity-50">
+                                @(isSaving ? "Saving..." : "Save")
+                            </button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center py-20 px-4 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 text-center">
+                        <i class="material-icons text-3xl text-slate-450 mb-3">create</i>
+                        <span class="text-xs font-bold text-slate-650">No Selection</span>
+                        <p class="text-[11px] text-slate-450 mt-1 max-w-[200px] leading-normal">
+                            Click 'Add Menu Item' or click the edit icon on any list item to begin configuring.
+                        </p>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .menu-management-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        border: none !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.15) !important;
+        transition: all 0.2s !important;
+    }
+
+    .btn-primary-action:hover:not(:disabled) {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .form-input-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        outline: none !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+
+    .form-input-custom:focus {
+        border-color: #0c2b4c !important;
+        box-shadow: 0 0 0 3px rgba(12, 43, 76, 0.12) !important;
+    }
+
+    .form-select-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        outline: none !important;
+        background-color: #ffffff !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+
+    .form-select-custom:focus {
+        border-color: #0c2b4c !important;
+        box-shadow: 0 0 0 3px rgba(12, 43, 76, 0.12) !important;
+    }
+</style>
+
+@code {
+    private List<MenuItemDto> flatMenuItems = new();
+    private List<MenuItemDto> menuTree = new();
+
+    private MenuItemDto editableItem = new();
+    private string selectedParentIdString = string.Empty;
+
+    private bool isFormVisible = false;
+    private bool isSaving = false;
+
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Enforce Admin/Support claims check
+            cls_Globals _cls = new cls_Globals();
+            string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+            if (role != "Admin" && role != "Support")
+            {
+                Navigation.NavigateTo("/", true);
+                return;
+            }
+
+            await LoadDataAsync();
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        try
+        {
+            flatMenuItems = await RbacService.GetAllMenuItemsAsync();
+            BuildTree();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading navigation items: {ex.Message}";
+        }
+        StateHasChanged();
+    }
+
+    private void BuildTree()
+    {
+        var lookup = flatMenuItems.ToDictionary(i => i.MenuItemID);
+        var rootItems = new List<MenuItemDto>();
+
+        foreach (var item in flatMenuItems)
+        {
+            item.Children = new List<MenuItemDto>(); // Reset references
+        }
+
+        foreach (var item in flatMenuItems)
+        {
+            if (item.ParentID.HasValue && lookup.TryGetValue(item.ParentID.Value, out var parent))
+            {
+                parent.Children.Add(item);
+            }
+            else
+            {
+                rootItems.Add(item);
+            }
+        }
+
+        foreach (var item in flatMenuItems)
+        {
+            item.Children = item.Children.OrderBy(c => c.DisplayOrder).ToList();
+        }
+        menuTree = rootItems.OrderBy(i => i.DisplayOrder).ToList();
+    }
+
+    private void PrepareAddNew()
+    {
+        editableItem = new MenuItemDto { DisplayOrder = flatMenuItems.Count + 1 };
+        selectedParentIdString = string.Empty;
+        isFormVisible = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private void EditItem(MenuItemDto item)
+    {
+        editableItem = new MenuItemDto
+        {
+            MenuItemID = item.MenuItemID,
+            Title = item.Title,
+            Route = item.Route,
+            Icon = item.Icon,
+            ParentID = item.ParentID,
+            DisplayOrder = item.DisplayOrder
+        };
+        selectedParentIdString = item.ParentID.HasValue ? item.ParentID.Value.ToString() : string.Empty;
+        isFormVisible = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private void CloseForm()
+    {
+        isFormVisible = false;
+        editableItem = new MenuItemDto();
+    }
+
+    private async Task SaveItem()
+    {
+        if (string.IsNullOrEmpty(editableItem.Title))
+        {
+            errorMessage = "Title is required.";
+            return;
+        }
+
+        isSaving = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        if (string.IsNullOrEmpty(selectedParentIdString))
+        {
+            editableItem.ParentID = null;
+        }
+        else if (long.TryParse(selectedParentIdString, out var pId))
+        {
+            editableItem.ParentID = pId;
+        }
+
+        try
+        {
+            if (editableItem.MenuItemID == 0)
+            {
+                long newId = await RbacService.CreateMenuItemAsync(editableItem);
+                if (newId > 0)
+                {
+                    successMessage = $"Successfully created menu item '{editableItem.Title}'!";
+                    isFormVisible = false;
+                }
+                else
+                {
+                    errorMessage = "Failed to create menu item. Please check server logs.";
+                }
+            }
+            else
+            {
+                bool success = await RbacService.UpdateMenuItemAsync(editableItem);
+                if (success)
+                {
+                    successMessage = $"Successfully updated menu item '{editableItem.Title}'!";
+                    isFormVisible = false;
+                }
+                else
+                {
+                    errorMessage = "Failed to update menu item. Please check server logs.";
+                }
+            }
+
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An error occurred while saving: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ConfirmDelete(MenuItemDto item)
+    {
+        bool confirmed = await js.InvokeAsync<bool>("confirm", $"Are you sure you want to delete the menu item '{item.Title}'? This will also remove any nested sub-menus!");
+        if (!confirmed) return;
+
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+
+        try
+        {
+            bool success = await RbacService.DeleteMenuItemAsync(item.MenuItemID);
+            if (success)
+            {
+                successMessage = $"Successfully deleted menu item '{item.Title}'!";
+                isFormVisible = false;
+                await LoadDataAsync();
+            }
+            else
+            {
+                errorMessage = "Failed to delete menu item.";
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An error occurred while deleting: {ex.Message}";
+            StateHasChanged();
+        }
+    }
+}

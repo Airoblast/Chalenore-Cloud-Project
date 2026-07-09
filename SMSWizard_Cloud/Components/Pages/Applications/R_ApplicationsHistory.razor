@@ -1,0 +1,148 @@
+@page "/wizard/applications-history"
+
+@using System
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.Model
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Applications History</title>
+
+<MudText Align="Align.Center" Typo="Typo.h3" Class="my-4">Applications History</MudText>
+
+<MudGrid Justify="Justify.Center" Class="pa-4">
+    <MudItem xs="12" lg="10">
+        <MudCard Elevation="3" Class="pa-4">
+            <MudDataGrid @ref="DataGrid" 
+                         Dense="true" 
+                         Filterable="true" 
+                         T="ApplicationHistoryDto" 
+                         Items="@AllApplications" 
+                         Hover="true"
+                         QuickFilter="@_quickFilter">
+                <ToolBarContent>
+                    <MudText Typo="Typo.h6">All Processed Applications</MudText>
+                    <MudSpacer />
+                    <MudTextField @bind-Value="_searchString" 
+                                  Placeholder="Search by ID, Dealer, or Status..." 
+                                  Adornment="Adornment.Start" 
+                                  AdornmentIcon="@Icons.Material.Filled.Search" 
+                                  IconSize="Size.Medium" 
+                                  Class="mt-0" />
+                </ToolBarContent>
+                <Columns>
+                    <PropertyColumn Property="@(item => item.ApplicationId)" Title="Application ID" />
+                    <PropertyColumn Property="@(item => item.DealerCode)" Title="Dealer Code" />
+                    <PropertyColumn Property="@(item => item.Status)" Title="Status">
+                        <CellTemplate Context="cellContext">
+                            @{
+                                var status = cellContext.Item.Status;
+                                var color = status switch
+                                {
+                                    "Approved" => Color.Success,
+                                    "Declined" => Color.Error,
+                                    "Cancelled" => Color.Dark,
+                                    _ => Color.Warning
+                                };
+                                <MudChip T="string" Color="color" Size="Size.Small" Variant="Variant.Text">@status</MudChip>
+                            }
+                        </CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="@(item => item.Reason)" Title="Reason" />
+                    <TemplateColumn CellClass="d-flex justify-end">
+                        <CellTemplate Context="CellTemp">
+                            <MudButton Size="@Size.Small" 
+                                       Variant="@Variant.Filled" 
+                                       Color="@Color.Primary" 
+                                       OnClick="@(() => ViewDetails(CellTemp.Item.ApplicationId.ToString()))">
+                                View Application
+                            </MudButton>
+                        </CellTemplate>
+                    </TemplateColumn>
+                </Columns>
+                <PagerContent>
+                    <MudDataGridPager T="ApplicationHistoryDto" />
+                </PagerContent>
+            </MudDataGrid>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private MudDataGrid<ApplicationHistoryDto> DataGrid;
+    private List<ApplicationHistoryDto> AllApplications = new List<ApplicationHistoryDto>();
+    private string _searchString = "";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await LoadApplications();
+            StateHasChanged();
+        }
+    }
+
+    private Func<ApplicationHistoryDto, bool> _quickFilter => x =>
+    {
+        if (string.IsNullOrWhiteSpace(_searchString))
+            return true;
+
+        if (x.ApplicationId.ToString().Contains(_searchString, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if ((x.DealerCode ?? "").Contains(_searchString, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if ((x.Status ?? "").Contains(_searchString, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if ((x.Reason ?? "").Contains(_searchString, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return false;
+    };
+
+    private async Task LoadApplications()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetApplicationsHistory");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await client.GetAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                AllApplications = JsonConvert.DeserializeObject<List<ApplicationHistoryDto>>(response.Content) ?? new List<ApplicationHistoryDto>();
+            }
+        }
+        catch
+        {
+            AllApplications = new List<ApplicationHistoryDto>();
+        }
+    }
+
+    private void ViewDetails(string appId)
+    {
+        navigationManager.NavigateTo($"/wizard/application-steps/{appId}", true);
+    }
+}

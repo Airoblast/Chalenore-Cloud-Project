@@ -1,0 +1,188 @@
+﻿@page "/application-logs/{ApplicationId:int}"
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+
+@inject IConfiguration Configuration
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-gradient-header {
+        /* Solid Deep Royal Blue header */
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5); /* For visibility */
+    }
+
+    .log-badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-weight: 600;
+        font-size: 0.75rem;
+        display: inline-block;
+    }
+
+    /* Using Wizard Primary Blue for Log Status */
+    .log-badge-status {
+        background-color: #dbeafe; /* light blue */
+        color: var(--color-primary-wizard);
+    }
+
+    /* Using Wizard Accent Yellow for Notes */
+    .log-badge-note {
+        background-color: #fef3c7; /* light yellow */
+        color: #b45309; /* dark orange/brown for contrast */
+    }
+
+    .log-badge-system {
+        background-color: #fee2e2; /* light red */
+        color: #b91c1c; /* dark red */
+    }
+
+    .header-caption {
+        color: #4B5563; /* Default gray text for table headers */
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Application Logs</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Timeline of all history and notes for Application ID: @ApplicationId
+        </p>
+    </div>
+
+    <div class="mb-6 max-w-7xl mx-auto">
+        <button @onclick="GoBack" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+            <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+            Back to Applications
+        </button>
+    </div>
+
+    @if (Logs == null)
+    {
+        <p class="text-center text-gray-600 dark:text-gray-400">Loading application logs...</p>
+    }
+    else if (!Logs.Any())
+    {
+        <p class="text-center text-gray-600 dark:text-gray-400">No history logs found for this application.</p>
+    }
+    else
+    {
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden max-w-7xl mx-auto">
+            <DxGrid Data="@Logs" AllowSort="true" ShowFilterRow="true" ShowSearchBox="true" PageSize="10">
+                <Columns>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.DateLogged)" DisplayFormat="G">
+                        <HeaderCaptionTemplate><span class="header-caption">Date/Time</span></HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.LoggedByUserName)">
+                        <HeaderCaptionTemplate><span class="header-caption">Logged By</span></HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.LogType)">
+                        <HeaderCaptionTemplate><span class="header-caption">Type</span></HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            @{
+                                var log = (ApplicationLogDto)context.DataItem;
+                                <span class="@GetLogBadgeClass(log.LogType)">
+                                    @log.LogType
+                                </span>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.LogDetails)" MinWidth="300">
+                        <HeaderCaptionTemplate><span class="header-caption">Details</span></HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+                </Columns>
+            </DxGrid>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int ApplicationId { get; set; }
+
+    private List<ApplicationLogDto> Logs { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        await GetApplicationLogs();
+    }
+    private async Task GoBack()
+    {
+        // Navigate to a higher-level dashboard. Change "/" if your dashboard is elsewhere.
+        //navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationId}");
+        await js.InvokeVoidAsync("history.back");
+    }
+    private async Task GetApplicationLogs()
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            // Assuming your base URL is configured in _restClient
+            RestClientOptions options;
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "");
+            var request = new RestRequest($"GetApplicationLogs/{ApplicationId}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var client = new RestClient(options);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                Logs = JsonConvert.DeserializeObject<List<ApplicationLogDto>>(response.Content);
+            }
+            else
+            {
+                // Handle API error or 404 (e.g., set Logs to empty list or log the error)
+                Logs = new List<ApplicationLogDto>();
+                // You can add logic to display a toast/message for the user here
+            }
+        }
+        catch (Exception ex)
+        {
+            Logs = new List<ApplicationLogDto>();
+            // Log exception here
+        }
+    }
+
+
+
+    private string GetLogBadgeClass(string logType)
+    {
+        return logType?.ToLowerInvariant() switch
+        {
+            "status change" => "log-badge log-badge-status",
+            "note" => "log-badge log-badge-note",
+            "system event" => "log-badge log-badge-system",
+            _ => "log-badge",
+        };
+    }
+}

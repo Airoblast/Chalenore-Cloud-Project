@@ -1,0 +1,15 @@
+﻿.blur {
+    backdrop-filter: blur(10px);
+}
+
+.dialog-background {
+    background-color: transparent;
+}
+
+.dialog-background-title {
+    background: #8ba7c4;
+}
+
+.dialog-background-surface {
+    background: rgb(from var(--mud-palette-surface) r g b / 75%);
+}

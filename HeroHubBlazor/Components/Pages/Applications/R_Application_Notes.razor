@@ -1,0 +1,439 @@
+@page "/Application-notes/{ApplicationID}"
+
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject RestClient _restClient
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Application Notes</title>
+
+<div class="notes-container">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6">
+        <!-- Header Section with Title -->
+        <div class="page-header">
+            <h1 class="page-title">Application Notes</h1>
+            <p class="page-subtitle">Communication between the consultant and the vetting department.</p>
+        </div>
+
+        <div class="mb-6">
+            <button @onclick="GoBack" class="btn-back flex items-center">
+                <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                </svg>
+                Back to Applications
+            </button>
+        </div>
+
+        <div class="chat-card bg-white p-4 sm:p-6 my-6">
+            <div class="flex justify-between items-center pb-4 border-b border-slate-100 mb-6">
+                <h2 class="section-title text-sm">Application ID: @ApplicationID</h2>
+                <span class="px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-full text-[10px] font-extrabold font-Montserrat tracking-wider">VETTING CHAT</span>
+            </div>
+
+            <div class="chat-viewport mb-6">
+                @foreach (var note in Notes)
+                {
+                    var isConsultant = note.Sender == "Consultant";
+                    <div class="flex flex-col mb-4 @(isConsultant ? "items-end" : "items-start")">
+                        <div class="bubble @(isConsultant ? "bubble-right" : "bubble-left")">
+                            <p class="bubble-text">@note.Message</p>
+                            <span class="bubble-time">@note.Timestamp.ToString("g")</span>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="flex gap-2">
+                <input @bind="NewNote" @bind:event="oninput" @onkeyup="HandleKeyUp" type="text" placeholder="Type a message to vetting..." class="chat-input" />
+                <button @onclick="SendMessage" class="btn-send">
+                    <span class="hidden sm:inline mr-1.5">Send</span>
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .notes-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 2.5rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .btn-back {
+        background-color: #ffffff !important;
+        color: #475569 !important;
+        padding: 0.5rem 1rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #e2e8f0 !important;
+        font-size: 0.725rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+        transition: all 0.2s !important;
+        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .btn-back:hover {
+        background-color: #f8fafc !important;
+        border-color: #cbd5e1 !important;
+        color: #0f172a !important;
+    }
+
+    .chat-card {
+        border-radius: 1.25rem !important;
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.006) !important;
+        overflow: hidden !important;
+    }
+
+    .section-title {
+        font-size: 1rem !important;
+        font-weight: 850 !important;
+        color: #0c2b4c !important;
+        border-bottom: 2px solid #facc15;
+        padding-bottom: 0.25rem;
+        display: inline-block;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .chat-viewport {
+        height: 55vh;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column-reverse;
+        padding-right: 0.5rem;
+        border: 1px solid #f1f5f9;
+        background-color: #fafbfc;
+        border-radius: 1rem;
+        padding: 1rem;
+    }
+
+    .bubble {
+        max-width: 85%;
+        padding: 0.75rem 1rem;
+        box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+        word-wrap: break-word;
+        position: relative;
+    }
+
+    .bubble-right {
+        background-color: #0e6aba !important;
+        color: white !important;
+        border-radius: 1rem 1rem 0.25rem 1rem !important;
+        align-self: flex-end;
+    }
+
+    .bubble-left {
+        background-color: #ffffff !important;
+        color: #1e293b !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 1rem 1rem 1rem 0.25rem !important;
+        align-self: flex-start;
+    }
+
+    .bubble-text {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 600 !important;
+        font-size: 0.825rem !important;
+        line-height: 1.45 !important;
+        margin: 0 !important;
+    }
+
+    .bubble-time {
+        display: block;
+        font-size: 0.65rem !important;
+        margin-top: 0.35rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .bubble-right .bubble-time {
+        color: rgba(255, 255, 255, 0.7) !important;
+        text-align: right;
+    }
+
+    .bubble-left .bubble-time {
+        color: #94a3b8 !important;
+        text-align: left;
+    }
+
+    .chat-input {
+        flex-grow: 1 !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.75rem 1rem !important;
+        font-size: 0.85rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        transition: all 0.2s ease-in-out !important;
+        outline: none !important;
+        background-color: #ffffff !important;
+    }
+
+    .chat-input:focus {
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .btn-send {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        padding: 0.75rem 1.5rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 750 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .btn-send:hover {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+</style>
+
+@code {
+    [Parameter]
+    public string ApplicationID { get; set; } = "APP12345";
+    private string NewNote { get; set; } = "";
+    private List<ApplicationNoteDto> Notes { get; set; } = new();
+
+    private async Task HandleKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SendMessage();
+        }
+    }
+
+    protected async override Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        await GetNotes();
+        await MarkReadNotes();
+    }
+
+
+    protected override void OnInitialized()
+    {
+        // Dummy data. In a real application, this would come from an API call
+        // for the specific ApplicationID.
+       
+    }
+
+    private async Task GetNotes()
+    {
+        RestClientOptions options;
+
+        var request = new RestRequest($"GetNotes?applicationId={ApplicationID}", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            ServiceResponse<List<ApplicationNoteDto>> Result = JsonConvert.DeserializeObject<ServiceResponse<List<ApplicationNoteDto>>>(response.Content);
+            Notes = Result.Data;
+            StateHasChanged();
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task GoBack()
+    {
+        // Navigate to a higher-level dashboard. Change "/" if your dashboard is elsewhere.
+        //navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationId}");
+        await js.InvokeVoidAsync("history.back");
+    }
+
+    private async Task SendMessage()
+    {
+        if (!string.IsNullOrWhiteSpace(NewNote))
+        {
+            cls_Globals _clG = new cls_Globals();
+
+            ApplicationNoteDto newPost = new ApplicationNoteDto();
+            newPost.UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
+            newPost.Message = NewNote;
+            newPost.Sender = "Consultant";
+            newPost.ApplicationID = Convert.ToDecimal(ApplicationID);
+
+            await PostNote(newPost);
+        }
+    }
+
+    private async Task PostNote(ApplicationNoteDto NewPost)
+    {
+        RestClientOptions options;
+
+        var request = new RestRequest($"PostNote", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(NewPost);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await PostNotification(NewPost);
+                NewNote = "";
+                await GetNotes();
+            }
+            // ServiceResponse<List<ApplicationNoteDto>> Result = JsonConvert.DeserializeObject<ServiceResponse<List<ApplicationNoteDto>>>(response.Content);
+            // Notes = Result.Data;
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task MarkReadNotes()
+    {
+        RestClientOptions options;
+
+        var request = new RestRequest($"Notifications/read-all-Platform/{ApplicationID}/Wizard", Method.Put);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+              
+            }
+            // ServiceResponse<List<ApplicationNoteDto>> Result = JsonConvert.DeserializeObject<ServiceResponse<List<ApplicationNoteDto>>>(response.Content);
+            // Notes = Result.Data;
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+
+    private async Task PostNotification(ApplicationNoteDto NewPost)
+    {
+        var request = new RestRequest("Notifications", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        NotificationItemDto _notification = new NotificationItemDto();
+        _notification.NotificationId = 999;
+        _notification.Title = "New Application Note";
+        _notification.DetailMessage = $"A new note has been added to Application ID: {NewPost.ApplicationID}";
+        _notification.TargetUrl = $"/Application-notes/{NewPost.ApplicationID}";
+        _notification.IsRead = false;
+        _notification.ApplicationId = Convert.ToInt32(NewPost.ApplicationID);
+        _notification.Type = NotificationType.NewNote;
+        _notification.CreatedAt = DateTime.Now;
+        _notification.Platform = "HeroHub";
+
+
+        request.AddJsonBody(_notification);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<bool> result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                await js.InvokeVoidAsync("alert", result.Message);
+                if (result.Success)
+                {
+                    // return true;
+                }
+                // return true;
+            }
+            else
+            {
+                //return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            //return false;
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+}

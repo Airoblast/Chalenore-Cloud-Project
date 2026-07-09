@@ -1,0 +1,490 @@
+@page "/Wizard/ReinstateApplication/{ApplicationID}"
+
+@using DevExpress.Blazor
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SMSWizard_Cloud.Components.Dto.Experian
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+
+@inject NavigationManager navigationManager
+@inject IConfiguration Configuration
+@inject ProtectedLocalStorage localStorage
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider authStateProvider
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+    <style>
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+        }
+
+        .action-card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            padding: 2rem;
+        }
+
+        .btn-wizard {
+            width: 100%;
+            padding: 0.75rem;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s;
+            margin-bottom: 1rem;
+        }
+
+        .error-box {
+            background-color: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+            padding: 1rem;
+            border-radius: 8px;
+        }
+    </style>
+
+    @* Header Section *@
+    <div class="bg-gradient-header rounded-xl shadow-lg p-6 mb-8 max-w-5xl mx-auto">
+        <div class="flex justify-between items-center">
+            <div>
+                <h1 class="header-title text-2xl font-bold">Reinstate Application</h1>
+                @if (AppData != null)
+                {
+                    <p class="text-white opacity-90">@AppData.Firstname1 @AppData.Surname | ID: @AppData.Id_number | App ID: @ApplicationID</p>
+                }
+            </div>
+            <DxButton Text="Back to List" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => navigationManager.NavigateTo("/Wizard/ViewApplications/All"))" />
+        </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
+        @* Input Section *@
+        <div class="md:col-span-1 space-y-4">
+            <div class="action-card">
+                <h3 class="font-bold mb-4 text-gray-800">1. Update Financials</h3>
+                <label class="block text-sm font-medium text-gray-700">Additional Monthly Income (R)</label>
+                <DxSpinEdit @bind-Value="@NewAdditionalIncome" DisplayFormat="C2" CssClass="mb-4" />
+
+                <label class="block text-sm font-medium text-gray-700">Reinstatement Reason/Notes</label>
+                <DxMemo @bind-Text="@AppData.Reason" Rows="4" CssClass="mb-4" />
+
+                <DxButton Text="Update & Reset Status"
+                          RenderStyle="ButtonRenderStyle.Primary"
+                          CssClass="w-full"
+                          Click="HandleReset"
+                          Enabled="!string.IsNullOrEmpty(AppData.Reason)" />
+            </div>
+        </div>
+
+        @* Process Buttons Section *@
+        <div class="md:col-span-2 action-card">
+            <h3 class="font-bold mb-4 text-gray-800">2. Execution Steps</h3>
+            <div class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                <div class="flex justify-between items-center">
+                    <div>
+                        <h4 class="text-sm font-bold text-gray-700">Credit Bureau Information</h4>
+                        <p class="text-xs text-gray-500">
+                            Latest Report Pulled:
+                            <span class="font-semibold text-blue-800">
+                                @(LatestReportDate.HasValue? LatestReportDate.Value.ToString("yyyy/MM/dd HH:mm") : "No Report Found")
+                            </span>
+                        </p>
+                    </div>
+                    @if (isReportOld)
+                    {
+                        <span class="px-2 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded animate-pulse">
+                            REPORT OUTDATED
+                        </span>
+                    }
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button @onclick='() => RunWorkflow("Pre-Credit Check")' class="btn-wizard bg-blue-600 text-white hover:bg-blue-700">1. Run Pre Check Rules</button>
+                <button @onclick='() => RunWorkflow("Scorecard Lookup")' class="btn-wizard bg-blue-600 text-white hover:bg-blue-700">2. Run Secondary Rules</button>
+                <button @onclick="PullCreditReport" class="btn-wizard bg-amber-500 text-white hover:bg-amber-600">
+                    @if (isPulling)
+                    {
+                        <div class="animate-spin h-5 w-5 border-2 border-blue-900 border-t-transparent rounded-full"></div>
+                        <span>Requesting...</span>
+                    }
+                    else
+                    {
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 110 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+                        </svg>
+                        <span>3. Pull New Credit Score</span>
+                    }
+
+                </button>
+                <button @onclick='() => RunWorkflow("Credit Bureau (Full)")' class="btn-wizard bg-blue-800 text-white hover:bg-blue-900">4. Run Full Credit Check</button>
+                <button @onclick="RunInstallmentMatrix" class="btn-wizard bg-emerald-600 text-white hover:bg-emerald-700">5. Run Installment Matrix</button>
+            </div>
+
+            @* Error Section *@
+            @if (!string.IsNullOrEmpty(ErrorMessage))
+            {
+                <div class="mt-6 error-box">
+                    <h4 class="font-bold flex items-center">
+                        <i class="bi bi-exclamation-triangle-fill mr-2"></i> Process Error
+                    </h4>
+                    <p class="text-sm">@ErrorMessage</p>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string ApplicationID { get; set; }
+
+    private decimal NewAdditionalIncome;
+    private string ReinstateNotes = "";
+    private string ErrorMessage = "";
+    private string Token;
+    private bool isPulling = false;
+    private AdditionalInfoFormReinStateDto AppData = new();
+    private RuleEngineResult RuleResult = new();
+    private RestClient clientWizard;
+    private RestClient clientHero;
+    private bool isLoading = true;
+    private bool isReportOld = false;
+
+    private string LatestEnquiryId = "";
+    private DateTime? LatestReportDate;
+    private bool isLoadingHistory = true;
+
+    private async Task LoadHistory()
+    {
+        isLoadingHistory = true;
+        try
+        {
+            // Using the endpoint from your history screen [cite: 105]
+            var request = new RestRequest($"GetCreditReportHistory?ApplicationID={ApplicationID}", Method.Get);
+            var response = await clientWizard.ExecuteAsync(request);
+
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var history = JsonConvert.DeserializeObject<List<CreditReportHeaderDto>>(response.Content);
+
+                if (history != null && history.Any())
+                {
+                    // Get the first item (latest report) [cite: 94, 95]
+                    var latest = history.First();
+                    LatestReportDate = latest.DatePulled; 
+                    LatestEnquiryId = latest.EnquiryId; 
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Error fetching report date: " + ex.Message;
+        }
+        finally
+        {
+            isLoadingHistory = false;
+            StateHasChanged();
+        }
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success) { navigationManager.NavigateTo("/account/login"); return; }
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        clientWizard = new RestClient(serverUrl);
+        clientWizard.AddDefaultHeader("Authorization", "Bearer " + session.Value.Token);
+        string serverUrlHero = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        clientHero = new RestClient(serverUrlHero);
+        clientHero.AddDefaultHeader("Authorization", "Bearer " + session.Value.Token);
+        await LoadHistory();
+        // Load session and token logic here
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        StateHasChanged();
+        try
+        {
+            var request = new RestRequest("GetApplicationDetails?applicationId=" + ApplicationID, Method.Get);
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                AppData = JsonConvert.DeserializeObject<AdditionalInfoFormReinStateDto>(response.Content);
+                StateHasChanged();
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading application: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleReset()
+    {
+        ErrorMessage = "";
+        clsGlobals _clG = new clsGlobals();
+        string userEmail = await _clG.getLogedinUserEmail(authStateProvider);
+        AppData.LastUserID = userEmail;
+        AppData.AdditionalIncome = NewAdditionalIncome.ToString();
+        AppData.DateApplyed = DateTime.Now;
+        var request = new RestRequest("UpdateApplicationReInstate", Method.Post);
+        request.AddJsonBody(AppData);
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                Snackbar.Add("Application Successfully Reinstated. Please make sure you run the Execution Steps", Severity.Success);
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Snackbar.Add("Failed to save details.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task RunWorkflow(string ruleSet)
+    {
+        ErrorMessage = "";
+        AppData.AdditionalIncome = NewAdditionalIncome.ToString();
+        var request = new RestRequest($"ProcessApplication?applicationID={ApplicationID}&CheckName={ruleSet}", Method.Post);
+        request.AddJsonBody(AppData);
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                RuleResult = JsonConvert.DeserializeObject<RuleEngineResult>(response.Content);
+                Snackbar.Add(RuleResult.Reason, Severity.Success);
+            }
+            else
+            {
+                RuleResult = JsonConvert.DeserializeObject<RuleEngineResult>(response.Content);
+                ErrorMessage = RuleResult.Reason;
+                await LoadData();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task PullCreditReport()
+    {
+        ErrorMessage = "";
+        try
+        {
+            isPulling = true;
+            StateHasChanged();
+
+            // Endpoint as requested from HeroHub
+            var request = new RestRequest($"/RequestNewCreditReport?ApplicationID={ApplicationID}", Method.Post);
+            var response = await clientHero.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                Snackbar.Add("New report pulled successfully!", Severity.Success);
+                await LoadHistory(); // Refresh the list to show the newest report
+
+            }
+            else
+            {
+                Snackbar.Add($"Failed to pull report: {response.StatusCode}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isPulling = false;
+            StateHasChanged();
+        }
+        // Call RequestNewCreditReport
+    }
+
+    private async Task RunInstallmentMatrix()
+    {
+        ErrorMessage = ""; 
+        CreditCheckRequest _creditCheck = new CreditCheckRequest
+        {
+            ApplicationID = AppData.ApplicationID.ToString(),
+            EmploymentType = AppData.Permanent_contract,
+            NetIncome = Convert.ToDecimal(AppData.Nettsalary) + Convert.ToDecimal( AppData.AdditionalIncome),
+            Rent = Convert.ToDecimal(AppData.RentAmount),
+            ExistingDebtInstalments = await GetAllExperianExpensysAsync(AppData.ApplicationID.ToString()), // You can enhance this to fetch actual instalments if needed
+            LivingExpenses = CalculateAffordability(Convert.ToDecimal(AppData.Nettsalary) + Convert.ToDecimal(AppData.AdditionalIncome)), // You can enhance this to fetch actual living expenses if needed
+            CreditScore = await GetCreditScoreAsync(AppData.ApplicationID.ToString()),
+            RequestType = "PreCheck"
+        };
+
+        var request = new RestRequest($"CalculateCreditLimit", Method.Post);
+        request.AddJsonBody(_creditCheck);
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+                var Result = JsonConvert.DeserializeObject<ServiceResponse<CreditCheckResponse>>(response.Content);
+                if(Result.Data.IsQualified == false)
+                {
+                    ErrorMessage = Result.Data.QualificationMessage;
+                   await DeclineApplicationAsync(AppData.ApplicationID.ToString(), Result.Data.QualificationMessage);
+                }
+                else
+                {
+
+                    Snackbar.Add(Result.Data.QualificationMessage, Severity.Success);
+                }
+               
+            }
+            else
+            {
+                var Result = JsonConvert.DeserializeObject<ServiceResponse<CreditCheckResponse>>(response.Content);
+                ErrorMessage = Result.Data.QualificationMessage;
+                await LoadData();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task<decimal> GetAllExperianExpensysAsync(string applicationId)
+    {
+        try
+        {
+            var request = new RestRequest($"GetAllExpensys?ApplitcationID={applicationId}", Method.Get);
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var expensysData = JsonConvert.DeserializeObject<decimal>(response.Content);
+                return expensysData;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching Experian Expensys: {ex.Message}");
+        }
+        return 0m; // Default to 0 if there's an error
+    }
+
+    private async Task DeclineApplicationAsync(string applicationId, string Reason)
+    {
+        try
+        {
+            clsGlobals _clG = new clsGlobals();
+            string userEmail = await _clG.getLogedinUserEmail(authStateProvider);
+
+            var request = new RestRequest($"DeclineApplication?applicationId={applicationId}&reason={Reason}&userId={userEmail}", Method.Post);
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var expensysData = JsonConvert.DeserializeObject<bool>(response.Content);
+                //return expensysData;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching Experian Expensys: {ex.Message}");
+        }
+       // return 0m; // Default to 0 if there's an error
+    }
+
+    private async Task<int> GetCreditScoreAsync(string applicationId)
+    {
+        try
+        {
+            var request = new RestRequest($"GetCreditScore?ApplitcationID={applicationId}", Method.Get);
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var expensysData = JsonConvert.DeserializeObject<int>(response.Content);
+                return expensysData;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching Experian Expensys: {ex.Message}");
+        }
+        return 0; // Default to 0 if there's an error
+    }
+
+    private decimal CalculateAffordability(decimal income)
+    {
+        // Rule 1: Decline
+        // If income < R 1 500.00 then decline
+        if (income < 1500.00m)
+        {
+            return 0; // Represents the "decline" status
+        }
+
+        // Rule 2: >= R 1 500.00 and < R 6 250.00
+        // We already know income is >= 1500, so we only check the upper bound.
+        if (income < 6250.00m)
+        {
+            // Formula: (( Income – 800.00 ) x 0.0675 ) + 800.00
+            return ((income - 800.00m) * 0.0675m) + 800.00m;
+        }
+
+        // Rule 3: >= R 6 250.00 and < R 25 000.00
+        if (income < 25000.00m)
+        {
+            // Formula: (( Income – 1168.00 ) x 0.0900 ) + 1 168.00
+            // Note: Corrected 0.0900.00 to 0.09m
+            return ((income - 1168.00m) * 0.09m) + 1168.00m;
+        }
+
+        // Rule 4: >= R 25 000.00 and < R 50 000.00
+        if (income < 50000.00m)
+        {
+            // Formula: (( Income – 2855.00 ) x 0.0820 ) + 2855.00
+            // Note: Corrected 0.0820.00 to 0.082m
+            return ((income - 2855.00m) * 0.082m) + 2855.00m;
+        }
+
+        // Rule 5: >= R 50 000.00
+        // If the code reaches this point, the income is >= 50,000.00
+        else
+        {
+            // Formula: (( Income – 4905.00 ) x 0.0675 ) + 4905.00
+            // Note: Corrected 0.0675.00 to 0.0675m
+            return ((income - 4905.00m) * 0.0675m) + 4905.00m;
+        }
+    }
+}

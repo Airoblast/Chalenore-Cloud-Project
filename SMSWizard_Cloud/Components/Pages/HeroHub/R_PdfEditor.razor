@@ -1,0 +1,264 @@
+﻿@page "/edit-pdf/{FileId:long}/{ApplicationId:long}"
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using Syncfusion.Blazor.SfPdfViewer
+@using System.IO
+@using RestSharp
+@using SharedModels.Models
+@using System.Net.Http.Headers
+@using Newtonsoft.Json
+
+
+@inject NavigationManager navManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<style>
+    :root {
+        /* Wizard Theme Colors - Matching R_FileUpload */
+        --color-primary-wizard: #004685;
+        /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900;
+        /* Challenger Yellow */
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .btn-wizard-secondary {
+        background-color: white;
+        color: var(--color-primary-wizard);
+        border: 1px solid #e5e7eb;
+        transition: all 0.2s;
+    }
+
+    .btn-wizard-secondary:hover {
+        background-color: #f3f4f6;
+        transform: scale(1.02);
+    }
+
+    /* Custom Save Button matching the theme */
+    .btn-wizard-primary {
+        background-color: var(--color-accent-wizard);
+        color: var(--color-primary-wizard);
+        font-weight: 700;
+        border: none;
+        transition: all 0.2s;
+    }
+
+    .btn-wizard-primary:hover {
+        background-color: #e6c300;
+        transform: scale(1.05);
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+
+    /* Syncfusion Viewer Container Override */
+    .pdf-viewer-card {
+        height: 80vh;
+    }
+</style>
+
+<div
+    class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+    <div
+        class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-8 transform hover:scale-[1.01] transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-accent-wizard text-shadow-md mb-2">
+            Edit Document
+        </h1>
+        <p class="text-center text-lg sm:text-xl font-light text-gray-300">
+            Add ticks, highlights, or annotations and save changes.
+        </p>
+    </div>
+
+    <div class="max-w-7xl mx-auto mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+        <button @onclick="GoBack"
+            class="btn-wizard-secondary px-6 py-2 rounded-lg text-lg font-semibold shadow-md flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+                stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Cancel / Back
+        </button>
+
+        <button @onclick="SaveDocument" disabled="@isSaving"
+            class="btn-wizard-primary px-8 py-2 rounded-lg text-lg shadow-md flex items-center gap-2">
+            @if (isSaving)
+            {
+                <svg class="animate-spin h-5 w-5 text-blue-900" xmlns="http://www.w3.org/2000/svg" fill="none"
+                    viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor"
+                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
+                    </path>
+                </svg>
+                <span>Saving...</span>
+            }
+            else
+            {
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                </svg>
+                <span>Save Changes</span>
+            }
+        </button>
+    </div>
+
+    <div
+        class="max-w-7xl mx-auto bg-white dark:bg-gray-800 rounded-xl shadow-md border border-gray-200 overflow-hidden">
+        <div class="pdf-viewer-card w-full">
+            @if (!string.IsNullOrEmpty(DocumentPath))
+            {
+                <SfPdfViewer2 @ref="PdfViewer" DocumentPath="@DocumentPath" Height="100%" Width="100%">
+
+                    <PdfViewerStampSettings>
+                        <PdfViewerCustomStampSettings CustomStamps="@CustomStamps" />
+                    </PdfViewerStampSettings>
+
+                </SfPdfViewer2>
+            }
+            else
+            {
+                <div class="flex flex-col justify-center items-center h-full space-y-4">
+                    <div class="spinner-border text-blue-800" role="status" style="width: 3rem; height: 3rem;">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <span class="text-gray-500 font-medium text-lg">Loading Document...</span>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public long FileId { get; set; }
+    [Parameter] public long ApplicationId { get; set; }
+
+    private SfPdfViewer2 PdfViewer;
+    private string DocumentPath;
+    private bool isSaving = false;
+    private RestClient client;
+    private string AuthToken;
+
+    public List<PdfViewerCustomStamp> CustomStamps = new List<PdfViewerCustomStamp>
+{
+new PdfViewerCustomStamp
+{
+CustomStampName = "Verified Tick",
+CustomStampImageSource = "https://cdn-icons-png.flaticon.com/512/190/190411.png"
+}
+};
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializeRestClient();
+        await LoadDocumentAsBase64();
+    }
+
+    private async Task InitializeRestClient()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navManager.NavigateTo("/account/login");
+            return;
+        }
+
+        AuthToken = session.Value.Token;
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        client = new RestClient(serverUrl);
+        client.AddDefaultHeader("Authorization", "Bearer " + AuthToken);
+    }
+
+    private async Task LoadDocumentAsBase64()
+    {
+        try
+        {
+            var request = new RestRequest($"/GetApplicationFiles/{ApplicationId}/files", Method.Get);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<List<UploadedFileDto>> additionalFiles =
+                JsonConvert.DeserializeObject<ServiceResponse<List<UploadedFileDto>>>(response.Content);
+                if (additionalFiles.Data != null)
+                {
+                    var file = additionalFiles.Data.FirstOrDefault(f => f.FileId == FileId);
+                    if (file != null && !string.IsNullOrEmpty(file.URL))
+                    {
+                        using (var httpClient = new HttpClient())
+                        {
+                            var fileBytes = await httpClient.GetByteArrayAsync(file.URL + "?t=" + DateTime.Now.Ticks);
+                            string base64 = Convert.ToBase64String(fileBytes);
+                            DocumentPath = "data:application/pdf;base64," + base64;
+                        }
+                    }
+                }
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading PDF: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "Error loading document.");
+        }
+    }
+
+    private async Task SaveDocument()
+    {
+        isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            // 1. Get the edited PDF bytes from Syncfusion viewer
+            byte[] pdfBytes = await PdfViewer.GetDocumentAsync();
+
+            // 2. Prepare the Request
+            // The route in your controller is "UpdateApplicationFile"
+            var request = new RestRequest("api/Applications/UpdateApplicationFile", Method.Post);
+            request.AlwaysMultipartFormData = true;
+
+            // 3. Add parameters exactly as named in the Backend Controller
+            request.AddParameter("fileId", FileId.ToString());
+            request.AddParameter("ApplicationID", ApplicationId.ToString());
+
+            // Ensure the name "file" matches the IFormFile parameter name
+            request.AddFile("file", pdfBytes, "EditedDocument.pdf", "application/pdf");
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Document updated successfully!");
+                await GoBack();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to save: " + response.ErrorMessage + " " + response.Content);
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error saving: " + ex.Message);
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+}

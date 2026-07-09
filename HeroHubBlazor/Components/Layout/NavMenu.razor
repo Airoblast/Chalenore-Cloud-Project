@@ -1,0 +1,181 @@
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SharedModels.Model
+@using HeroHubBlazor.Components.Data
+
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject NavigationManager Navigation
+@inject RbacService RbacService
+
+<style>
+    .font-Montserrat {
+        font-family: 'Montserrat', sans-serif !important;
+    }
+    .font-Montserrat a {
+        text-decoration: none !important;
+    }
+</style>
+
+<div class="font-Montserrat p-3 space-y-1 bg-transparent text-slate-350 select-none">
+    @if (menuItems == null)
+    {
+        <div class="flex items-center justify-center py-8 text-slate-400 text-xs">
+            <span class="animate-pulse flex items-center gap-2">
+                <i class="material-icons text-sm animate-spin">sync</i>
+                Loading navigation...
+            </span>
+        </div>
+    }
+    else if (!menuItems.Any())
+    {
+        <div class="text-center py-8 text-slate-450 text-xs font-semibold">
+            No authorized menu items.
+        </div>
+    }
+    else
+    {
+        @foreach (var item in menuItems)
+        {
+            if (item.Children != null && item.Children.Any())
+            {
+                var isExpanded = expandedMenuIds.Contains(item.MenuItemID);
+                // Render as Group Header with Dropdown
+                <div class="mb-2">
+                    <button type="button" @onclick="() => ToggleGroup(item.MenuItemID)"
+                            class="w-full flex items-center justify-between px-3 py-2 text-xs font-black uppercase tracking-wider text-slate-400 hover:text-yellow-400 transition-colors duration-200 focus:outline-none">
+                        <div class="flex items-center gap-2">
+                            @if (!string.IsNullOrEmpty(item.Icon))
+                            {
+                                <i class="material-icons text-base">@item.Icon</i>
+                            }
+                            <span>@item.Title</span>
+                        </div>
+                        <svg class="w-3.5 h-3.5 transform transition-transform duration-200 @(isExpanded ? "rotate-180 text-yellow-400" : "text-slate-500")" 
+                             fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+                    
+                    @if (isExpanded)
+                    {
+                        <div class="mt-1 space-y-0.5 pl-3 border-l border-slate-700/60 ml-4 transition-all duration-200">
+                            @foreach (var child in item.Children)
+                            {
+                                var isChildActive = IsActive(child.Route);
+                                <a href="@child.Route" 
+                                   class="group flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-semibold tracking-wide transition-all duration-200 no-underline
+                                          @(isChildActive 
+                                            ? "text-yellow-400 bg-yellow-400/10 border-l-2 border-yellow-400 pl-2.5 font-bold" 
+                                            : "text-slate-300 hover:text-yellow-400 hover:bg-white/5")">
+                                    @if (!string.IsNullOrEmpty(child.Icon))
+                                    {
+                                        <i class="material-icons text-xs group-hover:text-yellow-400 transition-colors">@child.Icon</i>
+                                    }
+                                    <span>@child.Title</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                // Render as simple Link
+                var isActive = IsActive(item.Route);
+                <a href="@item.Route" @onclick="() => OnLinkClick(item.Route)"
+                   class="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition-all duration-200 no-underline
+                          @(isActive 
+                            ? "text-yellow-400 bg-yellow-400/10 border-l-2 border-yellow-400 pl-2.5 font-bold" 
+                            : "text-slate-300 hover:text-yellow-400 hover:bg-white/5")">
+                    @if (!string.IsNullOrEmpty(item.Icon))
+                    {
+                        <i class="material-icons text-base group-hover:text-yellow-400 transition-colors">@item.Icon</i>
+                    }
+                    <span>@item.Title</span>
+                </a>
+            }
+        }
+    }
+</div>
+
+@code {
+    private List<MenuItemDto>? menuItems;
+    private HashSet<long> expandedMenuIds = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Listen to navigation state changes to trigger active highlights correctly
+        Navigation.LocationChanged += OnLocationChanged;
+        await LoadMenuAsync();
+    }
+
+    private async Task LoadMenuAsync()
+    {
+        try
+        {
+            menuItems = await RbacService.GetAuthorizedMenuAsync();
+            if (menuItems != null)
+            {
+                // Expand certain default sections for smooth visual transition
+                foreach (var item in menuItems)
+                {
+                    if (item.Title.Equals("Application", StringComparison.OrdinalIgnoreCase) || 
+                        item.Title.Equals("Reports", StringComparison.OrdinalIgnoreCase))
+                    {
+                        expandedMenuIds.Add(item.MenuItemID);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            menuItems = new List<MenuItemDto>();
+        }
+        StateHasChanged();
+    }
+
+    private void ToggleGroup(long menuId)
+    {
+        if (expandedMenuIds.Contains(menuId))
+            expandedMenuIds.Remove(menuId);
+        else
+            expandedMenuIds.Add(menuId);
+    }
+
+    private bool IsActive(string? route)
+    {
+        if (string.IsNullOrEmpty(route)) return false;
+        var uri = Navigation.ToBaseRelativePath(Navigation.Uri);
+        
+        // Home route check
+        if (route == "/" || route == "")
+        {
+            return string.IsNullOrEmpty(uri);
+        }
+        
+        var cleanRoute = route.TrimStart('/');
+        return uri.Equals(cleanRoute, StringComparison.OrdinalIgnoreCase) || 
+               uri.StartsWith(cleanRoute + "/", StringComparison.OrdinalIgnoreCase) ||
+               uri.StartsWith(cleanRoute + "?", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void OnLinkClick(string? route)
+    {
+        if (route == "/" || route == "/PreviousMonth")
+        {
+            Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

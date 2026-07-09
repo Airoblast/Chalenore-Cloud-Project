@@ -1,0 +1,303 @@
+﻿@page "/Application-notes/{ApplicationID}"
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            /* Wizard Theme Colors */
+            --color-primary-wizard: #004685; /* Deep Royal Blue */
+            --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        }
+
+        .bg-gradient-header {
+            /* Solid Deep Royal Blue header */
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5); /* For visibility */
+        }
+
+        .chat-container {
+            height: 60vh;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column-reverse;
+            padding-right: 1rem;
+        }
+
+        .message-bubble {
+            max-width: 75%;
+            padding: 0.75rem 1rem;
+            border-radius: 1.5rem;
+            margin-bottom: 0.5rem;
+            word-wrap: break-word;
+        }
+
+        /* Outgoing message (Consultant) - Wizard Primary Blue */
+        .message-right {
+            background-color: var(--color-primary-wizard);
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 0.5rem;
+        }
+
+        /* Incoming message (Vetting Dept.) - Light Gray */
+        .message-left {
+            background-color: #e5e7eb;
+            color: #1f2937;
+            align-self: flex-start;
+            border-bottom-left-radius: 0.5rem;
+        }
+
+        .message-timestamp {
+            font-size: 0.65rem;
+            color: #6b7280;
+            margin-top: 0.25rem;
+        }
+
+        .message-right .message-timestamp {
+            align-self: flex-end;
+            color: #d1d5db; /* Lighter timestamp on dark blue background */
+        }
+    </style>
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Application Notes</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Communication between the consultant and the vetting department.
+        </p>
+    </div>
+    <div class="max-w-7xl mx-auto mb-6">
+        <div class="flex flex-col sm:flex-row gap-4">
+            <button @onclick="GoBack" class="btn-wizard-secondary px-4 py-2 rounded-lg text-lg font-semibold shadow-md transform hover:scale-105 transition-transform">
+                &larr; Back
+            </button>
+
+        </div>
+    </div>
+    <div class="w-full max-w-7xl mx-auto bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 p-6 my-8">
+        <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mb-4">Application ID: @ApplicationID</h2>
+        <div class="chat-container mb-4">
+            @foreach (var note in Notes)
+            {
+                // Assuming "Consultant" is the outgoing (right) message sender for the HeroHub app,
+                // we'll switch this to "Consultant" being the outgoing (right) sender in the Wizard Hub office app.
+                var isConsultant = note.Sender == "Vetting";
+                <div class="flex flex-col @(isConsultant ? "items-end" : "items-start")">
+                    <div class="message-bubble @(isConsultant ? "message-right" : "message-left")">
+                        @note.Message
+                        <div class="message-timestamp">
+                            <span class="font-semibold mr-1">@note.UserID</span> • @note.Timestamp.ToString("g")
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="flex space-x-2">
+            <input @bind="NewNote" type="text" placeholder="Type a message..." class="flex-grow p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+            <button @onclick="SendMessage" class="px-6 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-50">
+                Send
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string ApplicationID { get; set; } = "APP12345";
+    private string NewNote { get; set; } = "";
+    private List<ApplicationNoteDto> Notes { get; set; } = new();
+    private RestClient _restClient;
+    private LoginResponceModel sessionState;
+
+    private async Task GoBack()
+    {
+        // Navigate to a higher-level dashboard. Change "/" if your dashboard is elsewhere.
+        //navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationId}");
+        await js.InvokeVoidAsync("history.back");
+    }
+
+    protected override async void OnInitialized()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        _restClient = new RestClient(optionsHero);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+        // Dummy data. In a real application, this would come from an API call
+        // for the specific ApplicationID.
+        GetNotes();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+
+     await MarkReadNote();
+    }
+
+    private async Task GetNotes()
+    {
+        RestClientOptions options;
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "");
+        var request = new RestRequest($"GetNotes?applicationId={ApplicationID}", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+
+        var client = new RestClient(options);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            ServiceResponse<List<ApplicationNoteDto>> Result = JsonConvert.DeserializeObject<ServiceResponse<List<ApplicationNoteDto>>>(response.Content);
+            Notes = Result.Data;
+            StateHasChanged();
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+
+
+    private async Task SendMessage()
+    {
+        if (!string.IsNullOrWhiteSpace(NewNote))
+        {
+            clsGlobals _clG = new clsGlobals();
+
+            ApplicationNoteDto newPost = new ApplicationNoteDto();
+            newPost.UserID = await _clG.getLogedinUserEmail(authStateProvider);
+            newPost.Message = NewNote;
+            newPost.Sender = "Vetting";
+            newPost.ApplicationID = Convert.ToDecimal(ApplicationID);
+            await PostNote(newPost);
+        }
+    }
+
+    private async Task MarkReadNote()
+    {
+        RestClientOptions options;
+        string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        options = new RestClientOptions(serverUrl + "");
+        var request = new RestRequest($"Notifications/read-all-Platform/{ApplicationID}/HeroHub", Method.Put);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        var client = new RestClient(options);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+              
+            }
+            // ServiceResponse<List<ApplicationNoteDto>> Result = JsonConvert.DeserializeObject<ServiceResponse<List<ApplicationNoteDto>>>(response.Content);
+            // Notes = Result.Data;
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task PostNote(ApplicationNoteDto NewPost)
+    {
+        RestClientOptions options;
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "");
+        var request = new RestRequest($"PostNote", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(NewPost);
+        var client = new RestClient(options);
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await PostNotification(NewPost);
+                NewNote = "";
+                await GetNotes();
+            }
+            // ServiceResponse<List<ApplicationNoteDto>> Result = JsonConvert.DeserializeObject<ServiceResponse<List<ApplicationNoteDto>>>(response.Content);
+            // Notes = Result.Data;
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task PostNotification(ApplicationNoteDto NewPost)
+    {
+        var request = new RestRequest("Notifications", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        NotificationItemDto _notification = new NotificationItemDto();
+        _notification.NotificationId = 999;
+        _notification.Title = "New Application Note";
+        _notification.DetailMessage = $"A new note has been added to Application ID: {NewPost.ApplicationID}";
+        _notification.TargetUrl = $"/Application-notes/{NewPost.ApplicationID}";
+        _notification.IsRead = false;
+        _notification.ApplicationId = Convert.ToInt32(NewPost.ApplicationID);
+        _notification.Type = NotificationType.NewNote;
+        _notification.CreatedAt = DateTime.Now;
+        _notification.Platform = "Wizard";
+
+
+        request.AddJsonBody(_notification);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<bool> result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                await js.InvokeVoidAsync("alert", result.Message);
+                if (result.Success)
+                {
+                   // return true;
+                }
+               // return true;
+            }
+            else
+            {
+                //return false;
+            }
+        }
+        catch (Exception ex)
+        {
+            //return false;
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+}

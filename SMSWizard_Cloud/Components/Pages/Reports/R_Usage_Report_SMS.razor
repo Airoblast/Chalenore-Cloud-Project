@@ -1,0 +1,165 @@
+@page "/UsageReportSMS/{ReportName}_{Value1}_{Value2}_{Date1}_{Date2}"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject ProtectedLocalStorage localStorage
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<title>Usage Report SMS</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Usage Report SMS</MudText>
+<MudText Align="Align.Center" Typo="Typo.h6">@fromdate</MudText>
+<MudGrid Justify="Justify.Center" Class="pa-3">
+
+    <MudItem xs="12" lg="12">
+        <MudDataGrid ServerData="LoadGridData"
+                     T="ReportData" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.f1)" Title="User Name" />
+                <PropertyColumn Property="@(item => item.f2)" Title="Total Messages" />
+
+            </Columns>
+
+
+        </MudDataGrid>
+    </MudItem>
+
+</MudGrid>
+
+@code {
+
+    [Parameter]
+    public string ReportName { get; set; }
+    [Parameter]
+    public string Value1 { get; set; }
+    [Parameter]
+    public string Value2 { get; set; }
+    [Parameter]
+    public string Date1 { get; set; }
+    [Parameter]
+    public string Date2 { get; set; }
+
+    [Parameter]
+    public Report_Name ReportParameters { get; set; }
+
+    private MudDataGrid<ReportData>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    string selectedThing;
+    string fromdate;
+
+
+    private string TblRowStyle(ReportData thing, int index)
+    {
+        // if (thing.WhatsAppID == selectedThing)
+        // {
+        //     return $"background: #eeeeee";
+        // }
+        // else
+        // {
+        //     return "";
+        // }
+        return "";
+    }
+
+    private void EditItem(WhatsAppMessages item)
+    {
+        navigationManager.NavigateTo($"/Channel", true);
+
+        // YourEditMethod(item);
+    }
+    private async Task<GridData<ReportData>> LoadGridData(GridState<ReportData> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+        Report_Name _Report_Name = new Report_Name();
+
+        _Report_Name.ReportName = ReportName;
+        _Report_Name.Text1 = Value1.Replace("Value1=", "");
+        _Report_Name.Text2 = Value2.Replace("Value2=", "");
+        string D1 = Date1.Replace("Date1=", "");
+        string D2 = Date2.Replace("Date2=", "");
+        string from = UnixTimeStampToDateTime(Convert.ToDouble(D1)).ToString("yyyy-MM-dd");
+        string to = UnixTimeStampToDateTime(Convert.ToDouble(D2)).ToString("yyyy-MM-dd");
+        fromdate = "WhatsApps from " + from + " to " + to;
+        _Report_Name.Date1 = UnixTimeStampToDateTime(Convert.ToDouble(D1)).ToString("yyyy-MM-dd");
+        _Report_Name.Date2 = UnixTimeStampToDateTime(Convert.ToDouble(D2)).ToString("yyyy-MM-dd");
+        List<ReportData> apiResponse = await GetWhatsApps(_Report_Name);
+        GridData<ReportData> data = new()
+            {
+                Items = apiResponse
+                //TotalItems = apiResponse.TotalCount
+
+            };
+
+        return data;
+    }
+
+    public DateTime UnixTimeStampToDateTime(double unixTimeStamp)
+    {
+        // Unix timestamp is seconds past epoch
+        DateTime dateTime = new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc);
+        dateTime = dateTime.AddSeconds(unixTimeStamp).ToLocalTime();
+        return dateTime;
+    }
+
+    private async Task SearchText()
+    {
+        Report_Name _Report_Name = new Report_Name();
+        _Report_Name.ReportName = ReportName;
+        GetWhatsApps(_Report_Name);
+        await _dataGrid.ReloadServerData();
+    }
+
+
+
+
+
+    private async Task<List<ReportData>> GetWhatsApps(Report_Name _Report)
+    {
+        string output = JsonConvert.SerializeObject(_Report,
+           Newtonsoft.Json.Formatting.None,
+                           new JsonSerializerSettings
+                               {
+                                   NullValueHandling = NullValueHandling.Ignore
+                               });
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetReportData");
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(output, false);
+        try
+        {
+            var response = await client.PostAsync(request);
+
+            var MyMsg = new List<ReportData>();
+            MyMsg = JsonConvert.DeserializeObject<List<ReportData>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 10; // The number of items per page
+    }
+}

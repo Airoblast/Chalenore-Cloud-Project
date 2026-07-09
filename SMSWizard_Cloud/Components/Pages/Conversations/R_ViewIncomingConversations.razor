@@ -1,0 +1,1849 @@
+﻿@page "/Conversations"
+
+ @implements IDisposable
+
+@using System.Security.Claims
+@using Microsoft.AspNetCore.SignalR.Client
+@using SMSWizard_Cloud.Components.Authentication
+@using SMSWizard_Cloud.Components.Data
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Buttons
+@using Syncfusion.Blazor.Inputs
+@using Syncfusion.Blazor.Navigations
+@using System.Collections.ObjectModel
+@using static SMSWizard_Cloud.Components.Model.Messages
+@using System.Timers
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+@using Syncfusion.Blazor.DropDowns
+
+@inject NavigationManager navigationManager
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject CloudService cloudService
+@inject IConfiguration Configuration
+
+
+<PageTitle>Incoming Conversations</PageTitle>
+
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        --color-incoming-msg: #e5f1ff; /* Light Blue/Gray for Incoming */
+        --color-outgoing-msg: #f2f7d3; /* Light Yellow/Green for Outgoing */
+        --color-transfer-msg: #d3f7dd; /* Light Yellow/Green for Outgoing */
+    }
+
+    .bg-primary-wizard { background-color: var(--color-primary-wizard); }
+    .text-accent-wizard { color: var(--color-accent-wizard); }
+    .text-primary-wizard { color: var(--color-primary-wizard); }
+
+    /* Custom styles for Syncfusion ListViews and Chat Bubbles */
+
+    /* Chat List Header Style (Syncfusion Override) */
+    .e-listview .e-list-header {
+        background-color: var(--color-primary-wizard) !important;
+        color: var(--color-accent-wizard) !important;
+        font-weight: 600 !important;
+    }
+    
+    /* Conversation Selected Item Style */
+    .conversation-selected {
+        background-image: linear-gradient(109.6deg, #004685 5.2%, #3b82f6 91.1%);
+        color: white;
+    }
+    
+    /* General message container (Syncfusion List Item) */
+    .chat-list-item {
+        padding: 4px 8px;
+    }
+    
+    /* Incoming Message Bubble */
+    .chat-bubble-in {
+        background-color: var(--color-incoming-msg);
+        border-radius: 12px 12px 12px 4px;
+    }
+
+    /* Outgoing Message Bubble */
+    .chat-bubble-out {
+        background-color: var(--color-outgoing-msg);
+        border-radius: 12px 12px 4px 12px;
+    }
+
+    .chat-bubble-transfer {
+        background-color: var(--color-transfer-msg);
+        border-radius: 12px 12px 4px 12px;
+    }
+
+    /* Reply Bubble Styling */
+    .reply-bubble {
+        background-color: #f7ff9e; /* Light yellow background */
+        border-left: 4px solid #004685;
+        padding: 6px;
+        margin-bottom: 4px;
+        border-radius: 4px;
+        font-size: 0.85rem;
+    }
+    
+    /* Helper class to make disabled text readable (overriding Blazor/Mud) */
+    .disabled-text-readable {
+        color: #333 !important; /* Dark text color for readability */
+        background-color: #f5f5f5 !important;
+    }
+    .text-white-on-blue {
+        color: white;
+        font-size: medium;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+ 
+    <div class="bg-primary-wizard rounded-xl shadow-lg p-8 mb-12 transform transition-transform duration-300">
+        <h2 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center tracking-wider mb-2 text-accent-wizard">Incoming Conversations</h2>
+       
+    </div>
+    <!-- Main Grid Layout -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 max-w-7xl mx-auto">
+
+        <!-- Column 1: Conversation List (4/12) -->
+        <div class="md:col-span-4 space-y-4">
+            
+            <!-- Search and Filter Bar -->
+            <div class="bg-white p-4 rounded-xl shadow-lg border border-gray-200">
+                <div class="flex items-center space-x-2 mb-3">
+                    <SfTextBox @bind-Value="searchString" Placeholder="Search" immediate="true"
+                               CssClass="w-full rounded-lg" FloatLabelType="FloatLabelType.Auto"></SfTextBox>
+                    <button @onclick="FilterLocalData" class="bg-primary-wizard text-accent-wizard p-2 rounded-lg hover:opacity-90 transition-opacity">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+                <div class="flex justify-end">
+                    <SfCheckBox Label="Hide Closed" @bind-Checked="HideClosed" @onchange="OnCheckBoxStateChanged"></SfCheckBox>
+                </div>
+            </div>
+
+            <!-- Conversation List -->
+            <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+
+                <!-- Custom List Header -->
+                <div class="e-list-header px-4 py-2 bg-primary-wizard text-accent-wizard font-semibold">
+                    Conversations
+                </div>
+
+                <!-- Scrollable Conversation Items -->
+                <div id="listConv" class="h-[420px] overflow-y-auto divide-y divide-gray-100">
+                    @if (DataSourceConvers.Count > 0 && DataSourceConvers[0].Conversation != null)
+                    {
+                        @foreach (var currentData in DataSourceConvers[0].Conversation)
+                        {
+                            bool isSelected = currentData.ConversationID == selectedThing;
+                            string statusTextClass = isSelected ? "text-white" : "text-gray-500";
+                            string cellNumberClass = isSelected ? "text-accent-wizard" : "text-gray-800";
+
+                            <div class="flex p-3 cursor-pointer transition-colors @(isSelected ? "conversation-selected" : "hover:bg-gray-100")"
+                                 @onclick="(e => OnSelect(currentData))">
+
+                                <!-- Avatar/Unread Badge -->
+                                <div class="relative flex items-center justify-center w-12 h-12 mr-3 flex-shrink-0">
+                                    <span class="e-avatar e-avatar-circle bg-gray-300 text-gray-800">@currentData.Avatar</span>
+                                    @if (currentData.UnRead > 0)
+                                    {
+                                        <span class="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full">@currentData.UnRead</span>
+                                    }
+                                </div>
+
+                                <!-- Conversation Details -->
+                                <div class="flex-1 min-w-0">
+                                    <div class="font-semibold @cellNumberClass">@currentData.CellNumber</div>
+                                    <div class="text-xs @statusTextClass">Status: @currentData.Status</div>
+                                    <div class="text-xs @statusTextClass">Account No: @currentData.CustomerAccountID</div>
+                                    <div class="text-xs @statusTextClass truncate">@currentData.CustomerName</div>
+                                    <div class="text-xs @statusTextClass">Team: @currentData.Team</div>
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="p-3 text-center text-gray-500">No conversations available.</div>
+                    }
+                </div>
+
+                <!-- Pager and Close Button -->
+                <div class="p-3 border-t">
+                  @*   <SfPager @ref="@Page" PageSize=@_requestDto.PageSize NumericItemsCount=4 TotalItemsCount=@_requestDto.TotalRecords ItemClick="Click">
+                    </SfPager> *@
+                    <button @onclick="@CloseConversation" class="w-full py-2 mt-3 text-white font-semibold rounded-lg bg-red-600 hover:bg-red-700 transition-colors">Close Conversation</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Column 2: Chat Window and Input/Controls (8/12) -->
+        <div class="md:col-span-8 space-y-4">
+
+            <!-- Chat Header -->
+            <div class="bg-primary-wizard text-white p-3 rounded-xl shadow-lg">
+                <div class="text-lg font-semibold">@ConversationHeader</div>
+            </div>
+
+            <!-- Chat Messages Window (Custom Div for Scroll to Bottom) -->
+            <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+                <div id="listChatContainer" class="h-[420px] overflow-y-auto divide-y divide-gray-100">
+                    @if (DataSource.Count > 0)
+                    {
+                        @foreach (var currentData in DataSource)
+                        {
+                            bool isOutgoing = currentData.InOut == "OUT";
+                            string bubbleClass = isOutgoing ? "chat-bubble-out ml-auto max-w-[85%]" : "chat-bubble-in mr-auto  max-w-[85%]";
+                            string alignClass = isOutgoing ? "justify-end" : "justify-start";
+                            bool isTransfer = currentData.InOut == "NewUser";
+                            alignClass = isTransfer ? "justify-middle" : alignClass;
+                            bubbleClass = isTransfer ? "chat-bubble-transfer ml-auto max-w-[100%]" : bubbleClass;
+
+
+                            <div class="@alignClass chat-list-item p-2">
+                                <div class="flex p-3 shadow-md @bubbleClass">
+
+                                    <!-- Sender Info and Options -->
+                                    <div class="flex-shrink-0 @(isOutgoing ? "order-2 ml-2" : "order-1 mr-2")">
+                                        <span class="e-avatar e-avatar-circle bg-gray-300 text-gray-800">@currentData.Avatar</span>
+                                        <MudMenu Icon="@Icons.Material.Filled.MoreVert"
+                                                 AriaLabel="Open Chat menu">
+                                            <MudMenuItem IconSize="Size.Small" IconColor="Color.Primary" Icon="@Icons.Material.Filled.Reply" OnClick="(e => ReplyMsg(currentData))">Reply</MudMenuItem>
+                                        </MudMenu>
+                                    </div>
+
+                                    <!-- Message Content -->
+                                    <div class="flex-1 @(isOutgoing ? "order-1 text-right" : "order-2 text-left")">
+                                        <div class="font-semibold text-sm">@currentData.Name</div>
+
+                                        <!-- Quoted Message -->
+                                        @if (!string.IsNullOrEmpty(currentData.Quoted))
+                                        {
+                                            <div class="reply-bubble text-gray-600 mb-1">
+                                                <div class="bold wordwrap reply"><pre><MudText>@currentData.Quoted</MudText></pre></div>
+                                            </div>
+                                        }
+
+                                        @if (currentData.MsgType == "text")
+                                        {
+                                            <!-- Standard Text Message -->
+                                           
+                                            <MudTextField AutoGrow Disabled=true Class="disabled-text-readable w-full border-none p-0" @bind-Value="currentData.Message"></MudTextField>
+                                          
+                                        }
+                                        else if (currentData.MsgType == "image")
+                                        {
+                                            <!-- Image Message -->
+                                            <div class="space-y-2">
+                                                <img src="@currentData.Url" alt="image" class="max-h-40 max-w-xs rounded-lg shadow-md mx-auto @(isOutgoing ? "md:ml-auto" : "md:mr-auto")" />
+                                                <a class="text-blue-600 hover:text-blue-800 font-semibold text-sm" href="@currentData.Url" target="blank">Open Image</a>
+                                            </div>
+                                        }
+                                        else if (currentData.MsgType == "document")
+                                        {
+                                            <!-- Document Message -->
+                                            <div class="space-y-2">
+                                                <div class="flex items-center space-x-2">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-500" viewBox="0 0 20 20" fill="currentColor">
+                                                        <path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6a2 2 0 01.586 1.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm6 6a1 1 0 10-2 0v3a1 1 0 102 0v-3z" clip-rule="evenodd" />
+                                                    </svg>
+                                                    <p class="text-gray-700">@currentData.Message</p>
+                                                </div>
+                                                <a class="text-blue-600 hover:text-blue-800 font-semibold text-sm" href="@currentData.Url" target="blank">Open PDF</a>
+                                            </div>
+                                        }
+                                        else if (currentData.MsgType == "audio")
+                                        {
+                                            <!-- Audio Message -->
+                                            <audio controls class="w-full">
+                                                <source src="@currentData.Url" type="audio/mpeg">
+                                                Your browser does not support the audio element.
+                                            </audio>
+                                        }
+
+                                        <div class="text-xs text-gray-500 mt-1">@currentData.Status @currentData.DateSend</div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="p-3 text-center text-gray-500">Select a conversation to view messages.</div>
+                    }
+                </div>
+            </div>
+            
+            <!-- Reply Status and Re-initiate -->
+            @if (ReplyVisable == true)
+            {
+                <div class="relative bg-yellow-100 p-3 rounded-lg shadow-inner">
+                    <button @onclick="ReplyMsgCancled" class="absolute top-1 right-1 text-red-600 hover:text-red-800 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                          <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                    <div class="font-semibold text-sm text-gray-700">Replying to:</div>
+                    <pre class="whitespace-pre-wrap text-sm p-1 rounded-sm border border-gray-300 bg-white">@ReplyMessage</pre>
+                </div>
+            }
+
+            @if(MetaConversation == false)
+            {
+                <div class="space-y-3 p-4 bg-gray-50 rounded-lg shadow-inner">
+                    <button @onclick="@SendInitiation" class="py-2 px-4 bg-primary-wizard text-accent-wizard font-semibold rounded-lg hover:bg-opacity-90 transition-colors">Re initiate Conversation</button>
+                    <p class="text-sm text-yellow-600">Conversation will come available once the Client responds to the initiated Message.</p>
+                </div>
+            }
+
+            <!-- Message Input and Send Button -->
+            @if(MetaConversation == true)
+            {
+                <div class="flex items-end space-x-3">
+                    <SfTextBox TValue="string" @bind-Value="Msgtext" OnKeyDown="KeyDown" Multiline="true" Rows="3" Placeholder="Type your message..." CssClass="flex-1 rounded-lg border-gray-300 shadow-sm"></SfTextBox>
+                    <button @onclick="@OnSend" class="h-10 px-6 py-2 text-white font-semibold rounded-lg bg-primary-wizard hover:bg-blue-800 transition-colors">Send</button>
+                </div>
+            }
+
+            <!-- Templates and File Uploads -->
+            @if(MetaConversation == true)
+            {
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-gray-50 rounded-xl shadow-inner">
+                    
+                    <div>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-1">Message Templates</h6>
+                        <SfDropDownList TValue="string" TItem="string" DataSource="@msgtemplates" Placeholder="Select a Template" ValueChange="SelectedTemplate" CssClass="w-full">
+                            <DropDownListEvents TItem="string" TValue="string" ValueChange="SelectedTemplate"></DropDownListEvents>
+                            </SfDropDownList>
+                    </div>
+
+                    <div>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-1">Send PDF Document</h6>
+                        <SfUploader AutoUpload="false" AllowMultiple=true>
+                            <UploaderEvents ValueChange="OnChange"></UploaderEvents>
+                        </SfUploader>
+                    </div>
+                    
+                    <div>
+                        <h6 class="text-sm font-semibold text-gray-700 mb-1">Send Image</h6>
+                        <SfUploader AutoUpload="false" AllowMultiple=false>
+                            <UploaderEvents ValueChange="OnChangeimage"></UploaderEvents>
+                        </SfUploader>
+                    </div>
+                </div>
+            }
+
+            <!-- User Management (Add User & Transfer) -->
+            @if(MetaConversation == true)
+            {
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-gray-200">
+                    
+                    <!-- Add User -->
+                    <div class="space-y-2">
+                        <h5 class="text-lg font-semibold text-gray-700">Add User To Conversation</h5>
+                        <SfDropDownList TValue="string" TItem="string" DataSource="@templates" Placeholder="Select User"  CssClass="w-full"></SfDropDownList>
+                        <button @onclick="@AddUser" class="py-2 px-4 text-white font-semibold rounded-lg bg-green-600 hover:bg-green-700 transition-colors">Add User</button>
+                    </div>
+
+                    <!-- Transfer Team -->
+                    <div class="space-y-2">
+                        <h5 class="text-lg font-semibold text-gray-700">Transfer Conversation</h5>
+                        <SfDropDownList TItem="Team" TValue="Team"
+                                        DataSource="@_Teams"
+                                        Placeholder="Select an item">
+                            <DropDownListFieldSettings Text="Name" Value="TeamID"></DropDownListFieldSettings>
+                            <DropDownListEvents TItem="Team" TValue="Team" ValueChange="SelectedTeam"></DropDownListEvents>
+                        </SfDropDownList>
+                        <button @onclick="@TransferTeam" class="py-2 px-4 text-white font-semibold rounded-lg bg-primary-wizard hover:bg-blue-800 transition-colors">Transfer</button>
+                    </div>
+                    
+                    <!-- Users On Conversation -->
+                    <div class="md:col-span-2 mt-4">
+                        <h5 class="text-lg font-semibold text-gray-700 mb-3 text-center">Users On Conversation</h5>
+                        <!-- NOTE: MudDataGrid has been replaced with a Tailwind/HTML table due to component conflict -->
+                        <div class="bg-white rounded-lg shadow-md overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">User Name</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    @if (_dataGridConvUsers?.Items != null)
+                                    {
+                                        @foreach (var user in _dataGridConvUsers.Items)
+                                        {
+                                            <tr>
+                                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">@user.Name</td>
+                                            </tr>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <tr>
+                                            <td class="px-6 py-4 text-center text-sm text-gray-500" colspan="1">No users added to this conversation.</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                            <div class="p-3 border-t">
+                                <p class="text-xs text-gray-500">Total Items: @_dataGridConvUsers?.TotalItems</p>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<script>
+    // Function to scroll the chat container to the bottom
+    window.ScrollToBottom = function (elementId) {
+        var element = document.getElementById(elementId);
+        if (element) {
+            element.scrollTop = element.scrollHeight;
+        }
+    };
+</script>
+
+@code {
+    private ElementReference audioPlayer;
+    private bool MetaConversation = true;
+    private HubConnection? _hubConnection;
+    private MudDataGrid<Conversation>? _dataGrid; // Keep commented out reference for original component
+    private ConversationUserGrid _dataGridConvUsers = new ConversationUserGrid(); // Replaced MudDataGrid with custom helper class
+    SfListView<Conversation> list;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    ObservableCollection<ConversationMsges> DataSource = new ObservableCollection<ConversationMsges>();
+    ObservableCollection<Conversations> DataSourceConvers = new ObservableCollection<Conversations>();
+    private List<Conversation> AllConversationsList = new List<Conversation>();
+    string ConversationLinesNo = "";
+    Conversation Selected;
+    ConversationMsges SelectedMsg;
+    List<string> templates = new List<string>();
+    List<string> msgtemplates = new List<string>();
+    List<Team> _Teams = new List<Team>();
+    SfPager Page;
+    public bool HideClosed { get; set; } = true;
+    //Color _Color = Color.Error;
+    private string searchString;
+    Conversation model = new Conversation();
+    bool IsControlKey;
+    bool _preventDefault;
+    string selectedThing;
+    string selectedTemplate;
+    string CellNo;
+    string ChatName;
+    bool ReplyVisable = false;
+    string SelectedUser;
+    Team _SelectedTeam;
+    string _Selected_Team;
+    string ConversationHeader;
+    string ReplyMessage;
+    string ReplyID;
+    Team SelectedOption;
+    private string Msgtext;
+    private string scrolldown = "No";
+    string OldTeam;
+    private System.Timers.Timer _timer;
+    int UndreadCount;
+    int LastUndreadCount;
+    List<object> _Color = new List<object>(); // Changed from List<Color> to object
+    string _message;
+
+
+    [Inject]
+    public IJSRuntime JSRuntime { get; set; }
+
+    // Helper class to mimic MudDataGrid's data structure
+    public class ConversationUserGrid 
+    {
+        public List<ConversationUser> Items { get; set; } = new List<ConversationUser>();
+        public int TotalItems { get; set; } = 0;
+    }
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 100; // The number of items per page
+        public int TotalRecords { get; set; } = 0;
+
+    }
+
+
+
+    public void OnCheckBoxStateChanged(Microsoft.AspNetCore.Components.ChangeEventArgs args)
+    {
+
+        // Perform actions based on the new state
+        FilterLocalData();
+        //GetConversationsNew();
+        StateHasChanged();
+    }
+
+    private async Task LoadmsgDropdown()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        clsGlobals _clG = new clsGlobals();
+        msgtemplates = new List<string>();
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string url = serverUrl + "GetTemplateNames?UserName=" + await _clG.getLogedinUserEmail(authStateProvider);
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                selectedTemplate = "";
+                foreach (var template in MyAccount)
+                {
+                    msgtemplates.Add(template.Name);
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private void ReplyMsg(ConversationMsges listData)
+    {
+        SelectedMsg = listData;
+        ReplyMessage = SelectedMsg.Message;
+        ReplyID = SelectedMsg.WhatsAppID;
+        ReplyVisable = true;
+        StateHasChanged();
+    }
+
+    private void ReplyMsgCancled()
+    {
+        ReplyMessage = "";
+        ReplyID = "";
+        ReplyVisable = false;
+        StateHasChanged();
+    }
+
+    private void SelectedValue(string selectedValue)
+    {
+        SelectedUser = selectedValue;
+        StateHasChanged();
+    }
+
+    private void Selected_Team(string selectedValue)
+    {
+        _Selected_Team = selectedValue;
+        StateHasChanged();
+    }
+    private void SelectedValue(Team selectedValue)
+    {
+        SelectedOption = selectedValue;
+        StateHasChanged();
+    }
+    // private void SelectedTeam(Team selectedteam)
+    // {
+    //     _SelectedTeam = selectedteam;
+    //     StateHasChanged();
+    // }
+
+
+
+    private async Task LoadDropdown()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string url = serverUrl + "GetUserNames";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                SelectedUser = "";
+                foreach (var template in MyAccount)
+                {
+
+                    templates.Add(template.Name);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+
+
+    public void KeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+
+            // _preventDefault = true;
+
+
+            OnSend();
+        }
+        else
+        {
+
+        }
+
+    }
+
+    private async Task LoadDropdownTeams()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        templates = new List<string>();
+        var MyAccount = new List<Teams>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string url = serverUrl + "GetTeams?Page=0&perPage=30";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Teams>>(content);
+                SelectedUser = "";
+                foreach (var team in MyAccount[0].Team)
+                {
+                    Team _team = new Team();
+                    _team.TeamID = team.TeamID;
+                    _team.Name = team.Name;
+                    _Teams.Add(_team);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    public async Task Click(PagerItemClickEventArgs args)
+    {
+        _requestDto.Page = args.CurrentPage - 1;
+        _requestDto.PageSize = Page.PageSize;
+        await  GetConversationsNew();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        try
+        {
+            await LoadDropdown();
+            await LoadDropdownTeams();
+            await LoadmsgDropdown();
+            await InisilizeSignalR();
+        }
+        catch
+        {
+
+        }
+
+    }
+
+    protected  override void OnInitialized()
+    {
+        // GetConversationsMsges();
+        _Color.Add("#4CAF50"); // Simulating Color.Success
+        _Color.Add("#FFC107"); // Simulating Color.Warning
+
+        List<Conversation> _lConv = new List<Conversation>();
+
+        Conversation _conv = new Conversation();
+        _conv.CellNumber = "";
+        _conv.Status = "Loading ...";
+        _conv.InOut = "IN";
+        _lConv.Add(_conv);
+        DataSourceConvers.Add(new Conversations
+            {
+                Conversation = _lConv
+
+
+
+
+            });
+
+        // Initialize ConversationUserGrid for table replacement
+        _dataGridConvUsers.Items = new List<ConversationUser> { new ConversationUser { Name = "Loading..." } };
+    }
+
+    private async Task InisilizeSignalR()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        _hubConnection = new HubConnectionBuilder()
+       
+        .WithUrl(serverUrl + "notifications")
+
+       .Build();
+
+        _hubConnection.On<string>("ReceiveNotification", async message =>
+        {
+            _message = message;
+
+            if (message.Contains("WhatsAppMsges Update"))
+            {
+
+                if (selectedThing != null)
+                {
+                    if (message.Contains(selectedThing))
+                    {
+                        await GetConversationsMsges();
+                        try
+                        {
+                            await JSRuntime.InvokeVoidAsync("scrollToBottom");
+                            // Call JavaScript to scroll to the bottom after data is loaded and rendered
+                            try
+                            {
+                                await JSRuntime.InvokeVoidAsync("ScrollToBottom", "listChatContainer");
+                            }
+                            catch { }
+
+                            await JSRuntime.InvokeVoidAsync("scrollToBottom");
+                            scrolldown = "Yes";
+                        }
+                        catch
+                        {
+
+                        }
+
+                        await GetConversationsNew();
+                    }
+                    else
+                    {
+                        await GetConversationsNew();
+                    }
+                }
+                else
+                {
+                    await GetConversationsNew();
+                }
+            }
+
+            await InvokeAsync(StateHasChanged);
+            try
+            {
+
+                await JSRuntime.InvokeVoidAsync("scrollToBottom");
+            }
+            catch
+            {
+
+            }
+        });
+        await _hubConnection.StartAsync();
+    }
+
+    private async Task CheckChanged()
+    {
+        await GetConversationsNew();
+    }
+
+    private async Task<bool> RefreshConfos()
+    {
+
+        await   GetConversations();
+        if (LastUndreadCount != UndreadCount)
+        {
+            LastUndreadCount = UndreadCount;
+            // Removed _dataGrid.ReloadServerData();
+        }
+        return true;
+
+    }
+
+    private async Task SelectedTemplate(ChangeEventArgs<string, string> args)
+    {
+        selectedTemplate = args.Value;
+        await LoadMessage();
+        StateHasChanged();
+    }
+
+    private async Task SelectedTeam(ChangeEventArgs<Team, Team> args)
+    {
+        SelectedOption = args.Value;
+        //await LoadMessage();
+        StateHasChanged();
+    }
+
+
+
+    private async Task LoadMessage()
+    {
+
+        var MyAccount = new List<Templates>();
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetTemplateMsg?Name=" + selectedTemplate;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                selectedTemplate = "";
+
+                Msgtext = MyAccount[0].Msg;
+                //model.Message = MyAccount[0].Msg;
+                StateHasChanged();
+
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await GetConversationsNew();
+            //_timer.Enabled = true;
+        }
+    }
+
+    private string TblRowStyle(Conversation thing, int index)
+    {
+        if (thing.ConversationID == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private void EditItem(Conversations item)
+    {
+        navigationManager.NavigateTo($"/Channel", true);
+
+        // YourEditMethod(item);
+    }
+
+    private async Task<GridData<Conversation>> LoadGridData(GridState<Conversation> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+
+        Conversations apiResponse = await GetConversations();
+
+        GridData<Conversation> data = new()
+            {
+                Items = apiResponse.Conversation,
+                TotalItems = apiResponse.TotalCount
+
+            };
+
+        return data;
+    }
+
+    private async Task SearchText()
+    {
+        await GetConversationsNew();
+        // GetConversations();
+        // await _dataGrid.ReloadServerData();
+    }
+
+    private async Task OnRowClick(object args) // Adjusted method signature to accept object
+    {
+        // Original logic relies on MudBlazor's DataGridRowClickEventArgs which is now removed.
+        // Assuming this is no longer used, or needs manual implementation based on ListView selection.
+    }
+
+    private async void OnSelect(Conversation listData)
+    {
+        try
+        {
+
+            Selected = listData;
+            selectedThing = Selected.ConversationID;
+            OldTeam = Selected.Team;
+            await GetConversationsMsges();
+            ChatName = "Conversation with: " + Selected.CellNumber;
+            ConversationHeader = "  Conversation with: " + Selected.CellNumber + "  Account ID: " + Selected.CustomerAccountID;
+            CellNo = Selected.CellNumber;
+            scrolldown = "No";
+            await LoadGridDataConvUsers(new GridState<ConversationUser>()); // Manual call to load user grid
+
+            await CheckMetaActiveConversation();
+            await GetConversationsUsers();
+            StateHasChanged();
+
+            try
+            {
+
+               
+                // Call JavaScript to scroll to the bottom after data is loaded and rendered
+                try
+                {
+                    await JSRuntime.InvokeVoidAsync("ScrollToBottom", "listChatContainer");
+                    await JSRuntime.InvokeVoidAsync("ScrollToBottom", "listChatContainer");
+                }
+                catch { }
+            }
+            catch
+            {
+
+            }
+
+            try
+            {
+
+                // Call JavaScript to scroll to the bottom after data is loaded and rendered
+                try
+                {
+                    await JSRuntime.InvokeVoidAsync("ScrollToBottom", "listChatContainer");
+
+                    await JSRuntime.InvokeVoidAsync("ScrollToBottom", "listChatContainer");
+                }
+                catch { }
+            }
+            catch
+            {
+
+            }
+            scrolldown = "Yes";
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+
+    }
+
+    private async Task CheckMetaActiveConversation()
+    {
+
+        var client = new HttpClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetLastMessageMin?CellNo=" + Selected.CellNumber;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                int Minlast = Convert.ToInt32(content);
+                if(Minlast > 23)
+                {
+                    MetaConversation = false;
+                }
+                else
+                {
+                    MetaConversation = true;
+                }
+                StateHasChanged();
+
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+
+
+    private void OnSelectChat(ConversationMsges listData)
+    {
+        SelectedMsg = listData;
+        //selectedThing = SelectedMsg.ConversationID;
+        // await JSRuntime.InvokeVoidAsync("newImageWindow", SelectedMsg.Url);
+    }
+
+    private async Task<Conversations> GetConversations()
+    {
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+        // if (searchString == null)
+        // {
+        //     string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        //     options = new RestClientOptions(serverUrl + "GetConversations?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "");
+
+        // }
+        // else
+        // {
+        //     string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        //     options = new RestClientOptions(serverUrl + "GetConversations?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search=" + searchString + "");
+
+        // }
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetConversations?Username=" + await _clG.getLogedinUserEmail(authStateProvider));
+        
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new Conversations();
+            MyMsg = JsonConvert.DeserializeObject<Conversations>(response.Content);
+            UndreadCount = 0;
+            foreach (var unRead in MyMsg.Conversation)
+            {
+                UndreadCount = UndreadCount + unRead.UnRead;
+            }
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<ConversationUsers> GetConversationsUsers()
+    {
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+        if (selectedThing == null)
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetConversationUsers?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&ConversationID=00001");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetConversationUsers?Page=0&perPage=100&ConversationID=" + selectedThing);
+
+        }
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new ConversationUsers();
+            MyMsg = JsonConvert.DeserializeObject<ConversationUsers>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async Task LoadGridDataConvUsers(GridState<ConversationUser> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+        ConversationUsers apiResponse = await GetConversationsUsers();
+
+        try
+        {
+            _dataGridConvUsers.Items = apiResponse.ConversationUser;
+            _dataGridConvUsers.TotalItems = apiResponse.TotalCount;
+        }
+        catch
+        {
+            _dataGridConvUsers.Items = new List<ConversationUser>();
+            _dataGridConvUsers.TotalItems = 0;
+        }
+
+    }
+    
+    // private async Task SearchText()
+    // {
+    //     await GetConversationsNew();
+    // }
+
+    private async Task GetConversationsMsges()
+    {
+
+        if (selectedThing != null)
+        {
+
+            do
+            {
+
+                await UpdateConversationMSGES();
+
+
+            } while (selectedThing != DataSource[0].ConversationID);
+        }
+        try
+        {
+            StateHasChanged();
+        }
+        catch
+        {
+
+        }
+
+    }
+
+    private async Task UpdateConversationMSGES()
+    {
+
+        //DataSource.Clear();
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetConversationsMsgesMeta?Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&ConversationID=" + selectedThing + "");
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new ObservableCollection<ConversationMsges>();
+            DataSource = JsonConvert.DeserializeObject<ObservableCollection<ConversationMsges>>(response.Content);
+
+            await InvokeAsync(StateHasChanged);
+            // Call JavaScript to scroll to the bottom after data is loaded and rendered
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("ScrollToBottom", "listChatContainer");
+            }
+            catch { }
+            if (scrolldown == "No")
+            {
+                var item = DataSource[DataSource.Count - 1];
+                // call the JS function to move the scroller position.
+                //await JSRuntime.InvokeAsync<string>("ListView", item);
+
+                StateHasChanged();
+            }
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+
+    private async Task GetConversationsNew()
+    {
+        await Updateconversations();
+    }
+
+    private async Task Updateconversations()
+    {
+        clsGlobals _clG = new clsGlobals();
+
+        // 1. Always call the optimized endpoint (No search/closed params)
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetConversationsNewMetaOptimized?Username=" + await _clG.getLogedinUserEmail(authStateProvider));
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+
+        try
+        {
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await client.GetAsync(request);
+
+            if (response.IsSuccessful && response.Content != null)
+            {
+                // 2. Deserialize into a temporary collection
+                var apiResult = JsonConvert.DeserializeObject<ObservableCollection<Conversations>>(response.Content);
+
+                if (apiResult != null && apiResult.Count > 0)
+                {
+                    // 3. Store the RAW, unfiltered list in our master variable
+                    AllConversationsList = apiResult[0].Conversation;
+
+                    // 4. Update pagination counts if needed (based on raw data)
+                    _requestDto.TotalRecords = apiResult[0].TotalCount;
+
+                    // 5. Apply the filters locally
+                    FilterLocalData();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching conversations: {ex.Message}");
+        }
+    }
+
+    // NEW: Handles the frontend filtering logic
+    private void FilterLocalData()
+    {
+        // Start with the master list
+        IEnumerable<Conversation> filteredQuery = AllConversationsList;
+
+        // 1. Filter: Hide Closed
+        if (HideClosed)
+        {
+            // Assuming "Close" is the status set by your backend
+            filteredQuery = filteredQuery.Where(c => c.Status == "Open");
+        }
+
+        // 2. Filter: Search String
+        if (!string.IsNullOrWhiteSpace(searchString))
+        {
+            string search = searchString.Trim().ToLower();
+            filteredQuery = filteredQuery.Where(c =>
+                (c.CellNumber != null && c.CellNumber.ToLower().Contains(search)) ||
+                (c.CustomerName != null && c.CustomerName.ToLower().Contains(search)) ||
+                (c.CustomerAccountID != null && c.CustomerAccountID.ToLower().Contains(search)) ||
+                (c.Team != null && c.Team.ToLower().Contains(search))
+            );
+        }
+
+        // 3. Update the UI DataSource
+        var finalFilteredList = filteredQuery.ToList();
+
+        DataSourceConvers.Clear();
+        DataSourceConvers.Add(new Conversations
+        {
+            Conversation = finalFilteredList,
+            TotalCount = finalFilteredList.Count,
+            // Preserve other properties if needed
+            page = 1,
+            totalPages = 1
+        });
+
+        StateHasChanged();
+    }
+
+    private async Task Updateconversations_Old()
+    {
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+        if (HideClosed == true)
+        {
+            
+                string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+               // options = new RestClientOptions(serverUrl + "GetConversationsNewMeta?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search=" + searchString + "");
+            options = new RestClientOptions(serverUrl + "GetConversationsNewMetaOptimized?Username=" + await _clG.getLogedinUserEmail(authStateProvider));
+
+            
+        }
+        else
+        {
+           
+
+                string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                     options = new RestClientOptions(serverUrl + "GetConversationsNewMetaOptimized?Username=" + await _clG.getLogedinUserEmail(authStateProvider));
+            
+        }
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        try
+        {
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        }
+        catch
+        {
+            return;
+        }
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            DataSourceConvers = JsonConvert.DeserializeObject<ObservableCollection<Conversations>>(response.Content);
+            _requestDto.TotalRecords = DataSourceConvers[0].TotalCount;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
+
+    private async Task Updateconversations_Old1()
+    {
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+        if (HideClosed == true)
+        {
+            if (searchString == null)
+            {
+                string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                options = new RestClientOptions(serverUrl + "GetConversationsNewMeta?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "");
+
+            }
+            else
+            {
+                string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                options = new RestClientOptions(serverUrl + "GetConversationsNewMeta?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search=" + searchString + "");
+
+            }
+        }
+        else
+        {
+            if (searchString == null)
+            {
+                string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                options = new RestClientOptions(serverUrl + "GetConversationsNewMeta?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Closed=No");
+
+            }
+            else
+            {
+                string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                options = new RestClientOptions(serverUrl + "GetConversationsNewMeta?Page=" + _requestDto.Page + "&perPage=100&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search=" + searchString + "&Closed=No");
+
+            }
+        }
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        try
+        {
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        }
+        catch
+        {
+            return;
+        }
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            DataSourceConvers = JsonConvert.DeserializeObject<ObservableCollection<Conversations>>(response.Content);
+            _requestDto.TotalRecords = DataSourceConvers[0].TotalCount;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
+
+    async Task ScrolltoBottom()
+    {
+
+    }
+
+    private async Task SendInitiation()
+    {
+        clsGlobals _clG = new clsGlobals();
+        dto_sendTemplateMsg _msg = new dto_sendTemplateMsg();
+        _msg.ToNumber = Selected.CellNumber;
+        _msg.Template = "reply_generic";
+        _msg.Type = "TEXT";
+        _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+        _msg.Msg = "Good day, how may we assist you?";
+        _msg.ParameterJson = "[]";
+        _msg.HeaderJson = "[]";
+
+        List<MessagePut> _Success = await PostSendMsg(_msg);
+    }
+
+    private async Task<List<MessagePut>> PostSendMsg(dto_sendTemplateMsg _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostQuickMetaMessage");
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if(response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Initiation Message Send! Once Client respond you can reply.");
+                return null;
+            }
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    async Task OnSend()
+    {
+        if (CellNo == null)
+        {
+            await js.InvokeVoidAsync("alert", "No conversation Selected ");
+            return;
+        }
+        clsGlobals _clG = new clsGlobals();
+        MessageQuick _msg = new MessageQuick();
+        try
+        {
+            string checkenter = Msgtext.Substring(Msgtext.Length - 2, 2);
+            if (checkenter == "\n")
+            {
+                Msgtext = Msgtext.Substring(0, Msgtext.Length - 2);
+            }
+            _msg.to = CellNo;
+            _msg.body = Msgtext;
+            _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+            _msg.ConversationID = selectedThing;
+            _msg.MsgType = "text";
+            _msg.SendAsSMS = "false";
+            _msg.Pc = "No";
+            if (ReplyID != "")
+            {
+                _msg.Quoted = ReplyID;
+            }
+            List<MessagePut> _Success = await SendMsg(_msg);
+            if (_Success[0].success == true)
+            {
+                ReplyID = "";
+                ReplyMessage = "";
+                ReplyVisable = false;
+                StateHasChanged();
+                GetConversationsMsges();
+                Msgtext = "";
+            }
+        }
+        catch
+        {
+            
+        }
+       
+
+    }
+
+    async Task CloseConversation()
+    {
+
+
+
+        List<MessagePut> _Success = await SendCloseconversaton();
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Conversation Closed");
+            selectedThing = "";
+          await  GetConversationsNew();
+           await GetConversationsMsges();
+
+        }
+
+    }
+
+    async Task AddUser()
+    {
+
+
+        clsGlobals _clG = new clsGlobals();
+        List<MessagePut> _Success = await SendUser(SelectedUser, selectedThing, await _clG.getLogedinUserEmail(authStateProvider));
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "User Added to Conversation");
+            //GetConversationsMsges();
+            //Msgtext = "";
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "You not team Manager please ask Team Manager to Add user. Or user has been Added Allready.");
+        }
+
+    }
+
+    async Task TransferTeam()
+    {
+
+        try{
+            clsGlobals _clG = new clsGlobals();
+            TransferConversationTeam transferConversationTeam = new TransferConversationTeam();
+            transferConversationTeam.NewTeamID =  SelectedOption.TeamID;
+            transferConversationTeam.ConversationID = selectedThing;
+            transferConversationTeam.User = await _clG.getLogedinUserEmail(authStateProvider);
+            List<MessagePut> _Success = await transferTeam(transferConversationTeam);
+            if (_Success[0].success == true)
+            {
+                await js.InvokeVoidAsync("alert", "Team Transfred");
+                //GetConversationsMsges();
+                //Msgtext = "";
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Team Can't Be Transfred");
+            }
+        }
+        catch(Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Team Can't Be Transfred Err: " + ex.Message);
+            
+        }
+       
+
+    }
+
+    private async Task<List<MessagePut>> SendMsg(MessageQuick _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostQuickMessageMeta");
+        var client = new RestClient(options);
+
+        var request = new RestRequest("", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+
+        try
+        {
+            request.AddJsonBody(output, false);
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var MyChannels = new List<MessagePut>();
+                MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+                return MyChannels;
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", response.Content);
+                return null;
+            }
+
+        }
+        catch
+        {
+            
+            return null;
+        }
+    }
+
+    private async Task<List<MessagePut>> SendCloseconversaton()
+    {
+        clsGlobals _clsGlobals = new clsGlobals();
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostCloseConversation?_ConvID=" + selectedThing + "&User=" + await _clsGlobals.getLogedinUserEmail(authStateProvider));
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<List<MessagePut>> SendPDF(MessageQuickDocument _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostQuickMessageDocumentMeta");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        
+        try
+        {
+            var response = await client.PostAsync(request);
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<List<MessagePut>> SendUser(string UserName, string conversationID, string User)
+    {
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostUserToConversation?UserName=" + UserName + "&conversationID=" + conversationID + "&User=" + User + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async Task<List<MessagePut>> transferTeam(TransferConversationTeam _TransferConversationTeam)
+    {
+
+        string output = JsonConvert.SerializeObject(_TransferConversationTeam,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostTransferConversation");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    public void Dispose()
+    {
+        _timer?.Dispose();           // because you need it here
+    }
+
+
+    private async void OnChange(UploadChangeEventArgs args)
+    {
+        if (CellNo == null)
+        {
+            await js.InvokeVoidAsync("alert", "No conversation Selected ");
+            return;
+        }
+        else
+        {
+
+
+            foreach (var file in args.Files)
+            {
+                DateTime d = DateTime.Now;
+                Guid g = Guid.NewGuid();
+
+                var path = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\documents\chats\" + d.Year.ToString() + @"\" + d.Month.ToString() + @"\" + d.Day + @"\" + g + file.FileInfo.Name;
+
+                //get local wwwroot path of application
+
+                var check = cloudService.GetPath(path);
+                //create new filestream into above path
+                FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+                //write the uploaded memorystream to file stream
+                //file.Stream.WriteTo(openFileStream);
+                await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+                openFileStream.Close();
+                //again open the filstream from that path
+                FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                //access the workbook from that filtestream
+                Byte[] bytes = File.ReadAllBytes(check);
+                String filebase64 = Convert.ToBase64String(bytes);
+
+                string url = "https://smswizard.challenorfinance.co.za/documents/chats/" + d.Year.ToString() + @"/" + d.Month.ToString() + @"/" + d.Day + @"/" + g + file.FileInfo.Name;
+                clsGlobals _clG = new clsGlobals();
+                MessageQuickDocument _msg = new MessageQuickDocument();
+                _msg.to = CellNo;
+                _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+                _msg.ConversationID = selectedThing;
+                _msg.Type = "document";
+                _msg.FileName = url;
+                _msg.Fn = file.FileInfo.Name;
+                _msg.Pc = "No";
+                List<MessagePut> _Success = await SendPDF(_msg);
+                if (_Success[0].success == true)
+                {
+                    GetConversationsMsges();
+                    Msgtext = "";
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+    }
+
+    private async void OnChangeimage(UploadChangeEventArgs args)
+    {
+        if (CellNo == null)
+        {
+            await js.InvokeVoidAsync("alert", "No conversation Selected ");
+            return;
+        }
+        else
+        {
+            foreach (var file in args.Files)
+            {
+                Guid g = Guid.NewGuid();
+                DateTime d = DateTime.Now;
+                var path = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\images\chats\" + d.Year.ToString() + @"\" + d.Month.ToString() + @"\" + d.Day + @"\" + g + file.FileInfo.Name;
+
+                //get local wwwroot path of application
+
+                var check = cloudService.GetPath(path);
+                //create new filestream into above path
+                FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+                //write the uploaded memorystream to file stream
+                //file.Stream.WriteTo(openFileStream);
+                await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+                openFileStream.Close();
+                //again open the filestream from that path
+                FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                //access the workbook from that filtestream
+                Byte[] bytes = File.ReadAllBytes(check);
+                String filebase64 = Convert.ToBase64String(bytes);
+                string url = "https://smswizard.challenorfinance.co.za/images/chats/" + d.Year.ToString() + @"/" + d.Month.ToString() + @"/" + d.Day + @"/" + g + file.FileInfo.Name;
+                clsGlobals _clG = new clsGlobals();
+                MessageQuickDocument _msg = new MessageQuickDocument();
+                _msg.to = CellNo;
+                _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+                _msg.ConversationID = selectedThing;
+                _msg.Type = "image";
+                _msg.FileName = url;
+                _msg.Fn = file.FileInfo.Name;
+                _msg.Pc = "No";
+                //_msg.Media = "data:application/pdf;name=" + file.FileInfo.Name + ";base64," + filebase64;
+                List<MessagePut> _Success = await SendPDF(_msg);
+                if (_Success[0].success == true)
+                {
+                    GetConversationsMsges();
+                    Msgtext = "";
+                }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+    }
+
+    public static IEnumerable<string> SplitText(string text, int length)
+    {
+        for (int i = 0; i < text.Length; i += length)
+        {
+            yield return text.Substring(i, Math.Min(length, text.Length - i));
+        }
+    }
+
+
+}

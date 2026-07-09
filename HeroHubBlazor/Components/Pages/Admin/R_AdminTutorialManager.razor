@@ -1,0 +1,325 @@
+@page "/admin/tutorials"
+@using HeroHubBlazor.DTO
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject RestClient _restClient
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject NavigationManager navigationManager
+@inject AuthenticationStateProvider authStateProvider
+@using Microsoft.AspNetCore.Components.Authorization
+@using HeroHubBlazor.Components.Scripts
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <!-- Header -->
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300" style="background-image: linear-gradient(135deg, #023e68 0%, #3b82f6 100%) !important;">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Tutorial Course & Section Manager</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Manage course series structure, add sections, and upload media assets.
+        </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- 1. Tutorials list -->
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+            <h2 class="text-xl font-semibold text-gray-700 dark:text-gray-200 pb-2 border-b-2 border-gray-200 dark:border-gray-700 mb-4">Courses / Tutorials</h2>
+            
+            <div class="space-y-4 mb-6">
+                @foreach (var t in Tutorials)
+                {
+                    <div class="p-4 rounded-lg border @(SelectedTutorial?.TutorialId == t.TutorialId ? "border-blue-500 bg-blue-50/20" : "border-gray-200 dark:border-gray-700") hover:shadow transition cursor-pointer"
+                         @onclick="() => SelectTutorial(t)">
+                        <div class="flex justify-between items-center">
+                            <h3 class="font-bold text-gray-800 dark:text-gray-255">@t.Title</h3>
+                            <button class="text-red-500 hover:text-red-700 text-sm font-medium bg-transparent border-0 cursor-pointer" @onclick="() => DeleteTutorial(t.TutorialId)">Delete</button>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-1">@t.Sections.Count sections</p>
+                    </div>
+                }
+            </div>
+
+            <!-- New Tutorial -->
+            <div class="border-t border-gray-200 dark:border-gray-700 pt-4">
+                <h3 class="font-semibold text-gray-700 dark:text-gray-200 mb-2">Create New Course</h3>
+                <div class="space-y-2">
+                    <input @bind="NewTutorialTitle" placeholder="Course Title" class="w-full p-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" />
+                    <button class="w-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold py-2 rounded-lg cursor-pointer" @onclick="CreateTutorial">Create Course</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Course Sections list (Visible when a Course is selected) -->
+        <div class="lg:col-span-2 bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+            @if (SelectedTutorial != null)
+            {
+                <div class="flex justify-between items-center pb-2 border-b-2 border-gray-200 dark:border-gray-700 mb-4">
+                    <h2 class="text-xl font-semibold text-gray-700 dark:text-gray-200">Sections in "@SelectedTutorial.Title"</h2>
+                    <button class="bg-green-600 hover:bg-green-700 text-white text-sm font-semibold py-1.5 px-3 rounded-lg cursor-pointer" @onclick="OpenAddSectionForm">Add Section</button>
+                </div>
+
+                <div class="space-y-4">
+                    @if (!SelectedTutorial.Sections.Any())
+                    {
+                        <p class="text-gray-500 text-center py-6">No sections added to this tutorial yet.</p>
+                    }
+                    else
+                    {
+                        @foreach (var s in SelectedTutorial.Sections)
+                        {
+                            <div class="flex items-start justify-between p-4 bg-gray-50 dark:bg-gray-700/30 rounded-lg border border-gray-150 dark:border-gray-700">
+                                <div class="flex space-x-4">
+                                    @if (!string.IsNullOrEmpty(s.ThumbnailUrl))
+                                    {
+                                        <img src="@s.ThumbnailUrl" class="w-24 h-16 object-cover rounded-lg border border-gray-200" />
+                                    }
+                                    else
+                                    {
+                                        <div class="w-24 h-16 bg-gray-200 dark:bg-gray-700 flex items-center justify-center rounded-lg text-xs text-gray-400 font-bold">No Image</div>
+                                    }
+                                    <div>
+                                        <h4 class="font-bold text-gray-800 dark:text-gray-200">@s.Title</h4>
+                                        <p class="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mt-1">@s.Content</p>
+                                    </div>
+                                </div>
+                                <button class="text-red-600 dark:text-red-400 hover:underline text-sm font-medium bg-transparent border-0 cursor-pointer" @onclick="() => DeleteSection(s.SectionId)">Remove</button>
+                            </div>
+                        }
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="flex flex-col items-center justify-center py-16 text-gray-400">
+                    <svg class="h-12 w-12 text-gray-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    <p class="text-sm font-medium">Please select a Course from the left side panel to manage its sections.</p>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Modal Form for Adding a Section -->
+@if (ShowAddSectionModal && SelectedTutorial != null)
+{
+    <div class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200">
+            <div class="bg-gradient-header text-white px-6 py-4 flex justify-between items-center" style="background-image: linear-gradient(135deg, #023e68 0%, #3b82f6 100%) !important;">
+                <h3 class="font-bold text-lg">Add New Section to "@SelectedTutorial.Title"</h3>
+                <button class="text-white hover:text-gray-200 text-xl font-bold cursor-pointer bg-transparent border-0" @onclick="CloseAddSectionForm">&times;</button>
+            </div>
+            
+            <EditForm Model="@NewSection" OnValidSubmit="SaveSection" class="p-6 space-y-4">
+                <DataAnnotationsValidator />
+                
+                <div>
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-1">Section Heading/Title</label>
+                    <InputText @bind-Value="NewSection.Title" class="w-full p-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white" required />
+                </div>
+
+                <div>
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-1">Text Instructions & Details</label>
+                    <InputTextArea @bind-Value="NewSection.Content" rows="4" class="w-full p-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white font-mono" />
+                </div>
+
+                <div>
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-1">Thumbnail Image</label>
+                    <InputFile OnChange="HandleThumbnailSelected" class="w-full text-xs text-gray-500" accept="image/*" />
+                </div>
+
+                <div>
+                    <label class="block text-gray-700 dark:text-gray-300 text-sm font-medium mb-1">Video File</label>
+                    <InputFile OnChange="HandleVideoSelected" class="w-full text-xs text-gray-500" accept="video/*" />
+                    @if (UploadProgress > 0)
+                    {
+                        <div class="w-full bg-gray-200 dark:bg-gray-700 h-2 rounded-full mt-2 overflow-hidden">
+                            <div class="bg-blue-600 h-full transition-all duration-300" style="width: @(UploadProgress)%"></div>
+                        </div>
+                        <span class="text-xs text-blue-600 dark:text-blue-400 mt-1 block">Uploading files: @UploadProgress%</span>
+                    }
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-4 border-t border-gray-200 dark:border-gray-700">
+                    <button type="button" class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600 rounded-lg cursor-pointer" @onclick="CloseAddSectionForm">Cancel</button>
+                    <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow cursor-pointer">Save Section</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    private List<TutorialDto> Tutorials = new();
+    private TutorialDto? SelectedTutorial;
+    private string NewTutorialTitle = "";
+
+    private bool ShowAddSectionModal = false;
+    private CreateTutorialSectionDto NewSection = new();
+    private IBrowserFile? ThumbnailFile;
+    private IBrowserFile? VideoFile;
+    private int UploadProgress = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        cls_Globals _cls = new cls_Globals();
+        string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (role != "Admin")
+        {
+            navigationManager.NavigateTo($"/", true);
+            return;
+        }
+
+        await LoadTutorials();
+    }
+
+    private async Task<string> GetAuthToken()
+    {
+        try
+        {
+            var state = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            return state.Success && state.Value != null ? state.Value.Token : "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private async Task LoadTutorials()
+    {
+        var request = new RestRequest("api/tutorials", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                Tutorials = JsonConvert.DeserializeObject<List<TutorialDto>>(response.Content) ?? new();
+            }
+            if (SelectedTutorial != null)
+            {
+                SelectedTutorial = Tutorials.FirstOrDefault(x => x.TutorialId == SelectedTutorial.TutorialId);
+            }
+        }
+        catch
+        {
+            Tutorials = new List<TutorialDto>
+            {
+                new TutorialDto { TutorialId = 1, Title = "C# Basics", Description = "Fundamental C# courses." }
+            };
+        }
+    }
+
+    private void SelectTutorial(TutorialDto t)
+    {
+        SelectedTutorial = t;
+    }
+
+    private async Task CreateTutorial()
+    {
+        if (string.IsNullOrWhiteSpace(NewTutorialTitle)) return;
+
+        var request = new RestRequest("api/tutorials", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+        request.AddJsonBody(new CreateTutorialDto { Title = NewTutorialTitle });
+
+        var response = await _restClient.ExecuteAsync(request);
+        if (response.IsSuccessful)
+        {
+            NewTutorialTitle = "";
+            await LoadTutorials();
+        }
+    }
+
+    private async Task DeleteTutorial(int id)
+    {
+        var request = new RestRequest($"api/tutorials/{id}", Method.Delete);
+        request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+
+        var response = await _restClient.ExecuteAsync(request);
+        if (response.IsSuccessful)
+        {
+            if (SelectedTutorial?.TutorialId == id) SelectedTutorial = null;
+            await LoadTutorials();
+        }
+    }
+
+    private void OpenAddSectionForm()
+    {
+        NewSection = new CreateTutorialSectionDto { TutorialId = SelectedTutorial?.TutorialId ?? 0, SequenceOrder = (SelectedTutorial?.Sections.Count ?? 0) + 1 };
+        ThumbnailFile = null;
+        VideoFile = null;
+        UploadProgress = 0;
+        ShowAddSectionModal = true;
+    }
+
+    private void CloseAddSectionForm()
+    {
+        ShowAddSectionModal = false;
+    }
+
+    private void HandleThumbnailSelected(InputFileChangeEventArgs e)
+    {
+        ThumbnailFile = e.File;
+    }
+
+    private void HandleVideoSelected(InputFileChangeEventArgs e)
+    {
+        VideoFile = e.File;
+    }
+
+    private async Task SaveSection()
+    {
+        var request = new RestRequest("api/tutorials/sections", Method.Post);
+        request.Timeout = TimeSpan.FromMinutes(30);
+        request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+        request.AlwaysMultipartFormData = true;
+        request.AddParameter("modelJson", JsonConvert.SerializeObject(NewSection));
+
+        if (ThumbnailFile != null)
+        {
+            using var ms = new MemoryStream();
+            await ThumbnailFile.OpenReadStream(20971520).CopyToAsync(ms);
+            request.AddFile("thumbnailFile", ms.ToArray(), ThumbnailFile.Name);
+        }
+
+        if (VideoFile != null)
+        {
+            UploadProgress = 30;
+            using var ms = new MemoryStream();
+            await VideoFile.OpenReadStream(1073741824).CopyToAsync(ms);
+            request.AddFile("videoFile", ms.ToArray(), VideoFile.Name);
+            UploadProgress = 60;
+        }
+
+        var response = await _restClient.ExecuteAsync(request);
+        if (response.IsSuccessful)
+        {
+            UploadProgress = 100;
+            await Task.Delay(300);
+            ShowAddSectionModal = false;
+            await LoadTutorials();
+        }
+        else
+        {
+            UploadProgress = 0;
+            string errorDetails = response.ErrorMessage ?? response.StatusDescription ?? "Unknown upload error";
+            await js.InvokeVoidAsync("alert", $"Upload failed: {errorDetails}");
+        }
+    }
+
+    private async Task DeleteSection(int sectionId)
+    {
+        var request = new RestRequest($"api/tutorials/sections/{sectionId}", Method.Delete);
+        request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+
+        var response = await _restClient.ExecuteAsync(request);
+        if (response.IsSuccessful)
+        {
+            await LoadTutorials();
+        }
+    }
+}

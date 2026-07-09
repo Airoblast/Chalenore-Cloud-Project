@@ -1,0 +1,177 @@
+@page "/application-logs/{ApplicationId:int}"
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject RestClient _restClient
+@inject IJSRuntime js
+
+<style>
+    :root {
+        --color-primary: #1e40af;
+    }
+
+    .bg-gradient-header {
+        background-image: linear-gradient(135deg, var(--color-primary) 0%, #3b82f6 100%);
+    }
+
+    .log-badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-weight: 600;
+        font-size: 0.75rem;
+        display: inline-block;
+    }
+
+    .log-badge-status {
+        background-color: #dbeafe;
+        /* light blue */
+        color: #1e40af;
+        /* dark blue */
+    }
+
+    .log-badge-note {
+        background-color: #fef3c7;
+        /* light yellow */
+        color: #b45309;
+        /* dark orange */
+    }
+
+    .log-badge-system {
+        background-color: #fee2e2;
+        /* light red */
+        color: #b91c1c;
+        /* dark red */
+    }
+</style>
+
+<div
+    class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <div
+        class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Application Logs
+        </h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Timeline of all history and notes for Application ID: @ApplicationId
+        </p>
+    </div>
+
+    <div class="mb-6">
+        <button @onclick="GoBack"
+            class="btn-primary items-center">
+            <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18">
+                </path>
+            </svg>
+            Back to Applications
+        </button>
+    </div>
+
+    @if (Logs == null)
+    {
+        <p class="text-center text-gray-600 dark:text-gray-400">Loading application logs...</p>
+    }
+    else if (!Logs.Any())
+    {
+        <p class="text-center text-gray-600 dark:text-gray-400">No history logs found for this application.</p>
+    }
+    else
+    {
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+            <DxGrid Data="@Logs" AllowSort="true" ShowFilterRow="true" ShowSearchBox="true" PageSize="10">
+                <Columns>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.DateLogged)" DisplayFormat="G">
+                        <HeaderCaptionTemplate>Date/Time</HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.LoggedByUserName)">
+                        <HeaderCaptionTemplate>Logged By</HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.LogType)">
+                        <HeaderCaptionTemplate>Type</HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            @{
+                                var log = (ApplicationLogDto)context.DataItem;
+                                <span class="@GetLogBadgeClass(log.LogType)">
+                                    @log.LogType
+                                </span>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+                    <DxGridDataColumn FieldName="@nameof(ApplicationLogDto.LogDetails)" MinWidth="300">
+                        <HeaderCaptionTemplate>Details</HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+                </Columns>
+            </DxGrid>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int ApplicationId { get; set; }
+
+    private List<ApplicationLogDto> Logs { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        await GetApplicationLogs();
+    }
+
+    private async Task GetApplicationLogs()
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            var request = new RestRequest($"GetApplicationLogs/{ApplicationId}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var allLogs = JsonConvert.DeserializeObject<List<ApplicationLogDto>>(response.Content);
+                Logs = allLogs?.Where(x => !x.isWizard).ToList();
+            }
+            else
+            {
+                Logs = new List<ApplicationLogDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logs = new List<ApplicationLogDto>();
+            // Log exception here
+        }
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+
+    private string GetLogBadgeClass(string logType)
+    {
+        return logType?.ToLowerInvariant() switch
+        {
+            "status change" => "log-badge log-badge-status",
+            "note" => "log-badge log-badge-note",
+            "system event" => "log-badge log-badge-system",
+            _ => "log-badge",
+        };
+    }
+}

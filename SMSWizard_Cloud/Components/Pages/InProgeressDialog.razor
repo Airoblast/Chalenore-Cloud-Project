@@ -1,0 +1,74 @@
+﻿@using SMSWizard_Cloud.Components.Scripts
+
+<MudDialog Class="blur rounded-xl" TitleClass="blur dialog-background-title px-12" ContentClass="dialog-background-surface py-3">
+    <DialogContent>
+        <MudGrid Justify="Justify.Center" Class="p-4">
+           
+            <MudItem>
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+            </MudItem>
+           
+        </MudGrid>
+
+    </DialogContent>
+
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; }
+    public int Value { get; set; }
+    public int MaxValue { get; set; }
+    private bool _disposed;
+    private void Submit() => MudDialog.Close(DialogResult.Ok(true));
+
+    private void Cancel() => MudDialog.Cancel();
+
+    public async Task SimulateProgressAsync()
+    {
+        // MaxValue = clsGlobalVar.Max;
+        // Value = 0;
+        // do
+        // {
+        //     if (_disposed)
+        //     {
+        //         return;
+        //     }
+
+        //     Value = clsGlobalVar.Count;
+        //     StateHasChanged();
+        //     await Task.Delay(50);
+
+        // } while (Value < MaxValue);
+        do
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            //  Value = clsGlobalVar.Count;
+            StateHasChanged();
+            await Task.Delay(50);
+
+        } while (clsGlobalVar.CloseDialog == false);
+        // Value = 0;
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await SimulateProgressAsync();
+        var options = MudDialog.Options with
+            {
+                FullWidth = true
+            };
+
+       await MudDialog.SetOptionsAsync(options);
+    }
+
+    public void Dispose() => _disposed = true;
+}
+
+

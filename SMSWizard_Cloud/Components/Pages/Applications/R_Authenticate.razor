@@ -1,0 +1,97 @@
+﻿@layout ApplicationLayout
+@page "/Authenticate/{ApplicationID}"
+@using Syncfusion.Blazor.Inputs
+
+@inject NavigationManager navigationManager
+
+@inject IConfiguration Configuration
+
+<h3>Authenticate</h3>
+
+
+
+<MudItem lg="6">
+    <p>Please provide the OTP Send to WhatsApp or SMS</p>
+    <SfOtpInput Length=6 CssClass="@OtpCSS" OnInput="@CheckValue"></SfOtpInput>
+</MudItem>
+
+
+
+@code {
+    [Parameter]
+    public string ApplicationID { get; set; }
+    string OtpCSS = "e-warning";
+    string OTPCode;
+
+    private void CheckValue(OtpInputEventArgs args)
+    {
+        if (args.Value == OTPCode)
+        {
+            OtpCSS = "e-success";
+            navigationManager.NavigateTo($"/MyApplication/" + ApplicationID, true);
+
+        }
+    }
+
+    protected async override void OnInitialized()
+    {
+        
+
+    }
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        // execute conditionally for loading data, otherwise this will load
+        // every time the page refreshes
+        if (firstRender)
+        {
+            if (ApplicationID.Contains("-"))
+            {
+                navigationManager.NavigateTo($"/Application/" + ApplicationID, true);
+            }
+
+            try
+            {
+
+
+                OTPCode = await GetWhatsApps();
+            }
+            catch
+            {
+
+            }
+
+
+            // Do work to load page data and set properties
+        }
+    }
+
+    private async Task<string> GetWhatsApps()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options;
+
+        options = new RestClientOptions(serverUrl + "GetApplicationAuth?ApplicationID=" + ApplicationID);
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            string MyMsg;
+            MyMsg = JsonConvert.DeserializeObject<string>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+
+
+}

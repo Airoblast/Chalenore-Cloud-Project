@@ -1,0 +1,1134 @@
+@page "/Admin/Hierarchy"
+
+@using SharedModels.Model
+@using SharedModels.DTO
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using RestSharp
+@using Newtonsoft.Json
+
+@inject RestClient _restClient
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Hierarchy Management</title>
+
+<div class="hierarchy-container select-none">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Page Header -->
+        <div class="page-header flex flex-col md:flex-row md:items-center md:justify-between pb-6 mb-8 border-b-2 border-slate-200">
+            <div>
+                <h1 class="page-title text-2xl font-black text-slate-800 tracking-tight">Account Hierarchy Management</h1>
+                <p class="page-subtitle text-sm font-medium text-slate-500 mt-1">
+                    Manage relationships between Representatives, Dealers, and Consultants.
+                </p>
+            </div>
+            @if (isLinkingOrUnlinking)
+            {
+                <div class="flex items-center gap-2 text-xs font-bold text-slate-500 bg-slate-100 py-2 px-4 rounded-xl">
+                    <span class="w-4 h-4 border-2 border-slate-500 border-t-transparent rounded-full animate-spin"></span>
+                    <span>Updating relationships...</span>
+                </div>
+            }
+        </div>
+
+        <!-- System-wide Messages -->
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-emerald-250 bg-emerald-50 text-emerald-850 flex items-center justify-between gap-3 transition-all duration-300">
+                <div class="flex items-center gap-3">
+                    <i class="material-icons text-emerald-500">check_circle</i>
+                    <span class="text-xs font-bold">@successMessage</span>
+                </div>
+                <button type="button" @onclick="() => successMessage = string.Empty" class="text-slate-400 hover:text-slate-650">
+                    <i class="material-icons text-sm">close</i>
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-rose-250 bg-rose-50 text-rose-850 flex items-center justify-between gap-3 transition-all duration-300">
+                <div class="flex items-center gap-3">
+                    <i class="material-icons text-rose-500">error</i>
+                    <span class="text-xs font-bold">@errorMessage</span>
+                </div>
+                <button type="button" @onclick="() => errorMessage = string.Empty" class="text-slate-400 hover:text-slate-650">
+                    <i class="material-icons text-sm">close</i>
+                </button>
+            </div>
+        }
+
+        @if (isLoadingUsers)
+        {
+            <div class="flex flex-col items-center justify-center py-32 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                <span class="w-12 h-12 border-4 border-slate-250 border-t-yellow-400 rounded-full animate-spin mb-4"></span>
+                <p class="text-xs text-slate-500 font-bold tracking-wider">Initializing Hierarchy Manager...</p>
+                <p class="text-[10px] text-slate-400 mt-2">Caching parent lineage for rapid tree updates</p>
+            </div>
+        }
+        else
+        {
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Column 1: Representatives (3 cols) -->
+                <div class="lg:col-span-3">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col h-full">
+                        <div class="flex items-center justify-between mb-4 px-2">
+                            <h2 class="text-xs font-black uppercase tracking-wider text-slate-400">Representatives</h2>
+                            <span class="text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                                @FilteredReps.Count
+                            </span>
+                        </div>
+
+                        <!-- Search Box -->
+                        <div class="relative mb-4">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                <i class="material-icons text-slate-400 text-lg">search</i>
+                            </span>
+                            <input type="text" @bind-value="repSearchQuery" @bind-value:event="oninput"
+                                   placeholder="Search Reps..." 
+                                   class="w-full pl-9 pr-8 py-2 text-xs font-semibold text-slate-700 bg-slate-55 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400" />
+                            @if (!string.IsNullOrEmpty(repSearchQuery))
+                            {
+                                <button type="button" @onclick="() => repSearchQuery = string.Empty" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-650">
+                                    <i class="material-icons text-base">cancel</i>
+                                </button>
+                            }
+                        </div>
+
+                        <!-- Reps List -->
+                        <div class="space-y-1 overflow-y-auto max-h-[500px] pr-1">
+                            @if (!FilteredReps.Any())
+                            {
+                                <p class="text-xs text-slate-400 text-center py-8 font-semibold">No Reps found.</p>
+                            }
+                            else
+                            {
+                                @foreach (var rep in FilteredReps)
+                                {
+                                    var isSelected = selectedRep != null && selectedRep.UserID == rep.UserID;
+                                    <button type="button" @onclick="() => SelectRep(rep)"
+                                            class="w-full flex items-center justify-between p-3 rounded-xl transition-all duration-200 text-left focus:outline-none cursor-pointer
+                                                   @(isSelected 
+                                                     ? "bg-slate-900 text-white font-bold shadow-md shadow-slate-900/10" 
+                                                     : "text-slate-700 hover:bg-slate-50 hover:text-slate-950 font-semibold")">
+                                        <div class="flex items-center gap-3">
+                                            <i class="material-icons text-lg @(isSelected ? "text-yellow-400" : "text-slate-400")">
+                                                badge
+                                            </i>
+                                            <div class="flex flex-col">
+                                                <span class="text-xs tracking-wide truncate max-w-[130px]">@rep.PName</span>
+                                                <span class="text-[9px] mt-0.5 @(isSelected ? "text-slate-400" : "text-slate-400") font-medium">@rep.UserID</span>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-1">
+                                            @if (rep.IsSubRep)
+                                            {
+                                                <span class="text-[8px] font-extrabold uppercase px-1.5 py-0.5 rounded @(isSelected ? "bg-yellow-500/20 text-yellow-300" : "bg-amber-100 text-amber-800")">
+                                                    Sub
+                                                </span>
+                                            }
+                                            <i class="material-icons text-base @(isSelected ? "text-yellow-400" : "text-slate-300")">
+                                                keyboard_arrow_right
+                                            </i>
+                                        </div>
+                                    </button>
+                                }
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Column 2: Linked Hierarchy (5 cols) -->
+                <div class="lg:col-span-5">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col h-full min-h-[500px]">
+                        @if (selectedRep == null)
+                        {
+                            <div class="flex flex-col items-center justify-center my-auto text-center px-4 py-16">
+                                <div class="w-16 h-16 rounded-2xl bg-slate-50 flex items-center justify-center border border-slate-100 shadow-inner mb-4">
+                                    <i class="material-icons text-3xl text-slate-400">lan</i>
+                                </div>
+                                <h3 class="text-sm font-bold text-slate-800">Select a Representative</h3>
+                                <p class="text-xs text-slate-400 max-w-sm mt-1.5 leading-normal font-medium">
+                                    Choose a representative or sub-representative from the left panel to display and manage their linked Dealer & Consultant tree.
+                                </p>
+                            </div>
+                        }
+                        else if (isLoadingHierarchy)
+                        {
+                            <div class="flex flex-col items-center justify-center my-auto py-16">
+                                <span class="w-8 h-8 border-3 border-slate-250 border-t-yellow-400 rounded-full animate-spin mb-4"></span>
+                                <p class="text-xs text-slate-450 font-bold tracking-wide">Loading hierarchy for @selectedRep.PName...</p>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="flex items-center justify-between border-b border-slate-150 pb-4 mb-4">
+                                <div>
+                                    <h3 class="text-xs font-black text-slate-800 uppercase tracking-wider">Active Tree</h3>
+                                    <p class="text-[10px] text-slate-400 font-medium mt-0.5">Assigned to: <span class="font-bold text-slate-700">@selectedRep.PName</span></p>
+                                </div>
+                                <span class="text-[10px] font-extrabold uppercase tracking-wide bg-slate-200 text-slate-750 px-2 py-0.5 rounded-full">
+                                    @linkedDealers.Count Dealers
+                                </span>
+                            </div>
+
+                            <div class="space-y-4 overflow-y-auto max-h-[550px] pr-1">
+                                @if (!linkedDealers.Any())
+                                {
+                                    <div class="flex flex-col items-center justify-center py-16 text-center">
+                                        <i class="material-icons text-slate-300 text-4xl mb-2">schema</i>
+                                        <p class="text-xs text-slate-400 font-bold">No dealers linked to this representative.</p>
+                                        <p class="text-[10px] text-slate-400 mt-1 max-w-xs">Use Column 3 to link available dealers to this representative.</p>
+                                    </div>
+                                }
+                                else
+                                {
+                                    @foreach (var node in linkedDealers)
+                                    {
+                                        var otherRepLabel = GetOtherRepLabel(node.Dealer.UserID);
+                                        <div class="bg-slate-50/60 border border-slate-150 rounded-xl p-3 shadow-inner space-y-2">
+                                            <!-- Dealer Header -->
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="flex items-start gap-2.5">
+                                                    <button type="button" @onclick="() => node.IsExpanded = !node.IsExpanded" class="mt-0.5 text-slate-400 hover:text-slate-650">
+                                                        <i class="material-icons text-base">
+                                                            @(node.IsExpanded ? "expand_more" : "chevron_right")
+                                                        </i>
+                                                    </button>
+                                                    <div class="flex flex-col">
+                                                        <span class="text-xs font-extrabold text-slate-850 flex items-center gap-1.5">
+                                                            <i class="material-icons text-sm text-slate-500">storefront</i>
+                                                            @node.Dealer.PName
+                                                        </span>
+                                                        <span class="text-[9px] text-slate-400 font-semibold mt-0.5">Dealer ID: @node.Dealer.UserID</span>
+                                                        @if (!string.IsNullOrEmpty(otherRepLabel))
+                                                        {
+                                                            <span class="text-[8px] font-bold text-slate-500 mt-1 bg-slate-150 py-0.5 px-1.5 rounded w-max">
+                                                                @otherRepLabel
+                                                            </span>
+                                                        }
+                                                    </div>
+                                                </div>
+
+                                                <!-- Unlink Dealer Action -->
+                                                <div>
+                                                    @if (IsPendingUnlink(node.Dealer.UserID))
+                                                    {
+                                                        <div class="flex items-center gap-1">
+                                                            <button type="button" @onclick="() => ConfirmUnlinkDealer(node.Dealer.UserID)"
+                                                                    class="btn-danger-confirm text-[8px] font-black uppercase px-2 py-1 rounded transition-colors text-white bg-rose-600 hover:bg-rose-700">
+                                                                Confirm
+                                                            </button>
+                                                            <button type="button" @onclick="() => CancelUnlink(node.Dealer.UserID)"
+                                                                    class="text-[8px] font-black uppercase px-2 py-1 rounded border border-slate-300 text-slate-500 bg-white hover:bg-slate-50">
+                                                                Cancel
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <button type="button" @onclick="() => PromptUnlink(node.Dealer.UserID)" disabled="@isLinkingOrUnlinking"
+                                                                class="p-1 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 transition-colors bg-white disabled:opacity-50">
+                                                            <i class="material-icons text-base">link_off</i>
+                                                        </button>
+                                                    }
+                                                </div>
+                                            </div>
+
+                                            <!-- Nested Consultants (Level 2) -->
+                                            @if (node.IsExpanded)
+                                            {
+                                                <div class="pl-5 space-y-1.5 border-l border-slate-200 ml-4.5 pt-1.5">
+                                                    @if (!node.Consultants.Any())
+                                                    {
+                                                        <p class="text-[9px] text-slate-400 py-1 font-semibold italic">No consultants assigned.</p>
+                                                    }
+                                                    else
+                                                    {
+                                                        @foreach (var child in node.Consultants)
+                                                        {
+                                                            <div class="flex items-center justify-between p-2 rounded-lg bg-white border border-slate-100">
+                                                                <div class="flex flex-col">
+                                                                    <span class="text-[10px] font-bold text-slate-700 flex items-center gap-1">
+                                                                        <i class="material-icons text-[11px] text-slate-400">person</i>
+                                                                        @child.PName
+                                                                    </span>
+                                                                    <span class="text-[8px] text-slate-400 mt-0.5">Code: @child.UserID</span>
+                                                                </div>
+
+                                                                <!-- Unlink Consultant Action -->
+                                                                <div>
+                                                                    @if (IsPendingUnlink(child.UserID))
+                                                                    {
+                                                                        <div class="flex items-center gap-0.5">
+                                                                            <button type="button" @onclick="() => ConfirmUnlinkConsultant(node.Dealer.UserID, child.UserID, child.PName)"
+                                                                                    class="text-[7px] font-black uppercase px-1.5 py-0.5 rounded transition-colors text-white bg-rose-600 hover:bg-rose-700">
+                                                                                Confirm
+                                                                            </button>
+                                                                            <button type="button" @onclick="() => CancelUnlink(child.UserID)"
+                                                                                    class="text-[7px] font-black uppercase px-1.5 py-0.5 rounded border border-slate-200 text-slate-450 bg-white">
+                                                                                Cancel
+                                                                            </button>
+                                                                        </div>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <button type="button" @onclick="() => PromptUnlink(child.UserID)" disabled="@isLinkingOrUnlinking"
+                                                                                class="p-0.5 rounded text-slate-350 hover:text-rose-500 transition-colors disabled:opacity-50">
+                                                                            <i class="material-icons text-sm">link_off</i>
+                                                                        </button>
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        }
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <!-- Column 3: Available Pool (4 cols) -->
+                <div class="lg:col-span-4">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col h-full min-h-[500px]">
+                        @if (selectedRep == null)
+                        {
+                            <div class="flex flex-col items-center justify-center my-auto text-center px-4 py-16">
+                                <div class="w-16 h-16 rounded-2xl bg-slate-50 flex items-center justify-center border border-slate-100 shadow-inner mb-4">
+                                    <i class="material-icons text-3xl text-slate-350">link</i>
+                                </div>
+                                <h3 class="text-sm font-bold text-slate-800">Unlinked Accounts Pool</h3>
+                                <p class="text-xs text-slate-400 max-w-sm mt-1.5 leading-normal font-medium">
+                                    Select a representative from Column 1 to view unassigned Dealers and Consultants available for linking.
+                                </p>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="flex flex-col mb-4">
+                                <div class="flex items-center justify-between mb-3 px-2">
+                                    <h2 class="text-xs font-black uppercase tracking-wider text-slate-400">Available Pool</h2>
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wide bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                                        @(activeTab == "Dealers" ? FilteredAvailableDealers.Count : FilteredAvailableConsultants.Count) Available
+                                    </span>
+                                </div>
+
+                                <!-- Tabs -->
+                                <div class="flex border-b border-slate-150 mb-3 text-center">
+                                    <button type="button" @onclick='() => SetActiveTab("Dealers")'
+                                            class="w-1/2 pb-2 text-xs font-bold transition-all border-b-2
+                                                   @(activeTab == "Dealers" 
+                                                     ? "border-yellow-400 text-slate-800" 
+                                                     : "border-transparent text-slate-400 hover:text-slate-650")">
+                                        Dealers
+                                    </button>
+                                    <button type="button" @onclick='() => SetActiveTab("Consultants")'
+                                            class="w-1/2 pb-2 text-xs font-bold transition-all border-b-2
+                                                   @(activeTab == "Consultants" 
+                                                     ? "border-yellow-400 text-slate-800" 
+                                                     : "border-transparent text-slate-400 hover:text-slate-650")">
+                                        Consultants
+                                    </button>
+                                </div>
+
+                                <!-- Pool Search -->
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                        <i class="material-icons text-slate-400 text-lg">search</i>
+                                    </span>
+                                    <input type="text" @bind-value="unlinkedSearchQuery" @bind-value:event="oninput"
+                                           placeholder="Search pool..." 
+                                           class="w-full pl-9 pr-8 py-2 text-xs font-semibold text-slate-700 bg-slate-55 border border-slate-200 rounded-xl focus:outline-none focus:border-slate-400 focus:ring-1 focus:ring-slate-400" />
+                                    @if (!string.IsNullOrEmpty(unlinkedSearchQuery))
+                                    {
+                                        <button type="button" @onclick="() => unlinkedSearchQuery = string.Empty" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-650">
+                                            <i class="material-icons text-base">cancel</i>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+
+                            <!-- Pool Item List -->
+                            <div class="space-y-2 overflow-y-auto max-h-[420px] pr-1">
+                                @if (activeTab == "Dealers")
+                                {
+                                    @if (!FilteredAvailableDealers.Any())
+                                    {
+                                        <p class="text-xs text-slate-400 text-center py-12 font-semibold">No available Dealers found.</p>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var dealer in FilteredAvailableDealers)
+                                        {
+                                            var alreadySubLabel = GetAlreadyAssignedPrimaryOrSubRepLabel(dealer.UserID);
+                                            <div class="p-3 bg-slate-50 border border-slate-150 rounded-xl flex items-center justify-between gap-2 shadow-sm transition-all hover:bg-slate-100/50">
+                                                <div class="flex flex-col">
+                                                    <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                                        <i class="material-icons text-sm text-slate-400">storefront</i>
+                                                        @dealer.PName
+                                                    </span>
+                                                    <span class="text-[9px] text-slate-400 mt-0.5">Dealer ID: @dealer.UserID</span>
+                                                    @if (!string.IsNullOrEmpty(alreadySubLabel))
+                                                    {
+                                                        <span class="text-[8px] text-amber-700 font-bold mt-1 bg-amber-50 py-0.5 px-1.5 rounded w-max border border-amber-200">
+                                                            @alreadySubLabel
+                                                        </span>
+                                                    }
+                                                </div>
+
+                                                <button type="button" @onclick="() => LinkDealer(dealer)" disabled="@isLinkingOrUnlinking"
+                                                        class="flex items-center gap-1 py-1.5 px-3 rounded-lg text-[9px] font-black uppercase text-slate-900 bg-yellow-400 hover:bg-yellow-500 transition-colors shadow-sm disabled:opacity-50 select-none">
+                                                    <i class="material-icons text-xs">link</i>
+                                                    Link
+                                                </button>
+                                            </div>
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    @if (!FilteredAvailableConsultants.Any())
+                                    {
+                                        <p class="text-xs text-slate-400 text-center py-12 font-semibold">No available Consultants found.</p>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var consultant in FilteredAvailableConsultants)
+                                        {
+                                            var isSelectorOpen = IsShowDealerSelector(consultant.UserID);
+                                            <div class="p-3 bg-slate-50 border border-slate-150 rounded-xl flex flex-col gap-2.5 shadow-sm transition-all hover:bg-slate-100/50">
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <div class="flex flex-col">
+                                                        <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                                            <i class="material-icons text-sm text-slate-400">person</i>
+                                                            @consultant.PName
+                                                        </span>
+                                                        <span class="text-[9px] text-slate-400 mt-0.5">Consultant ID: @consultant.UserID</span>
+                                                    </div>
+
+                                                    @if (!isSelectorOpen)
+                                                    {
+                                                        <button type="button" @onclick="() => ToggleDealerSelector(consultant.UserID)" disabled="@isLinkingOrUnlinking"
+                                                                class="flex items-center gap-1 py-1.5 px-3 rounded-lg text-[9px] font-black uppercase text-slate-900 bg-yellow-400 hover:bg-yellow-500 transition-colors shadow-sm disabled:opacity-50 select-none">
+                                                            <i class="material-icons text-xs">link</i>
+                                                            Link
+                                                        </button>
+                                                    }
+                                                </div>
+
+                                                <!-- Inline Dealer Selection Dropdown -->
+                                                @if (isSelectorOpen)
+                                                {
+                                                    <div class="bg-white p-2.5 border border-slate-200 rounded-lg space-y-2 mt-1">
+                                                        @if (!linkedDealers.Any())
+                                                        {
+                                                            <p class="text-[9px] text-rose-600 font-bold">
+                                                                Link a Dealer to this representative first before adding consultants.
+                                                            </p>
+                                                            <button type="button" @onclick="() => ToggleDealerSelector(consultant.UserID)" 
+                                                                    class="text-[9px] font-bold text-slate-500 underline">
+                                                                Close
+                                                            </button>
+                                                        }
+                                                        else
+                                                        {
+                                                            <label class="text-[9px] font-black uppercase tracking-wider text-slate-500 block">
+                                                                Select Target Dealer
+                                                            </label>
+                                                            <select @bind="targetDealerForConsultant[consultant.UserID]"
+                                                                    class="w-full text-xs font-semibold text-slate-700 bg-white border border-slate-350 p-1.5 rounded-lg focus:outline-none">
+                                                                <option value="">-- Choose a Dealer --</option>
+                                                                @foreach (var node in linkedDealers)
+                                                                {
+                                                                    <option value="@node.Dealer.UserID">@node.Dealer.PName (@node.Dealer.UserID)</option>
+                                                                }
+                                                            </select>
+
+                                                            <div class="flex items-center justify-end gap-1.5 mt-1.5">
+                                                                <button type="button" @onclick="() => ToggleDealerSelector(consultant.UserID)"
+                                                                        class="text-[9px] font-black uppercase py-1 px-2.5 rounded border border-slate-300 text-slate-500 bg-white hover:bg-slate-50">
+                                                                    Cancel
+                                                                </button>
+                                                                <button type="button" @onclick="() => ConfirmLinkConsultant(consultant)"
+                                                                        class="text-[9px] font-black uppercase py-1 px-2.5 rounded text-white bg-slate-900 hover:bg-slate-950">
+                                                                    Confirm Link
+                                                                </button>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .hierarchy-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        border: none !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.15) !important;
+        transition: all 0.2s !important;
+    }
+
+    .btn-primary-action:hover:not(:disabled) {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+</style>
+
+@code {
+    private List<dto_AllUsers> allUsers = new();
+    private Dictionary<string, dto_AllUsers> cachedUsers = new();
+    private Dictionary<string, List<HierarchyNodeDto>> userParentsCache = new();
+
+    private List<dto_AllUsers> repsList = new();
+    private dto_AllUsers? selectedRep = null;
+
+    private List<LinkedDealerNode> linkedDealers = new();
+
+    private List<dto_AllUsers> availableDealers = new();
+    private List<dto_AllUsers> availableConsultants = new();
+
+    private string repSearchQuery = string.Empty;
+    private string unlinkedSearchQuery = string.Empty;
+
+    private string activeTab = "Dealers";
+
+    private bool isLoadingUsers = false;
+    private bool isLoadingHierarchy = false;
+    private bool isLinkingOrUnlinking = false;
+
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    // Track active inline selection UI & drop downs
+    private Dictionary<string, string> targetDealerForConsultant = new();
+    private Dictionary<string, bool> showDealerSelectorForConsultant = new();
+    
+    // Unlink double click confirmation protection
+    private Dictionary<string, bool> unlinkConfirmations = new();
+    private Dictionary<string, System.Threading.Timer> unlinkTimers = new();
+
+    // Filter Reps search list
+    private List<dto_AllUsers> FilteredReps => repsList
+        .Where(r => string.IsNullOrEmpty(repSearchQuery) 
+                 || r.PName.Contains(repSearchQuery, StringComparison.OrdinalIgnoreCase) 
+                 || r.UserID.Contains(repSearchQuery, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    // Filter Available Dealers search list
+    private List<dto_AllUsers> FilteredAvailableDealers => availableDealers
+        .Where(d => string.IsNullOrEmpty(unlinkedSearchQuery) 
+                 || d.PName.Contains(unlinkedSearchQuery, StringComparison.OrdinalIgnoreCase) 
+                 || d.UserID.Contains(unlinkedSearchQuery, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    // Filter Available Consultants search list
+    private List<dto_AllUsers> FilteredAvailableConsultants => availableConsultants
+        .Where(c => string.IsNullOrEmpty(unlinkedSearchQuery) 
+                 || c.PName.Contains(unlinkedSearchQuery, StringComparison.OrdinalIgnoreCase) 
+                 || c.UserID.Contains(unlinkedSearchQuery, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Static UI setups
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Security check
+            cls_Globals _cls = new cls_Globals();
+            string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+            if (role != "Admin" && role != "Support")
+            {
+                Navigation.NavigateTo("/", true);
+                return;
+            }
+
+            await LoadInitialDataAsync();
+        }
+    }
+
+    private async Task<RestRequest> CreateAuthorizedRequest(string resource, Method method)
+    {
+        var request = new RestRequest(resource, method);
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success && session.Value != null)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+        request.AddHeader("accept", "application/json");
+        return request;
+    }
+
+    private async Task LoadInitialDataAsync()
+    {
+        isLoadingUsers = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var request = await CreateAuthorizedRequest("GetUsersAsync", Method.Get);
+            var response = await _restClient.ExecuteAsync<List<dto_AllUsers>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                allUsers = response.Data;
+                cachedUsers = allUsers.ToDictionary(u => u.UserID.Trim(), u => u);
+
+                repsList = allUsers
+                    .Where(u => u.AccountType == "Rep" && u.Active)
+                    .OrderBy(u => u.PName)
+                    .ToList();
+
+                // Clean keys
+                foreach (var rep in repsList)
+                {
+                    rep.UserID = rep.UserID.Trim();
+                }
+
+                // Batch load parents of all active Dealers and Consultants
+                var activeDealersAndConsultants = allUsers
+                    .Where(u => u.Active && (u.AccountType == "Dealer" || u.AccountType == "Consultant" || u.AccountType == "Referrer"))
+                    .ToList();
+
+                userParentsCache.Clear();
+                var tasks = activeDealersAndConsultants.Select(async u =>
+                {
+                    try
+                     {
+                         var parentReq = await CreateAuthorizedRequest($"GetUserHierarchy?userId={u.UserID.Trim()}&getChildren=false", Method.Get);
+                         var parentRes = await _restClient.ExecuteAsync<List<HierarchyNodeDto>>(parentReq);
+                         if (parentRes.IsSuccessful && parentRes.Data != null)
+                         {
+                             lock (userParentsCache)
+                             {
+                                 userParentsCache[u.UserID.Trim()] = parentRes.Data;
+                             }
+                         }
+                     }
+                     catch (Exception ex)
+                     {
+                         Console.WriteLine($"Error fetching parents for {u.UserID}: {ex.Message}");
+                     }
+                });
+
+                await Task.WhenAll(tasks);
+                RefreshAvailablePool();
+            }
+            else
+            {
+                errorMessage = "Failed to load system users.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error initializing data: {ex.Message}";
+        }
+        finally
+        {
+            isLoadingUsers = false;
+            StateHasChanged();
+        }
+    }
+
+    private void RefreshAvailablePool()
+    {
+        if (selectedRep == null)
+        {
+            availableDealers.Clear();
+            availableConsultants.Clear();
+            return;
+        }
+
+        // Filter Dealers
+        // If selectedRep is a primary Rep: Dealers are available if they do NOT have a primary Rep parent
+        // If selectedRep is a sub-rep: Dealers are available if they do NOT have a sub-rep parent
+        availableDealers = allUsers
+            .Where(u => u.AccountType == "Dealer" && u.Active)
+            .Where(d => {
+                string dId = d.UserID.Trim();
+                if (userParentsCache.TryGetValue(dId, out var parents))
+                {
+                    if (selectedRep.IsSubRep)
+                    {
+                        // Exclude if already linked as sub-rep
+                        bool hasSubRep = parents.Any(p => cachedUsers.TryGetValue(p.UserID.Trim(), out var pProfile) && pProfile.AccountType == "Rep" && pProfile.IsSubRep);
+                        return !hasSubRep;
+                    }
+                    else
+                    {
+                        // Exclude if already linked as primary Rep
+                        bool hasPrimaryRep = parents.Any(p => cachedUsers.TryGetValue(p.UserID.Trim(), out var pProfile) && pProfile.AccountType == "Rep" && !pProfile.IsSubRep);
+                        return !hasPrimaryRep;
+                    }
+                }
+                return true; // No parents at all, so available
+            })
+            .OrderBy(d => d.PName)
+            .ToList();
+
+        // Filter Consultants
+        // Consultants are available if they do not have any Dealer parent assigned
+        availableConsultants = allUsers
+            .Where(u => (u.AccountType == "Consultant" || u.AccountType == "Referrer") && u.Active)
+            .Where(c => {
+                string cId = c.UserID.Trim();
+                if (userParentsCache.TryGetValue(cId, out var parents))
+                {
+                    bool hasDealer = parents.Any(p => p.Role == "Dealer" || (cachedUsers.TryGetValue(p.UserID.Trim(), out var pProfile) && pProfile.AccountType == "Dealer"));
+                    return !hasDealer;
+                }
+                return true; // No parents, so available
+            })
+            .OrderBy(c => c.PName)
+            .ToList();
+
+        // Clean user IDs
+        foreach (var u in availableDealers) u.UserID = u.UserID.Trim();
+        foreach (var u in availableConsultants) u.UserID = u.UserID.Trim();
+    }
+
+    private async Task SelectRep(dto_AllUsers rep)
+    {
+        selectedRep = rep;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        unlinkedSearchQuery = string.Empty;
+        targetDealerForConsultant.Clear();
+        showDealerSelectorForConsultant.Clear();
+        unlinkConfirmations.Clear();
+
+        await LoadRepHierarchyAsync(rep.UserID);
+        RefreshAvailablePool();
+        StateHasChanged();
+    }
+
+    private async Task LoadRepHierarchyAsync(string repId)
+    {
+        isLoadingHierarchy = true;
+        linkedDealers.Clear();
+        StateHasChanged();
+
+        try
+        {
+            var dealersReq = await CreateAuthorizedRequest($"GetUserHierarchy?userId={repId}&getChildren=true", Method.Get);
+            var dealersRes = await _restClient.ExecuteAsync<List<HierarchyNodeDto>>(dealersReq);
+            if (dealersRes.IsSuccessful && dealersRes.Data != null)
+            {
+                var dealerNodes = dealersRes.Data.Where(d => d.Role == "Dealer").ToList();
+                var tasks = dealerNodes.Select(async d =>
+                {
+                    var node = new LinkedDealerNode { Dealer = d };
+                    try
+                    {
+                        var consReq = await CreateAuthorizedRequest($"GetUserHierarchy?userId={d.UserID.Trim()}&getChildren=true", Method.Get);
+                        var consRes = await _restClient.ExecuteAsync<List<HierarchyNodeDto>>(consReq);
+                        if (consRes.IsSuccessful && consRes.Data != null)
+                        {
+                            node.Consultants = consRes.Data
+                                .Where(c => c.Role == "Consultant" || c.Role == "Referrer")
+                                .ToList();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error loading consultants for dealer {d.UserID}: {ex.Message}");
+                    }
+                    lock (linkedDealers)
+                    {
+                        linkedDealers.Add(node);
+                    }
+                });
+
+                await Task.WhenAll(tasks);
+                linkedDealers = linkedDealers.OrderBy(x => x.Dealer.PName).ToList();
+            }
+            else
+            {
+                errorMessage = "Failed to load hierarchy children.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading hierarchy: {ex.Message}";
+        }
+        finally
+        {
+            isLoadingHierarchy = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetOtherRepLabel(string dealerId)
+    {
+        if (selectedRep == null) return string.Empty;
+        string cleanDealerId = dealerId.Trim();
+
+        if (userParentsCache.TryGetValue(cleanDealerId, out var parents))
+        {
+            var otherParent = parents.FirstOrDefault(p => p.UserID.Trim() != selectedRep.UserID.Trim() && p.Role == "Rep");
+            if (otherParent != null && cachedUsers.TryGetValue(otherParent.UserID.Trim(), out var profile))
+            {
+                return profile.IsSubRep 
+                    ? $"Assigned Sub Rep: {profile.PName}" 
+                    : $"Assigned Primary Rep: {profile.PName}";
+            }
+        }
+        return string.Empty;
+    }
+
+    private string GetAlreadyAssignedPrimaryOrSubRepLabel(string dealerId)
+    {
+        string cleanDealerId = dealerId.Trim();
+        if (userParentsCache.TryGetValue(cleanDealerId, out var parents))
+        {
+            var parentRep = parents.FirstOrDefault(p => p.Role == "Rep");
+            if (parentRep != null && cachedUsers.TryGetValue(parentRep.UserID.Trim(), out var profile))
+            {
+                return profile.IsSubRep 
+                    ? $"Linked with Sub Rep: {profile.PName}" 
+                    : $"Linked with Primary Rep: {profile.PName}";
+            }
+        }
+        return string.Empty;
+    }
+
+    private void SetActiveTab(string tab)
+    {
+        activeTab = tab;
+        unlinkedSearchQuery = string.Empty;
+    }
+
+    private bool IsShowDealerSelector(string consultantId)
+    {
+        return showDealerSelectorForConsultant.TryGetValue(consultantId, out var show) && show;
+    }
+
+    private void ToggleDealerSelector(string consultantId)
+    {
+        bool current = IsShowDealerSelector(consultantId);
+        showDealerSelectorForConsultant[consultantId] = !current;
+        if (!current)
+        {
+            targetDealerForConsultant[consultantId] = string.Empty;
+        }
+    }
+
+    private async Task LinkDealer(dto_AllUsers dealer)
+    {
+        if (selectedRep == null) return;
+        isLinkingOrUnlinking = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var linkReq = await CreateAuthorizedRequest("AddUserToHierarchy", Method.Post);
+            linkReq.AddJsonBody(new UserHierarchyRequestDto
+            {
+                ParentID = selectedRep.UserID,
+                ChildID = dealer.UserID,
+                RelationType = "Rep_Dealer"
+            });
+
+            var response = await _restClient.ExecuteAsync<bool>(linkReq);
+            if (response.IsSuccessful && response.Data == true)
+            {
+                successMessage = $"Successfully linked Dealer '{dealer.PName}' to Representative '{selectedRep.PName}'!";
+                
+                // Update local parent mappings cache
+                string dealerId = dealer.UserID.Trim();
+                if (!userParentsCache.TryGetValue(dealerId, out var parents))
+                {
+                    parents = new List<HierarchyNodeDto>();
+                    userParentsCache[dealerId] = parents;
+                }
+                parents.Add(new HierarchyNodeDto
+                {
+                    UserID = selectedRep.UserID,
+                    PName = selectedRep.PName,
+                    Role = "Rep",
+                    RelationType = "Rep_Dealer"
+                });
+
+                await LoadRepHierarchyAsync(selectedRep.UserID);
+                RefreshAvailablePool();
+            }
+            else
+            {
+                errorMessage = $"Failed to link Dealer. {response.Content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error occurred while linking Dealer: {ex.Message}";
+        }
+        finally
+        {
+            isLinkingOrUnlinking = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ConfirmLinkConsultant(dto_AllUsers consultant)
+    {
+        if (selectedRep == null) return;
+        string consultantId = consultant.UserID.Trim();
+        if (!targetDealerForConsultant.TryGetValue(consultantId, out var dealerId) || string.IsNullOrEmpty(dealerId))
+        {
+            errorMessage = "Please select a target Dealer.";
+            return;
+        }
+
+        var dealer = linkedDealers.FirstOrDefault(d => d.Dealer.UserID.Trim() == dealerId.Trim());
+        if (dealer == null) return;
+
+        isLinkingOrUnlinking = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var linkReq = await CreateAuthorizedRequest("AddUserToHierarchy", Method.Post);
+            linkReq.AddJsonBody(new UserHierarchyRequestDto
+            {
+                ParentID = dealerId,
+                ChildID = consultantId,
+                RelationType = "Dealer_Consultant"
+            });
+
+            var response = await _restClient.ExecuteAsync<bool>(linkReq);
+            if (response.IsSuccessful && response.Data == true)
+            {
+                successMessage = $"Successfully linked Consultant '{consultant.PName}' to Dealer '{dealer.Dealer.PName}'!";
+                
+                // Update local cache
+                if (!userParentsCache.TryGetValue(consultantId, out var parents))
+                {
+                    parents = new List<HierarchyNodeDto>();
+                    userParentsCache[consultantId] = parents;
+                }
+                parents.Add(new HierarchyNodeDto
+                {
+                    UserID = dealerId,
+                    PName = dealer.Dealer.PName,
+                    Role = "Dealer",
+                    RelationType = "Dealer_Consultant"
+                });
+
+                showDealerSelectorForConsultant[consultantId] = false;
+                targetDealerForConsultant[consultantId] = string.Empty;
+
+                await LoadRepHierarchyAsync(selectedRep.UserID);
+                RefreshAvailablePool();
+            }
+            else
+            {
+                errorMessage = $"Failed to link Consultant. {response.Content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error occurred while linking Consultant: {ex.Message}";
+        }
+        finally
+        {
+            isLinkingOrUnlinking = false;
+            StateHasChanged();
+        }
+    }
+
+    // Unlinking logic with protection triggers
+    private bool IsPendingUnlink(string childId)
+    {
+        return unlinkConfirmations.TryGetValue(childId.Trim(), out var pending) && pending;
+    }
+
+    private void PromptUnlink(string childId)
+    {
+        string cleanId = childId.Trim();
+        unlinkConfirmations[cleanId] = true;
+
+        // Cancel previous timer if exists
+        if (unlinkTimers.TryGetValue(cleanId, out var oldTimer))
+        {
+            oldTimer.Dispose();
+        }
+
+        // Auto collapse warning state after 3 seconds
+        var timer = new System.Threading.Timer((state) =>
+        {
+            InvokeAsync(() =>
+            {
+                unlinkConfirmations[cleanId] = false;
+                StateHasChanged();
+            });
+        }, null, 3000, System.Threading.Timeout.Infinite);
+
+        unlinkTimers[cleanId] = timer;
+    }
+
+    private void CancelUnlink(string childId)
+    {
+        string cleanId = childId.Trim();
+        unlinkConfirmations[cleanId] = false;
+        if (unlinkTimers.TryGetValue(cleanId, out var timer))
+        {
+            timer.Dispose();
+            unlinkTimers.Remove(cleanId);
+        }
+    }
+
+    private async Task ConfirmUnlinkDealer(string dealerId)
+    {
+        if (selectedRep == null) return;
+        string cleanDealerId = dealerId.Trim();
+        CancelUnlink(cleanDealerId);
+
+        var dealerNode = linkedDealers.FirstOrDefault(d => d.Dealer.UserID.Trim() == cleanDealerId);
+        string dealerName = dealerNode?.Dealer.PName ?? dealerId;
+
+        isLinkingOrUnlinking = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var unlinkReq = await CreateAuthorizedRequest($"RemoveUserFromHierarchy?parentId={selectedRep.UserID}&childId={cleanDealerId}", Method.Delete);
+            var response = await _restClient.ExecuteAsync<bool>(unlinkReq);
+            if (response.IsSuccessful && response.Data == true)
+            {
+                successMessage = $"Successfully unlinked Dealer '{dealerName}' from Representative '{selectedRep.PName}'!";
+                
+                // Update local parent mappings cache
+                if (userParentsCache.TryGetValue(cleanDealerId, out var parents))
+                {
+                    parents.RemoveAll(p => p.UserID.Trim() == selectedRep.UserID.Trim());
+                }
+
+                await LoadRepHierarchyAsync(selectedRep.UserID);
+                RefreshAvailablePool();
+            }
+            else
+            {
+                errorMessage = $"Failed to unlink Dealer. {response.Content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error occurred while unlinking: {ex.Message}";
+        }
+        finally
+        {
+            isLinkingOrUnlinking = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ConfirmUnlinkConsultant(string dealerId, string consultantId, string consultantName)
+    {
+        if (selectedRep == null) return;
+        string cleanConsultantId = consultantId.Trim();
+        string cleanDealerId = dealerId.Trim();
+        CancelUnlink(cleanConsultantId);
+
+        isLinkingOrUnlinking = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var unlinkReq = await CreateAuthorizedRequest($"RemoveUserFromHierarchy?parentId={cleanDealerId}&childId={cleanConsultantId}", Method.Delete);
+            var response = await _restClient.ExecuteAsync<bool>(unlinkReq);
+            if (response.IsSuccessful && response.Data == true)
+            {
+                successMessage = $"Successfully unlinked Consultant '{consultantName}'!";
+                
+                // Update local parent mappings cache
+                if (userParentsCache.TryGetValue(cleanConsultantId, out var parents))
+                {
+                    parents.RemoveAll(p => p.UserID.Trim() == cleanDealerId);
+                }
+
+                await LoadRepHierarchyAsync(selectedRep.UserID);
+                RefreshAvailablePool();
+            }
+            else
+            {
+                errorMessage = $"Failed to unlink Consultant. {response.Content}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error occurred while unlinking: {ex.Message}";
+        }
+        finally
+        {
+            isLinkingOrUnlinking = false;
+            StateHasChanged();
+        }
+    }
+
+    public class LinkedDealerNode
+    {
+        public HierarchyNodeDto Dealer { get; set; } = new();
+        public List<HierarchyNodeDto> Consultants { get; set; } = new();
+        public bool IsExpanded { get; set; } = true;
+    }
+}

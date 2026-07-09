@@ -1,0 +1,513 @@
+@page "/wizard/staff-loan-new-application"
+
+@using System.ComponentModel.DataAnnotations
+@using SharedModels.DTO
+@using SharedModels.DTO.Dealers
+@using SharedModels.Models
+@using SharedModels.Model
+@using Newtonsoft.Json
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SMSWizard_Cloud.Components.Scripts
+@using SMSWizard_Cloud.Components.Model
+@using System.Globalization
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Wizard - New Staff Loan</title>
+
+<div class="p-6 font-sans">
+    <MudText Typo="Typo.h4" Class="mb-2" Color="Color.Primary">New Staff Loan Application</MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-6 text-gray-500">Start a new staff loan application quickly and securely.</MudText>
+
+    @if (!isAuthorized)
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mt-4">
+            Access Denied. You do not have permission to access the Staff Loan workflow.
+        </MudAlert>
+    }
+    else
+    {
+        @if (!showMainContent)
+        {
+            <MudGrid Justify="Justify.Center" Class="pt-8">
+                <MudItem xs="12" sm="8" md="6" lg="4">
+                    <MudCard Elevation="4" Class="p-4 rounded-xl">
+                        <MudCardContent>
+                            <MudText Typo="Typo.h5" Class="mb-6 font-bold" Align="Align.Center">Verification & Consent</MudText>
+                            <EditForm Model="@quickCheckModel" OnValidSubmit="VerifyAndProceed">
+                                <DataAnnotationsValidator />
+                                <div class="space-y-4">
+                                    <div>
+                                        <MudTextField @bind-Value="quickCheckModel.IdNumber"
+                                                      Label="RSA ID Number"
+                                                      MaxLength="13"
+                                                      Variant="Variant.Outlined"
+                                                      FullWidth="true" />
+                                        <ValidationMessage For="@(() => quickCheckModel.IdNumber)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+
+                                    <div class="p-3 bg-blue-50 rounded-lg">
+                                        <MudCheckBox @bind-Value="quickCheckModel.HasConsented"
+                                                     Label="I agree to the Privacy Policy and consent to a Credit Check."
+                                                     Color="Color.Primary" />
+                                        <ValidationMessage For="@(() => quickCheckModel.HasConsented)" class="text-red-500 text-xs mt-1" />
+                                    </div>
+
+                                    <MudButton ButtonType="MudBlazor.ButtonType.Submit"
+                                               Variant="Variant.Filled"
+                                               Color="Color.Primary"
+                                               FullWidth="true"
+                                               Class="py-3"
+                                               Disabled="@isLoading">
+                                        @(isLoading ? "Processing..." : "Continue")
+                                    </MudButton>
+                                </div>
+                            </EditForm>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+            </MudGrid>
+        }
+        else
+        {
+            @if (isDeclined)
+            {
+                <MudGrid Justify="Justify.Center" Class="pt-8">
+                    <MudItem xs="12" sm="8" md="6" lg="4">
+                        <MudCard Elevation="4" Class="p-4 rounded-xl text-center">
+                            <MudCardContent>
+                                <div class="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6 text-red-600">
+                                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                </div>
+                                <MudText Typo="Typo.h5" Class="font-bold text-red-600 mb-2">Application Declined</MudText>
+                                <MudText Typo="Typo.body2" Class="text-gray-500 mb-6">@declineReason</MudText>
+                                <MudButton OnClick="ReloadPage" Variant="Variant.Filled" Color="Color.Secondary" FullWidth="true">Close</MudButton>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+                </MudGrid>
+            }
+            else
+            {
+                <MudGrid>
+                    @* Left: Previous Application Info *@
+                    <MudItem xs="12" md="4">
+                        <MudCard Elevation="2" Class="p-4 rounded-xl mb-4">
+                            <MudCardContent>
+                                <MudText Typo="Typo.h6" Class="font-bold mb-4">Previous Application Data</MudText>
+                                @if (previousApplication != null)
+                                {
+                                    <div class="space-y-4">
+                                        <div class="p-3 bg-gray-50 rounded-lg">
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">Client Name</MudText>
+                                            <MudText Typo="Typo.body1" Class="font-bold">@previousApplication.Name @previousApplication.Surname</MudText>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-4">
+                                            <div class="p-3 bg-gray-50 rounded-lg">
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary">Salary</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-mono font-bold">@previousApplication.Salary.ToString("C0", System.Globalization.CultureInfo.CreateSpecificCulture("en-ZA"))</MudText>
+                                            </div>
+                                            <div class="p-3 bg-gray-50 rounded-lg">
+                                                <MudText Typo="Typo.caption" Color="Color.Secondary">Cell Number</MudText>
+                                                <MudText Typo="Typo.body2" Class="font-mono font-bold">@previousApplication.CellNumber</MudText>
+                                            </div>
+                                        </div>
+                                        <MudButton OnClick="SubmitPreviousApplication" Variant="Variant.Filled" Color="Color.Success" FullWidth="true">Copy Previous Data</MudButton>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="text-center py-8">
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">No records found for ID: @quickCheckModel.IdNumber</MudText>
+                                    </div>
+                                }
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+
+                    @* Right: Form details *@
+                    <MudItem xs="12" md="8">
+                        <MudCard Elevation="2" Class="p-4 rounded-xl">
+                            <MudCardContent>
+                                <MudText Typo="Typo.h6" Class="font-bold mb-6">Staff Loan Details</MudText>
+                                <EditForm Model="@newApplication" OnValidSubmit="SubmitNewApplication">
+                                    <DataAnnotationsValidator />
+                                    <MudGrid>
+                                        <MudItem xs="12" sm="6">
+                                            <MudTextField @bind-Value="newApplication.Name" Label="First Name" Required="true" Variant="Variant.Outlined" />
+                                            <ValidationMessage For="@(() => newApplication.Name)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudTextField @bind-Value="newApplication.Surname" Label="Surname" Required="true" Variant="Variant.Outlined" />
+                                            <ValidationMessage For="@(() => newApplication.Surname)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12">
+                                            <MudTextField @bind-Value="newApplication.CellNumber" Label="Cell Number" Required="true" Variant="Variant.Outlined" />
+                                            <ValidationMessage For="@(() => newApplication.CellNumber)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudSelect T="string" Label="Employment Status" @bind-Value="newApplication.EmployerStatus" Variant="Variant.Outlined" Required="true">
+                                                @foreach (var opt in EmploymentStatusOptions)
+                                                {
+                                                    <MudSelectItem Value="@opt">@opt</MudSelectItem>
+                                                }
+                                            </MudSelect>
+                                            <ValidationMessage For="@(() => newApplication.EmployerStatus)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudNumericField @bind-Value="newApplication.Salary" Label="Net Salary" Required="true" Variant="Variant.Outlined" Format="C0" />
+                                            <ValidationMessage For="@(() => newApplication.Salary)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudNumericField @bind-Value="newApplication.AdditionalIncome" Label="Additional Income" Variant="Variant.Outlined" Format="C0" />
+                                            <ValidationMessage For="@(() => newApplication.AdditionalIncome)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudNumericField @bind-Value="newApplication.RentAmount" Label="Rent Amount" Variant="Variant.Outlined" Format="C0" />
+                                            <ValidationMessage For="@(() => newApplication.RentAmount)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudNumericField @bind-Value="newApplication.PreApproveSurplus" Label="Loan Amount" Required="true" Variant="Variant.Outlined" Format="C0" />
+                                            <ValidationMessage For="@(() => newApplication.PreApproveSurplus)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12">
+                                            <MudNumericField @bind-Value="newApplication.NumberofDependents" Label="Number of Dependants" Variant="Variant.Outlined" />
+                                            <ValidationMessage For="@(() => newApplication.NumberofDependents)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12">
+                                            <MudTextField @bind-Value="newApplication.Address" Label="Street Address" Required="true" Variant="Variant.Outlined" />
+                                            <ValidationMessage For="@(() => newApplication.Address)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12">
+                                            <div class="flex justify-between items-center mb-1">
+                                                <MudText Typo="Typo.body2">Suburb</MudText>
+                                                <MudButton OnClick="ToggleSuburbMode" Variant="Variant.Text" Color="Color.Primary" Size="Size.Small">
+                                                    @(IsManualSuburb ? "Select from List" : "Suburb not listed?")
+                                                </MudButton>
+                                            </div>
+                                            @if (IsManualSuburb)
+                                            {
+                                                <MudTextField @bind-Value="newApplication.Suburb" Label="Suburb Name" Variant="Variant.Outlined" />
+                                            }
+                                            else
+                                            {
+                                                <MudAutocomplete T="dto_SuburbCity" Label="Choose Suburb" SearchFunc="@SearchSuburbs"
+                                                                 ToStringFunc="@(s => s == null ? null : $"{s.Suburb} ({s.City})")"
+                                                                 ValueChanged="@OnSuburbSelected" Variant="Variant.Outlined" />
+                                            }
+                                            <ValidationMessage For="@(() => newApplication.Suburb)" class="text-red-500 text-xs mt-1" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudTextField @bind-Value="newApplication.City" Label="City" Variant="Variant.Outlined" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="6">
+                                            <MudTextField @bind-Value="newApplication.PostalCode" Label="Postal Code" Variant="Variant.Outlined" />
+                                        </MudItem>
+
+                                        <MudItem xs="12" Class="space-y-4">
+                                            <div class="p-3 bg-gray-50 rounded-lg">
+                                                <MudText Typo="Typo.body2" Class="font-bold mb-2">Under or considering Debt Review?</MudText>
+                                                <MudRadioGroup T="string" @bind-Value="newApplication.DebtReviewChoice">
+                                                    <MudRadio Value="@("Yes")" Color="Color.Error">Yes</MudRadio>
+                                                    <MudRadio Value="@("No")" Color="Color.Secondary">No</MudRadio>
+                                                </MudRadioGroup>
+                                                @if (newApplication.DebtReviewChoice == "Yes")
+                                                {
+                                                    <MudText Typo="Typo.caption" Color="Color.Error" Class="mt-2 block">⚠️ Note: This will lead to an automatic decline.</MudText>
+                                                }
+                                            </div>
+
+                                            <div class="p-3 bg-gray-50 rounded-lg">
+                                                <MudText Typo="Typo.body2" Class="font-bold mb-2">Consent to WhatsApp updates?</MudText>
+                                                <MudRadioGroup T="string" @bind-Value="newApplication.WhatsappChoice">
+                                                    <MudRadio Value="@("Yes")" Color="Color.Primary">Yes</MudRadio>
+                                                    <MudRadio Value="@("No")" Color="Color.Secondary">No</MudRadio>
+                                                </MudRadioGroup>
+                                            </div>
+                                        </MudItem>
+
+                                        <MudItem xs="12" Class="pt-4">
+                                            <MudButton ButtonType="MudBlazor.ButtonType.Submit"
+                                                       Variant="Variant.Filled"
+                                                       Color="Color.Primary"
+                                                       FullWidth="true"
+                                                       Class="py-3 font-bold"
+                                                       Disabled="@(isLoading || string.IsNullOrEmpty(newApplication.DebtReviewChoice) || newApplication.DebtReviewChoice == "Yes")">
+                                                @(isLoading ? "Processing Application..." : "Submit New Application")
+                                            </MudButton>
+                                        </MudItem>
+                                    </MudGrid>
+                                </EditForm>
+                            </MudCardContent>
+                        </MudCard>
+                    </MudItem>
+                </MudGrid>
+            }
+        }
+    }
+</div>
+
+@code {
+    private bool isAuthorized = false;
+    private QuickCheckModel quickCheckModel = new();
+    private ClientApplicationModel? previousApplication;
+    private ClientApplicationModel newApplication = new();
+    private bool showMainContent = false;
+    private bool isLoading = false;
+    private bool isDeclined = false;
+    private string declineReason = string.Empty;
+    private string? currentUsername;
+    private List<dto_SuburbCity> Suburbs = new();
+    private bool IsManualSuburb = false;
+
+    private List<string> EmploymentStatusOptions = new List<string>
+    {
+        "Contract",
+        "Permanent",
+        "Self-employed",
+        "SASSA",
+        "Retired"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        clsGlobals _clG = new clsGlobals();
+        currentUsername = await _clG.getLogedinUserEmail(authStateProvider);
+        var allowedUsers = new List<string> { "Debbie", "Vera", "Carel", "Seema" };
+        isAuthorized = allowedUsers.Any(u => 
+            string.Equals(u, currentUsername, StringComparison.OrdinalIgnoreCase));
+            
+        if (!isAuthorized)
+        {
+            return;
+        }
+
+        await LoadSuburbs();
+        newApplication.isStaffLoan = true;
+    }
+
+    private void ToggleSuburbMode()
+    {
+        IsManualSuburb = !IsManualSuburb;
+        newApplication.Suburb = "";
+        StateHasChanged();
+    }
+
+    private async Task LoadSuburbs()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetSuburbsFull");
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Get);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                Suburbs = JsonConvert.DeserializeObject<List<dto_SuburbCity>>(response.Content) ?? new();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading suburbs: {ex.Message}");
+        }
+    }
+
+    private async Task<IEnumerable<dto_SuburbCity>> SearchSuburbs(string value, System.Threading.CancellationToken token)
+    {
+        if (string.IsNullOrEmpty(value))
+            return Suburbs.Take(10);
+        return Suburbs.Where(x => x.Suburb.Contains(value, StringComparison.OrdinalIgnoreCase) || x.City.Contains(value, StringComparison.OrdinalIgnoreCase)).Take(20);
+    }
+
+    private void OnSuburbSelected(dto_SuburbCity selection)
+    {
+        if (selection != null)
+        {
+            newApplication.Suburb = selection.Suburb;
+            newApplication.City = selection.City;
+            newApplication.PostalCode = selection.PostalCode;
+            StateHasChanged();
+        }
+    }
+
+    private async Task VerifyAndProceed()
+    {
+        isDeclined = false;
+        declineReason = string.Empty;
+        previousApplication = null;
+        isLoading = true;
+
+        if (string.IsNullOrWhiteSpace(quickCheckModel.IdNumber))
+        {
+            isLoading = false;
+            return;
+        }
+
+        bool isDemoMode = quickCheckModel.IdNumber == "0000000000000";
+        if (!isDemoMode)
+        {
+            await LoadApplication();
+        }
+
+        newApplication.IDNo = quickCheckModel.IdNumber;
+        isLoading = false;
+        showMainContent = true;
+        StateHasChanged();
+
+        if (previousApplication != null)
+        {
+            if (string.IsNullOrEmpty(previousApplication.Appr_Decl))
+            {
+                isDeclined = true;
+                declineReason = "There is currently an Application in Progress";
+                showMainContent = true;
+                StateHasChanged();
+                return;
+            }
+        }
+    }
+
+    private async Task LoadApplication()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetLastApplicationByClientID?ClientID=" + quickCheckModel.IdNumber);
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Get);
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+        }
+        catch { }
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                previousApplication = JsonConvert.DeserializeObject<ClientApplicationModel>(response.Content);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error checking last application: {ex.Message}");
+        }
+    }
+
+    private void SubmitPreviousApplication()
+    {
+        if (previousApplication != null)
+        {
+            newApplication.Suburb = previousApplication.Suburb;
+            newApplication.CellNumber = previousApplication.CellNumber;
+            newApplication.IDNo = quickCheckModel.IdNumber ?? string.Empty;
+            newApplication.Name = previousApplication.Name;
+            newApplication.Surname = previousApplication.Surname;
+            newApplication.Address = previousApplication.Address;
+            newApplication.City = previousApplication.City;
+            newApplication.PostalCode = previousApplication.PostalCode;
+            newApplication.Salary = previousApplication.Salary;
+            newApplication.AdditionalIncome = previousApplication.AdditionalIncome;
+        }
+    }
+
+    private void ReloadPage()
+    {
+        navigationManager.NavigateTo(navigationManager.Uri, forceLoad: true);
+    }
+
+    private async Task SubmitNewApplication()
+    {
+        if (isLoading) return;
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            newApplication.IDNo = quickCheckModel.IdNumber ?? string.Empty;
+            newApplication.DealerCode = "899"; 
+            newApplication.isStaffLoan = true;
+            newApplication.Loan_amount = (double?)(newApplication.PreApproveSurplus ?? 0);
+
+            newApplication.CreatedByUserID = currentUsername ?? "System";
+            newApplication.EmploymentType = newApplication.EmployerStatus;
+
+            if (newApplication.DebtReviewChoice == "Yes")
+            {
+                isDeclined = true;
+                declineReason = "Cannot submit application for a client currently under debt review.";
+                showMainContent = true;
+                isLoading = false;
+                StateHasChanged();
+                return;
+            }
+
+            SubmitApplicationRequestDto requestDto = new SubmitApplicationRequestDto
+            {
+                ApplicationData = newApplication,
+                UserID = currentUsername ?? "System",
+                DealerCode = "899"
+            };
+
+            string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+            var options = new RestClientOptions(serverUrl + "SubmitStaffLoanApplication");
+            var client = new RestClient(options);
+            var request = new RestRequest("", Method.Post);
+            
+            try
+            {
+                var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+                if (session.Success)
+                {
+                    request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+                }
+            }
+            catch { }
+            request.AddJsonBody(requestDto);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<int>>(response.Content);
+
+                if (result != null && result.Success)
+                {
+                    navigationManager.NavigateTo($"/wizard/application-steps/" + result.Data.ToString(), true);
+                }
+                else
+                {
+                    isDeclined = true;
+                    declineReason = result?.Message ?? "Vetting service rejected the submission.";
+                    showMainContent = true;
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Server Error: " + response.StatusDescription);
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "An unexpected error occurred: " + ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+}

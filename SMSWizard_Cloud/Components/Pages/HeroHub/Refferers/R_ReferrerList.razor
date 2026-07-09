@@ -1,0 +1,152 @@
+﻿@page "/referrers"
+@using Newtonsoft.Json
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    /* Matches the deep blue gradient from your dashboard */
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    /* REMOVED the white border/box from here.
+           Added vertical padding to ensure the title has breathing room.
+        */
+    .header-box {
+        padding: 10px 0;
+        display: inline-block;
+    }
+
+    /* This creates the "Stroked" effect seen in your dashboard.
+           It uses a 4-way text shadow to simulate a black outline.
+        */
+    .header-title {
+        color: var(--color-accent-wizard);
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        letter-spacing: 1px;
+        text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+    @* Header Section matching "Referrer Management" screenshot *@
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform transition-transform duration-300 max-w-7xl mx-auto text-center">
+        @* The border class is gone, leaving only the text *@
+        <div class="header-box">
+            <h1 class="header-title text-4xl sm:text-5xl lg:text-7xl font-extrabold uppercase mb-0">
+                Referrer Management
+            </h1>
+        </div>
+        <p class="text-center text-lg sm:text-xl font-light text-white mt-4 opacity-90">
+            Manage your referral network and commission structures.
+        </p>
+    </div>
+
+    <div class="max-w-7xl mx-auto">
+        @* Action Button placed specifically like your "Add New Referrer" screenshot *@
+        <div class="flex justify-end mb-4 pr-2">
+            <button @onclick='() => navigationManager.NavigateTo("/referrer-details")'
+                    class="py-2.5 px-8 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl active:scale-95 shadow-lg transition-all">
+                Add New Referrer
+            </button>
+        </div>
+
+        @* Card container for the DxGrid *@
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden border border-gray-100 dark:border-gray-700">
+            <DxGrid Data="@Referrers"
+                    AllowSort="true"
+                    PageSize="20"
+                    ShowSearchBox="true"
+                    FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always"
+                    ColumnResizeMode="GridColumnResizeMode.NextColumn">
+                <Columns>
+                    <DxGridDataColumn FieldName="@nameof(ReferrerDto.FirstName)" Caption="First Name" MinWidth="150" />
+                    <DxGridDataColumn FieldName="@nameof(ReferrerDto.LastName)" Caption="Last Name" MinWidth="150" />
+                    <DxGridDataColumn FieldName="@nameof(ReferrerDto.MobileNumber)" Caption="Mobile" Width="200px" />
+                    <DxGridDataColumn FieldName="@nameof(ReferrerDto.CommissionRate)" Caption="Comm" Width="120px" DisplayFormat="{0:N0}" />
+
+                    <DxGridCommandColumn Width="120px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-bold text-blue-800 uppercase tracking-widest">New</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            @{
+                                var refItem = (ReferrerDto)context.DataItem;
+                                <button @onclick='() => navigationManager.NavigateTo($"/referrer-details/{refItem.ReferrerGuid}")'
+                                        class="w-full text-blue-600 hover:text-blue-900 font-extrabold text-sm underline transition-colors duration-200">
+                                    Edit
+                                </button>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridCommandColumn>
+                </Columns>
+            </DxGrid>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<ReferrerDto> Referrers { get; set; } = new List<ReferrerDto>();
+    private RestClient clientWizard;
+
+    private LoginResponceModel sessionState;
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+
+        // Setup RestClient
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:WizardServerUrl"]);
+        clientWizard = new RestClient(optionsHero);
+        clientWizard.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        clientWizard.AddDefaultHeader("accept", "application/json");
+        await LoadReferrers();
+    }
+
+    private async Task LoadReferrers()
+    {
+        // Using RestSharp similar to LoadApplications [cite: 93, 94]
+        var request = new RestRequest("Referral/GetAll", Method.Get);
+
+        // Retrieval of Bearer Token from LocalStorage
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success && session.Value != null)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await clientWizard.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                Referrers = JsonConvert.DeserializeObject<List<ReferrerDto>>(response.Content) ?? new List<ReferrerDto>();
+            }
+        }
+        catch
+        {
+            Referrers = new List<ReferrerDto>();
+        }
+    }
+}

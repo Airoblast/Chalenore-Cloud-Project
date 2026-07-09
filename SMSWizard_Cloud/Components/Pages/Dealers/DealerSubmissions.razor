@@ -1,0 +1,395 @@
+@page "/DealerSubmissions"
+
+@using SharedModels.DTO
+@using SharedModels.DTO.Dealers
+@using SharedModels.Model
+@using SharedModels.Models
+@using RestSharp
+@using Newtonsoft.Json
+@using SMSWizard_Cloud.Components.Scripts
+@using SMSWizard_Cloud.Components.Authentication
+@using SMSWizard_Cloud.Components.Model
+@using System.Security.Claims
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject AuthenticationStateProvider authStateProvider
+
+<title>Dealer Submissions</title>
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+    .header-banner {
+        background-color: var(--color-primary-wizard);
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.4);
+    }
+    .comment-bubble {
+        max-width: 85%;
+        border-radius: 12px;
+        padding: 8px 12px;
+        margin-bottom: 8px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    }
+    .comment-mine {
+        background-color: var(--color-primary-wizard);
+        color: white;
+        align-self: flex-end;
+        border-top-right-radius: 2px;
+    }
+    .comment-other {
+        background-color: #f3f4f6;
+        color: #1f2937;
+        align-self: flex-start;
+        border-top-left-radius: 2px;
+    }
+    .comment-meta {
+        font-size: 0.7rem;
+        margin-bottom: 2px;
+    }
+    .comment-meta-mine {
+        color: #d1d5db;
+        text-align: right;
+    }
+    .comment-meta-other {
+        color: #6b7280;
+    }
+</style>
+
+<div class="pa-4">
+    <!-- Header Banner -->
+    <div class="header-banner pa-6 mb-6 text-center">
+        <MudText Typo="Typo.h4" Class="header-title font-weight-bold">Wix Dealer Submissions</MudText>
+        <MudText Typo="Typo.subtitle1" Class="white-text font-weight-light">Manage and review Wix Partner Enquiry Form submissions.</MudText>
+    </div>
+
+    <!-- Data Grid -->
+    <MudGrid>
+        <MudItem xs="12">
+            <MudDataGrid T="DealerFormSubmissionDto" 
+                         ServerData="LoadGridData" 
+                         RowClick="OnRowClick" 
+                         Hover="true" 
+                         @ref="_dataGrid"
+                         Elevation="3">
+                <ToolBarContent>
+                    <MudText Typo="Typo.h6" Color="Color.Primary">Submissions List</MudText>
+                    <MudSpacer />
+                    <MudTextField @bind-Value="_searchString" 
+                                  Placeholder="Search name, company, email..." 
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search" 
+                                  IconSize="Size.Medium" 
+                                  Class="mt-0"
+                                  Immediate="true"
+                                  DebounceInterval="400"
+                                  OnDebounceIntervalElapsed="SearchChanged" />
+                </ToolBarContent>
+                <Columns>
+                    <PropertyColumn Property="@(x => x.FullName)" Title="Full Name" />
+                    <PropertyColumn Property="@(x => x.CompanyName)" Title="Company / Business" />
+                    <PropertyColumn Property="@(x => x.Email)" Title="Email Address" />
+                    <PropertyColumn Property="@(x => x.Phone)" Title="Phone Number" />
+                    <PropertyColumn Property="@(x => x.Interest)" Title="Interest" />
+                    <PropertyColumn Property="@(x => x.CreatedAt)" Title="Received At" Format="yyyy-MM-dd HH:mm" />
+                </Columns>
+                <PagerContent>
+                    <MudDataGridPager T="DealerFormSubmissionDto" />
+                </PagerContent>
+            </MudDataGrid>
+        </MudItem>
+    </MudGrid>
+</div>
+
+<!-- Details Drawer -->
+<MudDrawer @bind-Open="@_drawerOpen" Anchor="Anchor.End" Elevation="16" Variant="@DrawerVariant.Temporary" Width="550px">
+    <MudDrawerHeader Class="align-center border-bottom pa-4">
+        <MudText Typo="Typo.h6" Color="Color.Primary" Class="font-weight-bold">Submission Details</MudText>
+        <MudSpacer />
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" OnClick="CloseDrawer" />
+    </MudDrawerHeader>
+
+    @if (_selectedSubmission != null)
+    {
+        <div class="pa-4" style="height: calc(100vh - 70px); overflow-y: auto;">
+            <!-- Submission Info Cards -->
+            <MudCard Elevation="2" Class="mb-4 pa-4" Style="background-color: #fafafa;">
+                <MudText Typo="Typo.subtitle2" Class="grey-text text-darken-1 mb-2">PARTNER PROFILE</MudText>
+                
+                <MudGrid Spacing="1">
+                    <MudItem xs="4"><MudText Typo="Typo.body2" Class="font-weight-bold">Full Name:</MudText></MudItem>
+                    <MudItem xs="8"><MudText Typo="Typo.body2">@_selectedSubmission.FullName</MudText></MudItem>
+
+                    <MudItem xs="4"><MudText Typo="Typo.body2" Class="font-weight-bold">Company:</MudText></MudItem>
+                    <MudItem xs="8"><MudText Typo="Typo.body2">@_selectedSubmission.CompanyName</MudText></MudItem>
+
+                    <MudItem xs="4"><MudText Typo="Typo.body2" Class="font-weight-bold">Email:</MudText></MudItem>
+                    <MudItem xs="8">
+                        <MudLink Href="@($"mailto:{_selectedSubmission.Email}")" Typo="Typo.body2">@_selectedSubmission.Email</MudLink>
+                    </MudItem>
+
+                    <MudItem xs="4"><MudText Typo="Typo.body2" Class="font-weight-bold">Phone:</MudText></MudItem>
+                    <MudItem xs="8">
+                        <MudLink Href="@($"tel:{_selectedSubmission.Phone}")" Typo="Typo.body2">@_selectedSubmission.Phone</MudLink>
+                    </MudItem>
+
+                    <MudItem xs="4"><MudText Typo="Typo.body2" Class="font-weight-bold">Interested In:</MudText></MudItem>
+                    <MudItem xs="8"><MudText Typo="Typo.body2">@_selectedSubmission.Interest</MudText></MudItem>
+
+                    <MudItem xs="4"><MudText Typo="Typo.body2" Class="font-weight-bold">Received:</MudText></MudItem>
+                    <MudItem xs="8">
+                        <MudText Typo="Typo.body2">@(_selectedSubmission.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss"))</MudText>
+                    </MudItem>
+                </MudGrid>
+            </MudCard>
+
+            <MudCard Elevation="2" Class="mb-4 pa-4">
+                <MudText Typo="Typo.subtitle2" Class="grey-text text-darken-1 mb-2">OPTIONAL MESSAGE</MudText>
+                <MudText Typo="Typo.body2" Style="white-space: pre-wrap; font-style: italic;">
+                    @(string.IsNullOrWhiteSpace(_selectedSubmission.Message) ? "No message provided." : _selectedSubmission.Message)
+                </MudText>
+            </MudCard>
+
+            <!-- Running Comments System -->
+            <MudText Typo="Typo.subtitle1" Color="Color.Primary" Class="font-weight-bold mb-2">Comments History</MudText>
+            
+            <div class="d-flex flex-column pa-3 border rounded mb-4" style="max-height: 250px; overflow-y: auto; background-color: #fafafa;">
+                @if (string.IsNullOrWhiteSpace(_selectedSubmission.Comments))
+                {
+                    <MudText Typo="Typo.body2" Class="grey-text text-center py-4">No comments added yet.</MudText>
+                }
+                else
+                {
+                    var lines = _selectedSubmission.Comments.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+                    @foreach (var line in lines)
+                    {
+                        var match = System.Text.RegularExpressions.Regex.Match(line, @"^\[(.*?)\]\s*(.*?):\s*(.*)$");
+                        if (match.Success)
+                        {
+                            var timestamp = match.Groups[1].Value;
+                            var sender = match.Groups[2].Value;
+                            var message = match.Groups[3].Value;
+                            var isMe = sender.Equals(_currentUser, StringComparison.OrdinalIgnoreCase);
+
+                            <div class="d-flex flex-column mb-2" style="@(isMe ? "align-self: flex-end; align-items: flex-end;" : "align-self: flex-start; align-items: flex-start;")">
+                                <span class="comment-meta @(isMe ? "comment-meta-mine" : "comment-meta-other")">
+                                    <strong>@sender</strong> • @timestamp
+                                </span>
+                                <div class="comment-bubble @(isMe ? "comment-mine" : "comment-other")">
+                                    @message
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-column mb-2 align-self-start">
+                                <div class="comment-bubble comment-other">
+                                    @line
+                                </div>
+                            </div>
+                        }
+                    }
+                }
+            </div>
+
+            <!-- New Comment Input -->
+            <MudTextField @bind-Value="_newComment" 
+                          Label="Add a Comment" 
+                          Variant="Variant.Outlined" 
+                          Lines="3" 
+                          Placeholder="Type notes or updates here..." 
+                          Class="mb-3" />
+            
+            <div class="d-flex justify-end">
+                <MudButton Variant="Variant.Filled" 
+                           Color="Color.Primary" 
+                           StartIcon="@Icons.Material.Filled.Send" 
+                           Disabled="@(string.IsNullOrWhiteSpace(_newComment) || _isSavingComment)"
+                           OnClick="SubmitComment">
+                    @if (_isSavingComment)
+                    {
+                        <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                        <MudText Class="ms-2">Saving...</MudText>
+                    }
+                    else
+                    {
+                        <MudText>Save Comment</MudText>
+                    }
+                </MudButton>
+            </div>
+        </div>
+    }
+</MudDrawer>
+
+@code {
+    private MudDataGrid<DealerFormSubmissionDto>? _dataGrid;
+    private string _searchString = "";
+    private bool _drawerOpen = false;
+    private DealerFormSubmissionDto? _selectedSubmission = null;
+    private string _newComment = "";
+    private bool _isSavingComment = false;
+    private string _currentUser = "System";
+    private LoginResponceModel? _sessionState;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        _sessionState = session.Value;
+
+        // Fetch current user from claims provider
+        var authState = await authStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        
+        clsGlobals clG = new clsGlobals();
+        _currentUser = await clG.getLogedinUserEmail(authStateProvider) ?? user.Identity?.Name ?? "System";
+    }
+
+    private async Task<GridData<DealerFormSubmissionDto>> LoadGridData(GridState<DealerFormSubmissionDto> state)
+    {
+        if (_sessionState == null)
+        {
+            return new GridData<DealerFormSubmissionDto> { Items = new List<DealerFormSubmissionDto>(), TotalItems = 0 };
+        }
+
+        try
+        {
+            string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+            var options = new RestClientOptions(serverUrl);
+            var client = new RestClient(options);
+            
+            // Build query parameters
+            var query = $"api/dealer-submissions?page={state.Page}&perPage={state.PageSize}";
+            if (!string.IsNullOrWhiteSpace(_searchString))
+            {
+                query += $"&search={Uri.EscapeDataString(_searchString)}";
+            }
+
+            var request = new RestRequest(query, Method.Get);
+            request.AddHeader("Authorization", "Bearer " + _sessionState.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrWhiteSpace(response.Content))
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<DealerFormSubmissionsResponseDto>>(response.Content);
+                if (result != null && result.Success && result.Data != null)
+                {
+                    return new GridData<DealerFormSubmissionDto>
+                    {
+                        Items = result.Data.Submissions,
+                        TotalItems = result.Data.TotalCount
+                    };
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading grid data: {ex.Message}");
+        }
+
+        return new GridData<DealerFormSubmissionDto> { Items = new List<DealerFormSubmissionDto>(), TotalItems = 0 };
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<DealerFormSubmissionDto> args)
+    {
+        _selectedSubmission = args.Item;
+        _drawerOpen = true;
+        _newComment = "";
+        StateHasChanged();
+    }
+
+    private void CloseDrawer()
+    {
+        _drawerOpen = false;
+        _selectedSubmission = null;
+    }
+
+    private async Task SearchChanged()
+    {
+        if (_dataGrid != null)
+        {
+            await _dataGrid.ReloadServerData();
+        }
+    }
+
+    private async Task SubmitComment()
+    {
+        if (_selectedSubmission == null || string.IsNullOrWhiteSpace(_newComment) || _sessionState == null)
+            return;
+
+        _isSavingComment = true;
+        try
+        {
+            string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+            var options = new RestClientOptions(serverUrl);
+            var client = new RestClient(options);
+
+            var request = new RestRequest("api/dealer-submissions/comment", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + _sessionState.Token);
+            request.AddHeader("accept", "application/json");
+
+            var commentDto = new AppendCommentDto
+            {
+                Id = _selectedSubmission.Id,
+                User = _currentUser,
+                CommentText = _newComment.Trim()
+            };
+
+            request.AddJsonBody(commentDto);
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                _newComment = "";
+                
+                // Fetch the updated item to refresh comments in real-time
+                var detailRequest = new RestRequest($"api/dealer-submissions/{_selectedSubmission.Id}", Method.Get);
+                detailRequest.AddHeader("Authorization", "Bearer " + _sessionState.Token);
+                detailRequest.AddHeader("accept", "application/json");
+
+                var detailResponse = await client.ExecuteAsync(detailRequest);
+                if (detailResponse.IsSuccessful && !string.IsNullOrWhiteSpace(detailResponse.Content))
+                {
+                    var detailResult = JsonConvert.DeserializeObject<ServiceResponse<DealerFormSubmissionDto>>(detailResponse.Content);
+                    if (detailResult != null && detailResult.Success && detailResult.Data != null)
+                    {
+                        _selectedSubmission = detailResult.Data;
+                    }
+                }
+
+                // Reload the grid in background to update comments in grid representation
+                if (_dataGrid != null)
+                {
+                    await _dataGrid.ReloadServerData();
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to save comment. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error saving comment: {ex.Message}");
+        }
+        finally
+        {
+            _isSavingComment = false;
+            StateHasChanged();
+        }
+    }
+}

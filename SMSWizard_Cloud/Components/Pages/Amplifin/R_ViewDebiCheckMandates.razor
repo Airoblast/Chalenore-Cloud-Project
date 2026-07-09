@@ -1,0 +1,270 @@
+﻿@page "/wizard/debicheck-mandates"
+
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+@using RestSharp
+@using DevExpress.Blazor
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Wizard - DebiCheck Mandates</title>
+
+<!-- Tailwind CSS -->
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .status-badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+
+    .status-pending {
+        background-color: #fef3c7;
+        color: #92400e;
+    }
+
+    .status-authenticated {
+        background-color: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-rejected {
+        background-color: #fee2e2;
+        color: #991b1b;
+    }
+
+    .status-submitted {
+        background-color: #dbeafe;
+        color: #1e40af;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-8 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <!-- Header -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-6 mb-8 max-w-7xl mx-auto text-center">
+        <h1 class="text-3xl font-extrabold text-accent-wizard mb-1">DEBICHECK MANDATES</h1>
+        <p class="text-lg text-white font-light">View and manage all DebiCheck mandates.</p>
+    </div>
+
+    <!-- Main Content -->
+    <div class="max-w-7xl mx-auto bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+
+        <!-- Search Bar -->
+        <div class="p-4 border-b border-gray-200 bg-gray-50 flex gap-4">
+            <div class="flex-1">
+                <input type="text" @bind="searchTerm" @bind:event="oninput" @onkeyup="HandleSearch"
+                       placeholder="Search Client Name, ID, Loan Ref..."
+                       class="w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <button @onclick="LoadMandates" class="bg-primary-wizard text-white px-4 py-2 rounded font-bold hover:opacity-90">
+                Refresh
+            </button>
+        </div>
+
+        <!-- Grid -->
+        @if (isLoading)
+        {
+            <div class="flex justify-center p-8">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
+            </div>
+        }
+        else
+        {
+            <!-- Bind to the FilteredMandates property -->
+            <DxGrid Data="@FilteredMandates" PageSize="15" ShowSearchBox="false">
+                <Columns>
+                    <DxGridDataColumn FieldName="ApplicationID" Caption="App ID" Width="80px" />
+                    <DxGridDataColumn FieldName="ClientNo" Caption="Client No" Width="100px" />
+                    <DxGridDataColumn Caption="Client Name" FieldName="ClientName" />
+                    <DxGridDataColumn FieldName="IDNumber" Caption="ID Number" Width="130px" />
+                    <DxGridDataColumn FieldName="LoanRefNo" Caption="Loan Ref" />
+                    <DxGridDataColumn FieldName="RecordID" Caption="Mandate ID" />
+
+                    <DxGridDataColumn FieldName="InstalmentAmount" Caption="Installment" DisplayFormat="C2" Width="100px" />
+                    <DxGridDataColumn FieldName="FirstDate" Caption="First Date" DisplayFormat="d" Width="100px" />
+
+                    <DxGridDataColumn Caption="Status" Width="120px" TextAlignment="GridTextAlignment.Center">
+                        <CellDisplayTemplate>
+                            @{
+                                var mandate = (AmplifinMandateDto)context.DataItem;
+                                string badgeClass = GetStatusBadgeClass(mandate.Status);
+                            }
+                            <span class="status-badge @badgeClass">@mandate.Status</span>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn Caption="Auth Status" Width="150px">
+                        <CellDisplayTemplate>
+                            @{
+                                var mandate = (AmplifinMandateDto)context.DataItem;
+                            }
+                            <span class="text-xs text-gray-600 truncate" title="@mandate.AuthenticationStatus">
+                                @mandate.AuthenticationStatus
+                            </span>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridCommandColumn Width="100px">
+                        <CellDisplayTemplate>
+                            @{
+                                var mandate = (AmplifinMandateDto)context.DataItem;
+                            }
+                            <button @onclick="() => ViewInstallments(mandate.RecordID)"
+                                    class="text-blue-600 hover:text-blue-800 font-bold text-xs underline">
+                                View Installments
+                            </button>
+                        </CellDisplayTemplate>
+                    </DxGridCommandColumn>
+                </Columns>
+            </DxGrid>
+        }
+    </div>
+</div>
+
+@code {
+    private List<AmplifinMandateDto> AllMandates = new List<AmplifinMandateDto>(); // Holds complete list
+    private List<AmplifinMandateDto> FilteredMandates = new List<AmplifinMandateDto>(); // Holds filtered list
+
+    private bool isLoading = true;
+    private string searchTerm = "";
+    private RestClient _restClient;
+    private LoginResponceModel sessionState;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        _restClient = new RestClient(optionsHero);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+        await LoadMandates();
+    }
+
+    private void HandleSearch(KeyboardEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            FilteredMandates = AllMandates;
+        }
+        else
+        {
+            var term = searchTerm.ToLower();
+            FilteredMandates = AllMandates.Where(m =>
+                (m.ClientNo != null && m.ClientNo.ToLower().Contains(term)) ||
+                (m.LoanRefNo != null && m.LoanRefNo.ToLower().Contains(term)) ||
+                (m.RecordID != null && m.RecordID.ToLower().Contains(term)) ||
+                (m.Status != null && m.Status.ToLower().Contains(term)) ||
+                // --- NEW FILTERS ---
+                (m.FirstName != null && m.FirstName.ToLower().Contains(term)) ||
+                (m.Surname != null && m.Surname.ToLower().Contains(term)) ||
+                (m.IDNumber != null && m.IDNumber.Contains(term))
+            ).ToList();
+        }
+    }
+
+    private async Task LoadMandates()
+    {
+        isLoading = true;
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) { navigationManager.NavigateTo("/account/login"); return; }
+
+            // Updated: Removed filter parameter from request
+            var request = new RestRequest("Amplifin/GetMandates", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+
+            var response = await _restClient.ExecuteAsync<ServiceResponse<List<AmplifinMandateDto>>>(request);
+
+            if (response.IsSuccessful && response.Data.Success)
+            {
+                AllMandates = response.Data.Data;
+                FilteredMandates = AllMandates; // Initialize filtered list with all data
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Error loading mandates.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ViewInstallments(string recordId)
+    {
+        if (!string.IsNullOrEmpty(recordId))
+        {
+            navigationManager.NavigateTo($"/wizard/debicheck-installments/{recordId}");
+        }
+        else
+        {
+            js.InvokeVoidAsync("alert", "No Record ID available for this mandate (it may have failed creation).");
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        if (string.IsNullOrEmpty(status)) return "status-pending";
+        status = status.ToLower();
+        if (status.Contains("auth") || status.Contains("success") || status.Contains("active")) return "status-authenticated";
+        if (status.Contains("fail") || status.Contains("reject")) return "status-rejected";
+        if (status.Contains("submit")) return "status-submitted";
+        return "status-pending";
+    }
+
+    // DTO for Mandate List
+    public class AmplifinMandateDto
+    {
+        public int ID { get; set; }
+        public long ApplicationID { get; set; }
+        public string ClientNo { get; set; }
+        public string FirstName { get; set; }
+        public string Surname { get; set; }
+        public string IDNumber { get; set; }
+        public string ClientName => $"{FirstName} {Surname}".Trim();
+        public string LoanRefNo { get; set; }
+        public string RecordID { get; set; }
+        public decimal InstalmentAmount { get; set; }
+        public decimal TotalAmount { get; set; }
+        public DateTime FirstDate { get; set; }
+        public int Frequency { get; set; }
+        public string Status { get; set; }
+        public string AuthenticationStatus { get; set; }
+        public DateTime DateCreated { get; set; }
+    }
+}

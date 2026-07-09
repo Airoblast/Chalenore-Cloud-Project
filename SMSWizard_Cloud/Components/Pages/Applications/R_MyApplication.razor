@@ -1,0 +1,1094 @@
+﻿@layout ApplicationLayout
+@page "/Application/{ApplicationID}"
+@using SMSWizard_Cloud.Components.Data
+@using SharedModels.Models
+@using Syncfusion.Blazor.Buttons
+@using Syncfusion.Blazor.Inputs
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+
+@inject CloudService cloudService
+@inject IJSRuntime js
+@inject NavigationManager navigationManager
+@inject IConfiguration Configuration
+
+<h3>My Application</h3>
+<p>@Model.Name @Model.Surname Please Complete the Below and sign.</p>
+
+<EditForm Model="@Model" OnValidSubmit="OnValidSubmit">
+
+    <DataAnnotationsValidator />
+    <MudGrid>
+        <MudItem xs="12" sm="12">
+            <MudTimeline TimelineOrientation="_orientation" TimelinePosition="_position" Reverse="_reverse">
+                <MudTimelineItem Color="@DotColor1" Variant="Variant.Filled">
+                    <ItemContent>
+                        <MudAlert Severity="@DotSeverity1">Application Form Details</MudAlert>
+                    </ItemContent>
+                    <ItemOpposite>
+                        <MudText Color="@DotColor1"></MudText>
+                    </ItemOpposite>
+                </MudTimelineItem>
+                <MudTimelineItem Color="@DotColor2" Variant="Variant.Filled">
+                    <ItemContent>
+                        <MudAlert Severity="@DotSeverity2">OTP For Signing</MudAlert>
+                    </ItemContent>
+                    <ItemOpposite>
+                        <MudText Color="@DotColor2"></MudText>
+                    </ItemOpposite>
+                </MudTimelineItem>
+                <MudTimelineItem Color="@DotColor3" Variant="Variant.Filled">
+                    <ItemContent>
+                        <MudAlert Severity="@DotSeverity3">Sign and Complete</MudAlert>
+                    </ItemContent>
+                    <ItemOpposite>
+                        <MudText Color="@DotColor3"></MudText>
+                    </ItemOpposite>
+                </MudTimelineItem>
+
+            </MudTimeline>
+        </MudItem>
+        <MudItem xs="12" sm="12">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudGrid>
+                        <MudItem xs="6" sm="6">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudText Typo="Typo.h4">Application Details</MudText>
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudText Typo="Typo.h5" Class="pb-3">Additional Personal Details</MudText>
+                                </MudItem>
+
+                            </MudGrid>
+
+                        </MudItem>
+                        <MudItem xs="6" sm="6">
+                            <MudGrid>
+                                @*   <MudItem xs="12" sm="12">
+                                    <MudText Typo="Typo.h5">Download Unsigned Documents</MudText>
+                                </MudItem>
+                                <MudItem xs="4" sm="4">
+
+                                    <MudButton OnClick="DownloadApplication" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Application Form</MudButton>
+                                </MudItem>
+                                <MudItem xs="4" sm="4">
+                                    <MudButton  OnClick="DownloadDebitOrder" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Debit order Form</MudButton>
+                                </MudItem>
+                                <MudItem xs="4" sm="4">
+                                    <MudButton OnClick="DownloadAgreement" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Agreement</MudButton>
+                                </MudItem>
+ *@
+                            </MudGrid>
+
+                        </MudItem>
+                    </MudGrid>
+
+                    <MudGrid Class="mb-4">
+
+                        <MudItem xs="12" sm="6">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudText>Are you under Debt Review?</MudText>
+                                    <MudGrid>
+
+                                        <MudItem>
+                                            <MudRadioGroup Disabled=_readonly @bind-Value="Model.DebtReview">
+                                                <MudRadio Value="@("true")" Color="Color.Error">Yes</MudRadio>
+                                                <MudRadio Value="@("false")" Color="Color.Secondary">no</MudRadio>
+                                            </MudRadioGroup>
+                                        </MudItem>
+                                    </MudGrid>
+
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudText>I would like to be included in marketing campaign.</MudText>
+                                    <MudGrid>
+                                        <MudItem>
+                                            <MudRadioGroup Disabled=_readonly @bind-Value="Model.Marketing">
+                                                <MudRadio Value="@("true")" Color="Color.Primary">Yes</MudRadio>
+                                                <MudRadio Value="@("false")" Color="Color.Secondary">no</MudRadio>
+                                            </MudRadioGroup>
+                                        </MudItem>
+                                    </MudGrid>
+
+
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudText>Are you, or any of your immediate family members or close associates, a Politically Exposed Person (PEP) or a Prominent Influential Person (PIP), or related to one?.</MudText>
+                                    <MudGrid>
+                                        <MudItem>
+                                            <MudRadioGroup Disabled=_readonly @bind-Value="Model.Popi">
+                                                <MudRadio Value="@("true")" Color="Color.Primary">Yes</MudRadio>
+                                                <MudRadio Value="@("false")" Color="Color.Secondary">no</MudRadio>
+                                            </MudRadioGroup>
+                                        </MudItem>
+                                    </MudGrid>
+
+
+                                </MudItem>
+                            </MudGrid>
+
+                        </MudItem>
+
+                    </MudGrid>
+                    <MudText Typo="Typo.h5">Employer Details</MudText>
+                    <MudGrid Class="mb-4">
+                        <MudItem xs="12" sm="4">
+
+                            <MudTextField Disabled=_readonly Immediate=true Label="Employer Name" Class="mt-3"
+                            @bind-Value="Model.EmployerName" For="@(() => Model.EmployerName)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Employer Address" Class="mt-3"
+                                    @bind-Value="Model.EmployerAddress1" For="@(() => Model.EmployerAddress1)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Employer Address" Class="mt-3"
+                                    @bind-Value="Model.EmployerAddress2" For="@(() => Model.EmployerAddress2)" />
+                                </MudItem>
+                            </MudGrid>
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Clock No" Class="mt-3"
+                            @bind-Value="Model.EmployerClockNo" For="@(() => Model.EmployerClockNo)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Occupation" Class="mt-3"
+                            @bind-Value="Model.EmployerOcupation" For="@(() => Model.EmployerOcupation)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Net Salary/Wages" Class="mt-3"
+                            @bind-Value="Model.EmployerNetSalery" For="@(() => Model.EmployerNetSalery)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="How Long" Class="mt-3"
+                            @bind-Value="Model.EmployerHowLong" For="@(() => Model.EmployerHowLong)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Department" Class="mt-3"
+                            @bind-Value="Model.EmployerDepartment" For="@(() => Model.EmployerDepartment)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Pay date" Class="mt-3"
+                            @bind-Value="Model.EmployerPayDate" For="@(() => Model.EmployerPayDate)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Name Of Supervisor" Class="mt-3"
+                            @bind-Value="Model.EmployerNameOfSupervisor" For="@(() => Model.EmployerNameOfSupervisor)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="HR Email" Class="mt-3"
+                            @bind-Value="Model.EmployerHREmail" For="@(() => Model.EmployerHREmail)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="5">
+
+                            <MudTextField Disabled=_readonly Immediate=true Label="Other Monthly Income (specify... rentals, commission, etc)" Class="mt-3"
+                            @bind-Value="Model.OtherIncome" For="@(() => Model.OtherIncome)" />
+                        </MudItem>
+                    </MudGrid>
+                    <MudText Typo="Typo.h5">Husband or Wife's Employer Details</MudText>
+                    <MudGrid Class="mb-4">
+                        <MudItem xs="12" sm="4">
+
+                            <MudTextField Disabled=_readonly Immediate=true Label="Employer Name" Class="mt-3"
+                            @bind-Value="Model.SEmployerName" For="@(() => Model.SEmployerName)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Employer Address" Class="mt-3"
+                                    @bind-Value="Model.SEmployerAddress1" For="@(() => Model.SEmployerAddress1)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Employer Address" Class="mt-3"
+                                    @bind-Value="Model.SEmployerAddress2" For="@(() => Model.SEmployerAddress2)" />
+                                </MudItem>
+                            </MudGrid>
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Clock No" Class="mt-3"
+                            @bind-Value="Model.SEmployerClockNo" For="@(() => Model.SEmployerClockNo)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Occupation" Class="mt-3"
+                            @bind-Value="Model.SEmployerOcupation" For="@(() => Model.SEmployerOcupation)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Net Salary/Wages" Class="mt-3"
+                            @bind-Value="Model.SEmployerNetSalery" For="@(() => Model.SEmployerNetSalery)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="How Long" Class="mt-3"
+                            @bind-Value="Model.SEmployerHowLong" For="@(() => Model.SEmployerHowLong)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Department" Class="mt-3"
+                            @bind-Value="Model.SEmployerDepartment" For="@(() => Model.SEmployerDepartment)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Pay date" Class="mt-3"
+                            @bind-Value="Model.SEmployerPayDate" For="@(() => Model.SEmployerPayDate)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Name Of Supervisor" Class="mt-3"
+                            @bind-Value="Model.SEmployerNameOfSupervisor" For="@(() => Model.SEmployerNameOfSupervisor)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Email Address" Class="mt-3"
+                            @bind-Value="Model.SEmployerHREmail" For="@(() => Model.SEmployerHREmail)" />
+                        </MudItem>
+
+                    </MudGrid>
+                    <MudText Typo="Typo.h5">Relatives Details</MudText>
+                    <MudText Typo="Typo.h6">Relatives 1.</MudText>
+                    <MudGrid Class="mb-4">
+
+                        <MudItem xs="12" sm="3">
+
+                            <MudTextField Disabled=_readonly Immediate=true Label="Name" Class="mt-3"
+                            @bind-Value="Model.RelitiveName1" For="@(() => Model.RelitiveName1)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Address" Class="mt-3"
+                                    @bind-Value="Model.RelitiveAddress11" For="@(() => Model.RelitiveAddress11)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Address" Class="mt-3"
+                                    @bind-Value="Model.RelitiveAddress12" For="@(() => Model.RelitiveAddress12)" />
+                                </MudItem>
+                            </MudGrid>
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Employer" Class="mt-3"
+                            @bind-Value="Model.RelitiveEmployer1" For="@(() => Model.RelitiveEmployer1)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Cell" Class="mt-3"
+                                    @bind-Value="Model.RelitiveHome1" For="@(() => Model.RelitiveHome1)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Work" Class="mt-3"
+                                    @bind-Value="Model.RelitiveWork1" For="@(() => Model.RelitiveWork1)" />
+                                </MudItem>
+                            </MudGrid>
+                        </MudItem>
+                    </MudGrid>
+                    <MudText Typo="Typo.h6">Relatives 2.</MudText>
+                    <MudGrid Class="mb-4">
+
+                        <MudItem xs="12" sm="3">
+
+                            <MudTextField Disabled=_readonly Immediate=true Label="Name" Class="mt-3"
+                            @bind-Value="Model.RelitiveName2" For="@(() => Model.RelitiveName2)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Address" Class="mt-3"
+                                    @bind-Value="Model.RelitiveAddress21" For="@(() => Model.RelitiveAddress21)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Address" Class="mt-3"
+                                    @bind-Value="Model.RelitiveAddress22" For="@(() => Model.RelitiveAddress22)" />
+                                </MudItem>
+                            </MudGrid>
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudTextField Disabled=_readonly Immediate=true Label="Employer" Class="mt-3"
+                            @bind-Value="Model.RelitiveEmployer2" For="@(() => Model.RelitiveEmployer2)" />
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Cell" Class="mt-3"
+                                    @bind-Value="Model.RelitiveHome2" For="@(() => Model.RelitiveHome2)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Work" Class="mt-3"
+                                    @bind-Value="Model.RelitiveWork2" For="@(() => Model.RelitiveWork2)" />
+                                </MudItem>
+                            </MudGrid>
+                        </MudItem>
+                        <MudItem xs="12" sm="12">
+
+                            <MudText Typo="Typo.h5">Goods Details</MudText>
+                            <MudGrid Class="mb-4">
+
+                                <MudItem xs="12" sm="4">
+                                    <MudGrid>
+                                        <MudItem xs="12" sm="8">
+                                            <MudTextField Disabled=_readonly Immediate=true Label="Goods Description" Class="mt-3"
+                                            @bind-Value="Model.Description1" For="@(() => Model.Description1)" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="3">
+                                            <MudTextField Disabled=_readonly Immediate=true Label="Total" Class="mt-3"
+                                            @bind-Value="Model.Total1" For="@(() => Model.Total1)" />
+                                        </MudItem>
+                                    </MudGrid>
+
+                                </MudItem>
+                                <MudItem xs="12" sm="4">
+                                    <MudGrid>
+                                        <MudItem xs="12" sm="8">
+                                            <MudTextField Disabled=_readonly Immediate=true Label="Goods Description" Class="mt-3"
+                                            @bind-Value="Model.Description2" For="@(() => Model.Description2)" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="3">
+                                            <MudTextField Disabled=_readonly Immediate=true Label="Total" Class="mt-3"
+                                            @bind-Value="Model.Total2" For="@(() => Model.Total2)" />
+                                        </MudItem>
+                                    </MudGrid>
+                                </MudItem>
+                                <MudItem xs="12" sm="4">
+                                    <MudGrid>
+                                        <MudItem xs="12" sm="8">
+                                            <MudTextField Disabled=_readonly Immediate=true Label="Goods Description" Class="mt-3"
+                                            @bind-Value="Model.Description3" For="@(() => Model.Description3)" />
+                                        </MudItem>
+                                        <MudItem xs="12" sm="3">
+                                            <MudTextField Disabled=_readonly Immediate=true Label="Total" Class="mt-3"
+                                            @bind-Value="Model.Total3" For="@(() => Model.Total3)" />
+                                        </MudItem>
+                                    </MudGrid>
+                                </MudItem>
+                                <MudItem xs="12" sm="4">
+                                    <MudText Typo="Typo.h5">Sales Person Details</MudText>
+                                    <MudItem xs="12" sm="4">
+                                        <MudTextField Disabled=_readonly Immediate=true Label="Sales Person Name" Class="mt-3"
+                                        @bind-Value="Model.SalesPerson" For="@(() => Model.SalesPerson)" />
+                                    </MudItem>
+
+                                </MudItem>
+
+                            </MudGrid>
+                        </MudItem>
+
+                        <MudItem xs="12" sm="12">
+
+                            <MudText Typo="Typo.h5">Banking Details</MudText>
+                            <MudGrid Class="mb-4">
+
+                                <MudItem xs="12" sm="4">
+
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Bank Name" Class="mt-3"
+                                    @bind-Value="Model.BankName" For="@(() => Model.BankName)" />
+
+                                </MudItem>
+
+                                <MudItem xs="12" sm="4">
+
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Branch" Class="mt-3"
+                                    @bind-Value="Model.Branch" For="@(() => Model.Branch)" />
+
+                                </MudItem>
+
+                                <MudItem xs="12" sm="4">
+
+                                    <MudTextField Disabled=_readonly Immediate=true Label="Account No" Class="mt-3"
+                                    @bind-Value="Model.AccountNo" For="@(() => Model.AccountNo)" />
+
+                                </MudItem>
+                                <MudItem xs="12" sm="4">
+                                    <MudSelect Disabled=_readonly T="string" Label="Select Account Type" ValueChanged=SelectedAccountType AnchorOrigin="Origin.BottomCenter">
+                                        <MudSelectItem Value="@("Current")" />
+                                        <MudSelectItem Value="@("Savings")" />
+                                        <MudSelectItem Value="@("Transmission")" />
+                                    </MudSelect>
+                                </MudItem>
+
+                            </MudGrid>
+
+                            <MudButton Disabled=_readonly OnClick="SendPreview" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">WhatsApp Preview</MudButton>
+
+                        </MudItem>
+
+                        <MudItem xs="12" sm="12">
+                            <MudText>
+                                I, @Model.Name @Model.Surname have reviewed the attachments to the email sent @AgreeDate and hereby sign in acknowledgement and acceptance of all 3 documents from Challenor Finance CC being:
+
+                            </MudText>
+
+                        </MudItem>
+                        <MudItem xs="12" sm="3">
+                            <MudGrid>
+                                <MudItem xs="12" sm="12">
+                                    <MudCheckBox Disabled=_readonly @bind-Value="Model.PreAgreement" Label="Pre-Agreement and Quotation Form" Color="Color.Primary"></MudCheckBox>
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudCheckBox Disabled=_readonly @bind-Value="Model.DebitOrderAgree" Label="Mandate for implementation of Debit Order Collections" Color="Color.Primary"></MudCheckBox>
+                                </MudItem>
+                                <MudItem xs="12" sm="12">
+                                    <MudCheckBox Disabled=_readonly @bind-Value="Model.TandCAgree" Label="Terms and Conditions to the Credit Agreement" Color="Color.Primary"></MudCheckBox>
+                                </MudItem>
+
+                            </MudGrid>
+
+                        </MudItem>
+                    </MudGrid>
+                    <MudGrid>
+                        <MudItem xs="12" sm="12">
+                            <MudText Typo="Typo.h5">Upload Document</MudText>
+                        </MudItem>
+                        <MudItem Class="m-2" xs="12" lg="3">
+                            <MudSelect Disabled=_readonly T="string" Label="Select Upload Type" ValueChanged=SelectedFileType AnchorOrigin="Origin.BottomCenter">
+                                <MudSelectItem Value="@("Bank Statements")" />
+                                <MudSelectItem Value="@("ID Document")" />
+                                <MudSelectItem Value="@("Pay Slips")" />
+                                <MudSelectItem Value="@("Above 3 in One File")" />
+                                <MudSelectItem Value="@("Selfie With ID")" />
+                            </MudSelect>
+                        </MudItem>
+                        <MudItem xs="12" lg="3">
+                            <MudText Typo="Typo.h6">Upload @ValueSelected files</MudText>
+                            <SfUploader Enabled=!_readonly AutoUpload="false" AllowMultiple=true>
+                                <UploaderEvents BeforeUpload="@BeforeUploadHandler" ValueChange="OnChange"></UploaderEvents>
+                            </SfUploader>
+                        </MudItem>
+                        <MudItem xs="12" lg="12">
+
+                            <MudDataGrid ServerData="LoadGridData"
+                            T="Fileupload" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+                                <Columns>
+                                    <PropertyColumn Property="@(item => item.DocumentType)" Title="Document Type" />
+                                    <TemplateColumn CellClass="d-flex justify-end">
+                                        <CellTemplate Context="CellTemp">
+                                            <MudStack Row>
+                                                <MudButton Size="@Size.Small" Variant="@Variant.Filled" Color="@Color.Primary" OnClick="@(() => this.Click(CellTemp.Item))">
+                                                    Open File
+                                                </MudButton>
+                                            </MudStack>
+                                        </CellTemplate>
+                                    </TemplateColumn>
+                                </Columns>
+                                <PagerContent>
+                                    <MudDataGridPager T="Fileupload" />
+                                </PagerContent>
+
+                            </MudDataGrid>
+                        </MudItem>
+
+                    </MudGrid>
+                </MudCardContent>
+                <MudCardActions>
+
+                    <MudButton Disabled=_readonly ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Save and Next</MudButton>
+                </MudCardActions>
+
+
+
+            </MudCard>
+
+        </MudItem>
+
+
+    </MudGrid>
+
+
+</EditForm>
+
+
+@code {
+
+    [Parameter]
+    public string ApplicationID { get; set; }
+
+    private TimelinePosition _position { get; set; } = TimelinePosition.Top;
+    private TimelineOrientation _orientation { get; set; } = TimelineOrientation.Horizontal;
+    private bool _reverse { get; set; } = false;
+    private MudDataGrid<Fileupload>? _dataGrid;
+    public Color DotColor1 { get; set; } = Color.Warning;
+    public Severity DotSeverity1 { get; set; } = Severity.Warning;
+    public Color DotColor2 { get; set; } = Color.Surface;
+    public Severity DotSeverity2 { get; set; } = Severity.Normal;
+    public Color DotColor3 { get; set; } = Color.Surface;
+    public Severity DotSeverity3 { get; set; } = Severity.Normal;
+    private GridDataRequestDto _requestDto = new();
+    private SfSignature signature;
+    private SfSignature Ssignature;
+    private SfSignature Csignature;
+    private string ApplicationURL;
+    private string DebitoderURL;
+    private string AgreementURL;
+    Application Model = new Application();
+    string ValueSelected;
+    private bool _readonly = false;
+    private SfButton undoBtn;
+    private SfButton SaveBtn;
+    private SfButton redoBtn;
+    private SfButton clearBtn;
+    private SfButton SundoBtn;
+    private SfButton SredoBtn;
+    private SfButton SclearBtn;
+    private SfButton CundoBtn;
+    private SfButton CredoBtn;
+    private SfButton CclearBtn;
+    private string AgreeDate;
+    string selectedThing;
+    private bool HideCustSig { get; set; } = false;
+    private bool HideSpousSig { get; set; } = false;
+    private bool HideConstSig { get; set; } = false;
+
+    Fileupload model = new Fileupload();
+
+
+    private async void BeforeUploadHandler(BeforeUploadEventArgs args)
+    {
+        // You can prevent uploading by setting "Cancel" to true.
+        // if (ValueSelected == "" || ValueSelected == null)
+        // {
+        //     await js.InvokeVoidAsync("alert", "No document Type Selected. Please select and reupload the file. ");
+        //     args.Cancel = true;
+        //     return;
+        // }
+
+    }
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 25; // The number of items per page
+    }
+
+    private void SelectedFileType(string selectedValue)
+    {
+        ValueSelected = selectedValue;
+
+    }
+
+    private void SelectedAccountType(string selectedValue)
+    {
+        Model.AccountType = selectedValue;
+
+    }
+
+    private void OnUndo()
+    {
+        if (!signature.Disabled && !signature.IsReadOnly)
+        {
+            signature.UndoAsync();
+        }
+    }
+    private void OnRedo()
+    {
+        if (!signature.Disabled && !signature.IsReadOnly)
+        {
+            signature.RedoAsync();
+        }
+    }
+    private void OnClear()
+    {
+        if (!signature.Disabled && !signature.IsReadOnly)
+        {
+
+            signature.ClearAsync();
+        }
+    }
+
+    private async Task SaveSig()
+    {
+        MessagePut _success = await SendApplication(Model);
+        if (_success.success == true)
+        {
+            // await js.InvokeVoidAsync("alert", "Details Saved");
+            StateHasChanged();
+        }
+        if (Model.PreAgreement == false || Model.TandCAgree == false || Model.DebitOrderAgree == false)
+        {
+            await js.InvokeVoidAsync("alert", "Agreement Checks not Done Please do so before Saving your Signature.");
+            return;
+        }
+        string base64 = await signature.GetSignatureAsync();
+        Signature _sig = new Signature();
+        _sig.ApplicationID = ApplicationID;
+        _sig.SignatureType = "Customer";
+        _sig.SignatureBase64 = base64;
+
+        MessagePut _mp = await SendSignature(_sig);
+        if (_mp.success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Signature Saved");
+            HideCustSig = !HideCustSig;
+            _readonly = true;
+            StateHasChanged();
+        }
+        //signature.Disabled = true;
+        //StateHasChanged();
+        //await signature.SaveAsBlobAsync();
+    }
+
+    private async Task SendPreview()
+    {
+        ApplictionPreview _sig = new ApplictionPreview();
+        _sig.ApplicationID = ApplicationID;
+        MessagePut _mp = await SendPeview(_sig);
+        if (_mp.success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Preview Send");
+            StateHasChanged();
+        }
+    }
+
+    private void SOnUndo()
+    {
+        if (!Ssignature.Disabled && !Ssignature.IsReadOnly)
+        {
+            Ssignature.UndoAsync();
+        }
+    }
+    private void SOnRedo()
+    {
+        if (!Ssignature.Disabled && !Ssignature.IsReadOnly)
+        {
+            Ssignature.RedoAsync();
+        }
+    }
+    private void SOnClear()
+    {
+        if (!Ssignature.Disabled && !Ssignature.IsReadOnly)
+        {
+            Ssignature.ClearAsync();
+        }
+    }
+
+    private async Task SSaveSig()
+    {
+        string base64 = await Ssignature.GetSignatureAsync();
+        Signature _sig = new Signature();
+        _sig.ApplicationID = ApplicationID;
+        _sig.SignatureType = "Spouse";
+        _sig.SignatureBase64 = base64;
+
+        MessagePut _mp = await SendSignature(_sig);
+        if (_mp.success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Signature Saved");
+            HideSpousSig = !HideSpousSig;
+            StateHasChanged();
+        }
+        //await signature.SaveAsync(SignatureFileType.Png, "Signature");
+    }
+
+    private void COnUndo()
+    {
+        if (!Csignature.Disabled && !Csignature.IsReadOnly)
+        {
+            Csignature.UndoAsync();
+        }
+    }
+    private void COnRedo()
+    {
+        if (!Csignature.Disabled && !Csignature.IsReadOnly)
+        {
+            Csignature.RedoAsync();
+        }
+    }
+    private void COnClear()
+    {
+        if (!Csignature.Disabled && !Csignature.IsReadOnly)
+        {
+            Csignature.ClearAsync();
+        }
+    }
+
+
+
+    private async Task CSaveSig()
+    {
+        string base64 = await Csignature.GetSignatureAsync();
+        Signature _sig = new Signature();
+        _sig.ApplicationID = ApplicationID;
+        _sig.SignatureType = "Consultant";
+        _sig.SignatureBase64 = base64;
+
+        MessagePut _mp = await SendSignature(_sig);
+        if (_mp.success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Signature Saved");
+            HideConstSig = !HideConstSig;
+            StateHasChanged();
+        }
+        //await signature.SaveAsync(SignatureFileType.Png, "Signature");
+    }
+
+    protected async override void OnInitialized()
+    {
+        Model.Name = "Carel";
+        Model.Surname = "Viljoen";
+
+    }
+
+    private async void OnValidSubmit(EditContext context)
+    {
+        MessagePut _success = await SendApplication(Model);
+        if (_success.success == true)
+        {
+            // await js.InvokeVoidAsync("alert", "Details Saved");
+            StateHasChanged();
+            navigationManager.NavigateTo($"/OTP/" + ApplicationID, true);
+        }
+
+    }
+
+    private async Task<MessagePut> SendApplication(Application _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostApplication");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+
+        try
+        {
+            var response = await Dealer.PostAsync(request);
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<MessagePut> SendFile(Fileupload _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostFile");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await Dealer.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<MessagePut> SendSignature(Signature _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostSignature");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+
+        try
+        {
+            var response = await Dealer.PostAsync(request);
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task<MessagePut> SendPeview(ApplictionPreview _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostPreview");
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+
+        try
+        {
+            var response = await Dealer.PostAsync(request);
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        // execute conditionally for loading data, otherwise this will load
+        // every time the page refreshes
+        if (firstRender)
+        {
+
+
+            try
+            {
+                AgreeDate = DateTime.Now.ToString("dd-MM-yyyy");
+                await GetWhatsApps();
+                string signatureCust = Model.CustomerSig.ToString();
+                //await Ssignature.LoadAsync(signatureCust);
+
+                if (signatureCust != "")
+                {
+                    _readonly = true;
+                    DotColor1 = Color.Success;
+                    DotSeverity1 = Severity.Success;
+                    DotColor2 = Color.Success;
+                    DotSeverity2 = Severity.Success;
+                    DotColor3 = Color.Success;
+                    DotSeverity3 = Severity.Success;
+
+                    HideCustSig = !HideCustSig;
+                }
+                if (Model.SpouseSig != "")
+                {
+                    HideSpousSig = !HideSpousSig;
+                }
+                if (Model.ConsultentSig != "")
+                {
+                    HideConstSig = !HideConstSig;
+                }
+                ApplicationURL = @"https://smswizard.challenorfinance.co.za/documents/Applications/" + ApplicationID + @"/CFApplicationForm" + ApplicationID + @".pdf";
+                DebitoderURL = @"https://smswizard.challenorfinance.co.za/documents/Applications/" + ApplicationID + @"/Debitform" + ApplicationID + @".pdf";
+                AgreementURL = @"https://smswizard.challenorfinance.co.za/documents/Agreement.pdf";
+                StateHasChanged();
+            }
+            catch
+            {
+
+            }
+
+
+            // Do work to load page data and set properties
+        }
+    }
+
+    private async Task<Application> GetWhatsApps()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options;
+
+        options = new RestClientOptions(serverUrl + "GetApplicationInfoGUID?ApplicationID=" + ApplicationID);
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            var MyMsg = new Application();
+            Model = JsonConvert.DeserializeObject<Application>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async void OnChange(UploadChangeEventArgs args)
+    {
+        try{
+            MessagePut _success = await SendApplication(Model);
+            if (_success.success == true)
+            {
+                // await js.InvokeVoidAsync("alert", "Details Saved");
+                StateHasChanged();
+                // navigationManager.NavigateTo($"/OTP/" + ApplicationID, true);
+            }
+        }
+        catch{
+
+        }
+
+        if (ValueSelected == "" || ValueSelected == null)
+        {
+            await js.InvokeVoidAsync("alert", "No document Type Selected. Please select and reupload the file. ");
+
+            return;
+        }
+        string FileType = ValueSelected;
+        foreach (var file in args.Files)
+        {
+            DateTime d = DateTime.Now;
+            Guid g = Guid.NewGuid();
+            string apid = Model.ApplicationID;
+            var path = @"C:\Hosting\ChallenorFinance\ChallenoreSMSWizard\wwwroot\documents\Applications\" + apid + @"\" + FileType + "-@" + g + "-@" + file.FileInfo.Name;
+
+            //get local wwwroot path of application
+
+            var check = cloudService.GetPath(path);
+            //create new filestream into above path
+            FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+            //write the uploaded memorystream to file stream
+            //file.Stream.WriteTo(openFileStream);
+            await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+            openFileStream.Close();
+            //again open the filstream from that path
+            FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+
+            string url = "https://smswizard.challenorfinance.co.za/documents/Applications/" + apid + @"/" + FileType + "-@" + g + "-@" + file.FileInfo.Name;
+            Fileupload _fu = new Fileupload();
+            _fu.ApplicationID = apid;
+            _fu.DocumentType = FileType;
+            _fu.URL = url;
+            await SendFile(_fu);
+            await _dataGrid.ReloadServerData();
+
+            await InvokeAsync(StateHasChanged);
+
+        }
+
+
+    }
+
+
+    private async Task<GridData<Fileupload>> LoadGridData(GridState<Fileupload> state)
+    {
+        try
+        {
+           
+                _requestDto.Page = state.Page;
+                _requestDto.PageSize = state.PageSize;
+
+
+                List<Fileuploads> apiResponse = await GetUploadedFiles();
+                GridData<Fileupload> data = new();
+                // {
+                //     Items = apiResponse[0].Dealer,
+                //     TotalItems = apiResponse[0].TotalCount
+
+                // };
+                data.Items = apiResponse[0].Fileupload;
+                data.TotalItems = apiResponse[0].TotalCount;
+
+                return data;
+            
+        }
+        catch
+        {
+            return null;
+        }
+       
+    }
+
+    private async Task<List<Fileuploads>> GetUploadedFiles()
+    {
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetUploadedfiles?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&AccountNo=" + ApplicationID + "");
+
+
+        var Dealer = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await Dealer.GetAsync(request);
+            var MyMsg = new List<Fileuploads>();
+            MyMsg = JsonConvert.DeserializeObject<List<Fileuploads>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private string TblRowStyle(Fileupload thing, int index)
+    {
+        if (thing.DocumentType == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private async Task OpenFile()
+    {
+        await js.InvokeVoidAsync("open", model.URL, "_blank");
+    }
+
+    private async Task Click(Fileupload element)
+    {
+        await js.InvokeVoidAsync("open", element.URL, "_blank");
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<Fileupload> args)
+    {
+        model.ApplicationID = args.Item.ApplicationID;
+        model.DocumentType = args.Item.DocumentType;
+        model.URL = args.Item.URL;
+
+        //navigationManager.NavigateTo($"/EditDealer/" + selectedThing, true);
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+    private async Task DownloadApplication()
+    {
+        js.InvokeVoidAsync("open", ApplicationURL, "_blank");
+
+    }
+    private async Task DownloadDebitOrder()
+    {
+        js.InvokeVoidAsync("open", DebitoderURL, "_blank");
+
+    }
+    private async Task DownloadAgreement()
+    {
+        js.InvokeVoidAsync("open", AgreementURL, "_blank");
+
+    }
+}

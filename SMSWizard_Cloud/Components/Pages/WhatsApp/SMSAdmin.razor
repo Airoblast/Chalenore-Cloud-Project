@@ -1,0 +1,180 @@
+﻿@page "/SMSAdmin"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>SMS In and Out</title>
+<MudText Align="Align.Center" Typo="Typo.h3">SMS In and Out</MudText>
+
+<MudGrid Justify="Justify.Center" Class="pa-3">
+
+    <MudItem xs="12" lg="6">    
+        <MudDataGrid ServerData="LoadGridData"
+                     T="SMSMessage" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.KeyID)" Hidden=true Title="SMS ID" />
+                <PropertyColumn Property="@(item => item.MessageShort)" Title="Message" />
+                <PropertyColumn Property="@(item => item.CellNumber)" Title="Cell No" />
+                <PropertyColumn Property="@(item => item.Status)" Title="Status" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="SMSMessage" />
+            </PagerContent>
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Search</MudText>
+                <EditForm Model="@model" OnValidSubmit="SearchText">
+                    <MudGrid>
+                        <MudItem>
+                            <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+                            <MudSpacer />
+
+                        </MudItem>
+                        <MudItem>
+                            <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+
+                        </MudItem>
+
+                    </MudGrid>
+
+                </EditForm>
+            </ToolBarContent>
+        </MudDataGrid>
+    </MudItem>
+    <MudItem xs="12" sm="6">
+        <MudCard Elevation="3">
+            <MudCardContent>
+                <MudText Typo="Typo.h4" Color="Color.Success">SMS Message</MudText>
+                <MudTextField Label="WhatsApp ID" Class="mt-3"
+                              @bind-Value="model.KeyID" For="@(() => model.KeyID)" />
+                <MudTextField Label="Cell No" Class="mt-3"
+                              @bind-Value="model.CellNumber" For="@(() => model.CellNumber)" />
+                <MudTextField Label="Message" AutoGrow=true Class="mt-3"
+                              @bind-Value="model.Message" For="@(() => model.Message)" />
+                <MudTextField Label="Message Send / Received" AutoGrow=true Class="mt-3"
+                              @bind-Value="model.DateSend" For="@(() => model.DateSend)" />
+                <MudTextField Label="Message Delivered" AutoGrow=true Class="mt-3"
+                              @bind-Value="model.DateDelivred" For="@(() => model.DateDelivred)" />
+
+            </MudCardContent>
+            <MudCardActions>
+
+            </MudCardActions>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private MudDataGrid<SMSMessage>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    SMSMessage model = new SMSMessage();
+    string selectedThing;
+
+
+    private string TblRowStyle(SMSMessage thing, int index)
+    {
+        if (thing.KeyID == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private void EditItem(SMSMessages item)
+    {
+        navigationManager.NavigateTo($"/Channel", true);
+
+        // YourEditMethod(item);
+    }
+    private async Task<GridData<SMSMessage>> LoadGridData(GridState<SMSMessage> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+        SMSMessages apiResponse = await GetWhatsApps();
+        GridData<SMSMessage> data = new()
+            {
+                Items = apiResponse.SMSMessage,
+                TotalItems = apiResponse.TotalCount
+
+            };
+
+        return data;
+    }
+
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<SMSMessage> args)
+    {
+        model.KeyID = args.Item.KeyID;
+        model.CellNumber = args.Item.CellNumber;
+        model.Message = args.Item.Message;
+        model.DateSend = args.Item.DateSend;
+        model.DateDelivred = args.Item.DateDelivred;
+        selectedThing = args.Item.KeyID;
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+
+
+    private async Task<SMSMessages> GetWhatsApps()
+    {
+        RestClientOptions options;
+        if (searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetSMSesApps?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetSMSesApps?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Search=" + searchString + "");
+
+        }
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new SMSMessages();
+            MyMsg = JsonConvert.DeserializeObject<SMSMessages>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 10; // The number of items per page
+    }
+}

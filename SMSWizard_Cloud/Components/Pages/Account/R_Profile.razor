@@ -1,0 +1,146 @@
+﻿@page "/Account/Profile"
+
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+<title>Edit Profile</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Edit Profile</MudText>
+
+
+<EditForm Model="@model" OnValidSubmit="OnValidSubmit">
+    <DataAnnotationsValidator />
+    <MudGrid Justify="Justify.Center">
+        <MudItem xs="12" sm="6">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <MudText Typo="Typo.h4">Profile Info</MudText>
+                    <MudTextField Label="Name" Disabled=true Class="mt-3"
+                                  @bind-Value="model.Name" For="@(() => model.Name)" />
+                    <MudGrid>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Password" Class="mt-3"
+                                          @bind-Value="model.Password" For="@(() => model.Password)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Email" Class="mt-3"
+                                          @bind-Value="model.Email" For="@(() => model.Email)" />
+                        </MudItem>
+                        <MudItem xs="4" sm="4">
+                            <MudTextField Label="Cell No" Class="mt-3"
+                                          @bind-Value="model.CellNo" For="@(() => model.CellNo)" />
+                        </MudItem>
+
+                    </MudGrid>
+                   
+                        
+                </MudCardContent>
+                            
+                <MudCardActions>
+                    <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" Class="ml-auto">Save</MudButton>
+                </MudCardActions>
+            </MudCard>
+
+        </MudItem>
+        
+        <MudItem xs="12">
+            <MudText Typo="Typo.body2" Align="Align.Center">
+
+            </MudText>
+        </MudItem>
+    </MudGrid>
+</EditForm>
+
+
+@code {
+
+    Profile model = new Profile();
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        // execute conditionally for loading data, otherwise this will load
+        // every time the page refreshes
+        if (firstRender)
+        {
+            await LoadProfile();
+            // Do work to load page data and set properties
+        }
+    }
+    private async Task LoadProfile()
+    {
+
+        clsGlobals _clG = new clsGlobals();
+        var MyAccount = new List<Client>();
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetProfile?UserName=" + await _clG.getLogedinUserEmail(authStateProvider) + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new List<Profile>();
+            MyMsg = JsonConvert.DeserializeObject<List<Profile>>(response.Content);
+            model = MyMsg[0];
+
+            //return MyMsg;
+            //return await Task.FromResult(response.Content);
+
+            StateHasChanged();
+        }
+        catch
+        {
+            //return null;
+        }
+    }
+
+    private async void OnValidSubmit(EditContext context)
+    {
+       clsGlobals _global = new clsGlobals();
+        model.Password = _global.CalculateMD5Hash(model.Password);
+        List<MessagePut> _success = await SendClient(model);
+        if (_success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Details Saved");
+            StateHasChanged();
+        }
+
+    }
+
+    private async Task<List<MessagePut>> SendClient(Profile _Msg)
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostUpdateProfile");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}

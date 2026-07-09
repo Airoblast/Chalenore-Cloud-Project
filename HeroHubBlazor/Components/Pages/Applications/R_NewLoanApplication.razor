@@ -1,0 +1,504 @@
+@page "/loan-application"
+
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.Modles
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject RestClient _restClient
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<style>
+    /* Local Button Styles for Older Browsers */
+    .btn-primary { background-color: #2563eb; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-primary:hover { background-color: #1d4ed8; }
+
+    .btn-secondary { background-color: #eab308; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-secondary:hover { background-color: #ca8a04; }
+
+    .btn-success { background-color: #16a34a; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-success:hover { background-color: #15803d; }
+
+    .btn-danger { background-color: #dc2626; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-danger:hover { background-color: #b91c1c; }
+
+    .btn-gray { background-color: #6b7280; color: white; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-gray:hover { background-color: #4b5563; }
+    
+    .btn-light { background-color: #f3f4f6; color: #1f2937; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 600; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); transition: all 0.2s; }
+    .btn-light:hover { background-color: #e5e7eb; }
+</style>
+
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+<!-- Header Section with Title -->
+<div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Quick Check Loan Application</h1>
+    <p class="text-center text-lg sm:text-xl font-light">
+            Please fill out the form below to submit a new quick check loan application.
+    </p>
+</div>
+
+<div class="w-full bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 p-6 my-8">
+
+
+        <EditForm Model="@loanApplication" OnValidSubmit="@HandleValidSubmit" class="space-y-6">
+            <DataAnnotationsValidator />
+
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mb-4">Personal Information</h2>
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="firstname1">First Name</label>
+                    <DevExpress.Blazor.DxTextBox id="firstname1" @bind-Text="loanApplication.firstname1" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.firstname1)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="surname">Surname</label>
+                    <DevExpress.Blazor.DxTextBox id="surname" @bind-Text="loanApplication.surname" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.surname)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="rsa_id">RSA ID</label>
+                    <DevExpress.Blazor.DxTextBox id="rsa_id" @bind-Text="loanApplication.rsa_id" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.rsa_id)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="date_of_birth">Date of Birth</label>
+                    <DevExpress.Blazor.DxDateEdit id="date_of_birth" @bind-Date="loanApplication.date_of_birth" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                     <ValidationMessage For="@(() => loanApplication.date_of_birth)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="sex">Gender</label>
+                    <DevExpress.Blazor.DxRadioGroup aria-labelledby="radio-group-layout-label"
+                                                     Items="@Genders"
+                                                     @bind-Value="@loanApplication.sex"
+                                                     Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                     CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.sex)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="marital_status">Marital Status</label>
+                    <DevExpress.Blazor.DxRadioGroup aria-labelledby="radio-group-layout-label"
+                      Items="@Maritalstatus"
+                      @bind-Value="@loanApplication.marital_status"
+                      Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                       CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                     <ValidationMessage For="@(() => loanApplication.marital_status)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="applicant_email">Applicant Email</label>
+                    <DevExpress.Blazor.DxTextBox id="applicant_email" @bind-Text="loanApplication.applicant_email" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                     <ValidationMessage For="@(() => loanApplication.applicant_email)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Contact Information</h2>
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="phone_cell">Cell Phone</label>
+                    <DevExpress.Blazor.DxTextBox id="phone_cell" @bind-Text="loanApplication.phone_cell" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.phone_cell)" class="text-red-500 text-sm mt-1" />
+                </div>
+                
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="phone_home_number">WhatsApp Phone (Number)</label>
+                    <DevExpress.Blazor.DxTextBox id="phone_home_number" @bind-Text="loanApplication.phone_home_number" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.phone_home_number)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="phone_work_area_code">Work Phone (Area Code)</label>
+                    <DevExpress.Blazor.DxTextBox id="phone_work_area_code" @bind-Text="loanApplication.phone_work_area_code" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.phone_work_area_code)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="phone_work_number">Work Phone (Number)</label>
+                    <DevExpress.Blazor.DxTextBox id="phone_work_number" @bind-Text="loanApplication.phone_work_number" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.phone_work_number)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Address</h2>
+                </div>
+                
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="address1">Address 1</label>
+                    <DevExpress.Blazor.DxTextBox id="address1" @bind-Text="loanApplication.address1" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.address1)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="address2">Address 2</label>
+                    <DevExpress.Blazor.DxTextBox id="address2" @bind-Text="loanApplication.address2" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.address2)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="Suburb">Suburb</label>
+                    <DevExpress.Blazor.DxComboBox 
+                     Data="@Suburbs"
+                                                     @bind-Value="@loanApplication.Suburb"
+                                                     ListRenderMode="ListRenderMode.Virtual"
+
+                                                     EditFormat="{0}"
+                                                     ValueFieldName="@nameof(dto_SuburbCity.Suburb)"
+                                                     SelectedDataItemChanged="(SelectedDataItemChangedEventArgs<dto_SuburbCity> args) =>
+                                                                                OnSelectedFromChanged(args)"
+                                                     SearchMode="@ListSearchMode.AutoSearch"
+                                                     SearchFilterCondition="@ListSearchFilterCondition.Contains"
+                                                     DropDownWidthMode="DropDownWidthMode.ContentWidth"
+                                                     InputId="cbMultiColumn"
+                                                     
+                                                     CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    <Columns>
+                        <DevExpress.Blazor.DxListEditorColumn FieldName="@nameof(dto_SuburbCity.Suburb)" Caption="Suburb" />
+                        <DevExpress.Blazor.DxListEditorColumn FieldName="@nameof(dto_SuburbCity.City)" Caption="City" />
+                        <DevExpress.Blazor.DxListEditorColumn FieldName="@nameof(dto_SuburbCity.PostalCode)" Caption="Postal code" />
+                    </Columns>
+                    </DevExpress.Blazor.DxComboBox>
+                    
+                    <ValidationMessage For="@(() => loanApplication.Suburb)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="city">City</label>
+                     <DevExpress.Blazor.DxTextBox id="city" @bind-Text="loanApplication.city" Enabled=false CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                     <ValidationMessage For="@(() => loanApplication.city)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="province">Province</label>
+                       <DevExpress.Blazor.DxComboBox Data="@Provances"
+                                                     @bind-Value="@loanApplication.province"
+                                                     FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                     NullText="Select a Province"
+                                                     CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    </DevExpress.Blazor.DxComboBox>
+                     <ValidationMessage For="@(() => loanApplication.province)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="postcode">Postcode</label>
+                    <DevExpress.Blazor.DxTextBox id="postcode" @bind-Text="loanApplication.postcode" Enabled=false CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.postcode)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="owner_tenant">Owner/Tenant</label>
+                    <DevExpress.Blazor.DxRadioGroup aria-labelledby="radio-group-layout-label"
+                                                     Items="@Owner_Tenant"
+                                                     @bind-Value="@loanApplication.owner_tenant"
+                                                     Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                     CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.owner_tenant)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Employment</h2>
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="employer">Employer</label>
+                    <DevExpress.Blazor.DxTextBox id="employer" @bind-Text="loanApplication.employer" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.employer)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="occupation">Occupation</label>
+                    <DevExpress.Blazor.DxTextBox id="occupation" @bind-Text="loanApplication.occupation" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.occupation)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="nettsalary">Nett Salary</label>
+                    <DevExpress.Blazor.DxSpinEdit id="nettsalary" @bind-Value="loanApplication.nettsalary" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.nettsalary)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="months_employed">Time Employed (Years and Months)</label>
+                    <div class="flex gap-4">
+                        <div class="flex-1">
+                            <DevExpress.Blazor.DxComboBox Data="@Years"
+                                                                 @bind-Value="@loanApplication.SelectedYear"
+                                                                 FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                                 NullText="Year"
+                                                                 CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                            <ValidationMessage For="@(() => loanApplication.SelectedYear)" class="text-red-500 text-sm mt-1" />
+                        </div>
+                        <div class="flex-1">
+                            <DevExpress.Blazor.DxComboBox Data="@Months"
+                                                                 @bind-Value="@loanApplication.SelectedMonth"
+                                                                 FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                                 NullText="Month"
+                                                                 CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                            <ValidationMessage For="@(() => loanApplication.SelectedMonth)" class="text-red-500 text-sm mt-1" />
+                        </div>
+                    </div>
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="permanent_contract">Permanent Contract</label>
+                    <DevExpress.Blazor.DxRadioGroup aria-labelledby="radio-group-layout-label"
+                                                     Items="@EmploymentType"
+                                                     @bind-Value="@loanApplication.permanent_contract"
+                                                     Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                     CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                     <ValidationMessage For="@(() => loanApplication.permanent_contract)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="spouse_employed">Spouse Employed</label>
+                    <DevExpress.Blazor.DxRadioGroup aria-labelledby="radio-group-layout-label"
+                                                     Items="@YesNo"
+                                                     @bind-Value="@loanApplication.spouse_employed"
+                                                     Layout="@DevExpress.Blazor.RadioGroupLayout.Horizontal"
+                                                     CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.spouse_employed)" class="text-red-500 text-sm mt-1" />
+                </div>
+                 <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Marketing</h2>
+                </div>
+                
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="marketing_question">Marketing Question</label>
+                    <DevExpress.Blazor.DxComboBox Data="@MarketingQ"
+                                                     @bind-Value="@loanApplication.marketing_question"
+                                                     FilteringMode="DevExpress.Blazor.DataGridFilteringMode.Contains"
+                                                     NullText="Select a Province"
+                                                     CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    </DevExpress.Blazor.DxComboBox>
+                    <ValidationMessage For="@(() => loanApplication.marketing_question)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Loan Details</h2>
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="loan_amount">Loan Amount</label>
+                    <DevExpress.Blazor.DxSpinEdit id="loan_amount" @bind-Value="loanApplication.loan_amount" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => loanApplication.loan_amount)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="md:col-span-3">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="loan_amount">Authorisation</label>
+                    <DxCheckBox CssClass="w-100"
+                                         @bind-Checked="@loanApplication.Authorisation"
+                                         Alignment="CheckBoxContentAlignment.Left"
+                                         LabelPosition="LabelPosition.Right">
+                        I authorise CHALLENOR FINANCE to give and receive any of my credit information to and from any Credit Bureau.
+                    </DxCheckBox>
+                    <ValidationMessage For="@(() => loanApplication.Authorisation)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <div class="md:col-span-3">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="loan_amount">Consent</label>
+                    <DxCheckBox CssClass="w-100"
+                                         @bind-Checked="@loanApplication.WhatsApp"
+                                         Alignment="CheckBoxContentAlignment.Left"
+                                         LabelPosition="LabelPosition.Right">
+                        I furthermore Consent to Receive Communication via WhatsApp - including but not limited to Statements, 
+account updates, reminders, and important notices. WhatsApp No: 064 792 9419
+                    </DxCheckBox>
+                    <ValidationMessage For="@(() => loanApplication.WhatsApp)" class="text-red-500 text-sm mt-1" />
+                </div>
+                <!-- Dealer Information (Optional) -->
+                 @if (isRep)
+                {
+                    <div class="md:col-span-3">
+                        <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Dealer/Internal Use</h2>
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="store_name">Store Name</label>
+                        <InputText id="store_name" @bind-Value="loanApplication.store_name" class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="sales_person">Sales Person</label>
+                        <InputText id="sales_person" @bind-Value="loanApplication.sales_person" class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="contact_number">Contact Number</label>
+                        <InputText id="contact_number" @bind-Value="loanApplication.contact_number" class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="dealership_email">Dealership Email</label>
+                        <InputText id="dealership_email" @bind-Value="loanApplication.dealership_email" class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="dealer_code">Dealer Code</label>
+                        <InputText id="dealer_code" @bind-Value="loanApplication.dealer_code" class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+
+                    <div class="relative">
+                        <label class="block text-gray-700 text-sm font-medium mb-1" for="dealer_name">Dealer Name</label>
+                        <InputText id="dealer_name" @bind-Value="loanApplication.dealer_name" class="w-full p-2.5 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    </div>
+                }
+
+            </div>
+
+            <div class="pt-6">
+                <button type="submit" class="btn-primary w-full">
+                    Submit Application
+                </button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+
+@code {
+    private LoanApplicationModel loanApplication = new();
+    UserProfileDto userProfileDto = new UserProfileDto();
+    IEnumerable<string> Maritalstatus = new[] { "Single", "Married" };
+    IEnumerable<string> Genders = new[] { "Male", "Female" };
+    IEnumerable<string> YesNo = new[] { "Yes", "No" };
+    IEnumerable<string> Owner_Tenant = new[] { "Owner", "Tenant" };
+    IEnumerable<string> EmploymentType = new[] { "Permanent", "Contract" };
+    IEnumerable<string> Provances = new[] { "Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "North West", "Northern Cape", "Western Cape" };
+    IEnumerable<string> Years = new[] { "00","01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50" };
+    IEnumerable<string> Months = new[] { "00","01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11" };
+    IEnumerable<string> MarketingQ = new[] { "Customer Referral", "Dealer Merchant", "Internet", "Online Agent", "Pamphlet", "Repeat", "SMS", "Facebook", "WhatsApp" };
+    List<dto_SuburbCity> Suburbs = new List<dto_SuburbCity>();
+    string SelectedValue { get; set; } = null;
+    // New variable to track Rep status
+    private bool isRep = false;
+
+
+    private async Task HandleValidSubmit()
+    {
+        // This method is called when the form is valid and submitted.
+        // Here you would implement the logic to save the 'loanApplication'
+        // object to your database, for example, using Entity Framework Core.
+        Console.WriteLine("Form is valid and submitted!");
+        // Example:
+        // await dbContext.LoanApplications.AddAsync(loanApplication);
+        // await dbContext.SaveChangesAsync();
+        // Console.WriteLine("Data saved successfully!");
+    }
+
+    private async Task OnSelectedFromChanged(SelectedDataItemChangedEventArgs<dto_SuburbCity> args)
+    {
+        loanApplication.Suburb = args.DataItem.Suburb;
+        loanApplication.city = args.DataItem.City;
+        loanApplication.postcode = args.DataItem.PostalCode;
+        loanApplication.entry_id = 999999;
+        StateHasChanged();
+    }
+
+    protected override async void OnInitialized()
+    {
+        // Initialize the list of suburbs. In a real application, this might come from a database.
+        await LoadSuburbs();
+        loanApplication.application_type = "Dealer";
+        loanApplication.Authorisation = false;
+        loanApplication.entry_date = DateTime.Now;
+        loanApplication.store_name = ""; // You can set a default store name here if needed.
+        loanApplication.sales_person = ""; // You can set a default sales person here if needed.
+        loanApplication.contact_number = ""; // You can set a default contact number here if needed.
+        loanApplication.dealership_email = ""; // You can set a default dealership email here if needed.
+        loanApplication.dealer_code = ""; // You can set a default dealer code here if needed.
+        loanApplication.created_by = ""; // You can set a default created by here if needed.
+        loanApplication.Ref_No = ""; // You can set a default reference number here if needed."
+        loanApplication.dealer_name = ""; // You can set a default dealer name here if needed."
+
+
+        cls_Globals cls = new cls_Globals();
+        await GetTaskAsync(await cls.getLogedinClaim(authStateProvider, "UserID"));
+        if (userProfileDto != null)
+        {
+            if (userProfileDto.Role == "Rep")
+            {
+                isRep = true;
+                // loanApplication.store_name = userProfileDto.StoreName;
+                // loanApplication.sales_person = userProfileDto.FullName;
+                // loanApplication.contact_number = userProfileDto.CellNumber;
+               // loanApplication.dealership_email = userProfileDto.Email;
+                // loanApplication.dealer_code = userProfileDto.DealerCode;
+                // loanApplication.created_by = userProfileDto.UserID;
+                // loanApplication.dealer_name = userProfileDto.DealerName;
+            }
+            else
+            {
+                isRep = false;
+            }
+        }
+        else
+        {
+            isRep = false;
+        }
+
+
+        StateHasChanged();
+    }
+
+    private async Task GetTaskAsync(string UserID)
+    {
+        RestClientOptions options;
+
+        var request = new RestRequest($"GetUserAsync?UserID={UserID}", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            userProfileDto  = JsonConvert.DeserializeObject<UserProfileDto>(response.Content);
+
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+      // Load only required items on demand
+    
+
+    private void SuburbChanged(string suburb)
+    {
+        loanApplication.Suburb = suburb;
+        Console.WriteLine($"Suburb changed to: {suburb}");
+        // You can add additional logic here if needed when the suburb changes.
+    }
+
+    private async Task LoadSuburbs()
+    {
+          var request = new RestRequest("GetSuburbsFull", Method.Get);
+        request.AddHeader("accept", "application/json");
+      //  request.AddJsonBody(_account); // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                Suburbs = JsonConvert.DeserializeObject<List<dto_SuburbCity>>(response.Content);
+                //return MyData;
+            }
+            else
+            {
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+               // return null; // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch (HttpRequestException ex) // Catch network errors (DNS, connection issues)
+        {
+            Console.WriteLine($"Network or HTTP request error: {ex.Message}");
+            //return null;
+        }
+        catch (JsonException ex) // Catch deserialization errors
+        {
+            Console.WriteLine($"Error deserializing JSON: {ex.Message}");
+            //return null;
+        }
+        catch (Exception ex) // Catch any other unexpected exceptions
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+           // return null;
+        }
+    }
+}

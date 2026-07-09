@@ -1,0 +1,418 @@
+@page "/Admin/RBAC"
+
+@using SharedModels.Model
+@using HeroHubBlazor.Components.Data
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using HeroHubBlazor.Components.Scripts
+
+@inject RbacService RbacService
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - RBAC Management</title>
+
+<div class="rbac-container select-none">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Page Header -->
+        <div class="page-header flex flex-col md:flex-row md:items-center md:justify-between pb-6 mb-8 border-b-2 border-slate-200">
+            <div>
+                <h1 class="page-title text-2xl font-black text-slate-800 tracking-tight">RBAC Permission Management</h1>
+                <p class="page-subtitle text-sm font-medium text-slate-500 mt-1">Configure navigation menu access and dynamic report visibility across system roles.</p>
+            </div>
+            @if (!string.IsNullOrEmpty(selectedRole))
+            {
+                <div class="mt-4 md:mt-0">
+                    <button type="button" @onclick="SavePermissions" disabled="@isSaving"
+                            class="btn-primary-action flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider py-2.5 px-6 rounded-xl transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                        @if (isSaving)
+                        {
+                            <span class="w-4 h-4 border-2 border-blue-900 border-t-transparent rounded-full animate-spin"></span>
+                            <span>Saving...</span>
+                        }
+                        else
+                        {
+                            <i class="material-icons text-base">save</i>
+                            <span>Save Permissions</span>
+                        }
+                    </button>
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-emerald-250 bg-emerald-50 text-emerald-850 flex items-center gap-3 transition-all duration-300">
+                <i class="material-icons text-emerald-500">check_circle</i>
+                <span class="text-xs font-bold">@successMessage</span>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-rose-250 bg-rose-50 text-rose-850 flex items-center gap-3 transition-all duration-300">
+                <i class="material-icons text-rose-500">error</i>
+                <span class="text-xs font-bold">@errorMessage</span>
+            </div>
+        }
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+            <!-- Sidebar Panel: Role Selection -->
+            <div class="lg:col-span-1">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+                    <h2 class="text-xs font-black uppercase tracking-wider text-slate-400 mb-4 px-2">System Roles</h2>
+                    <div class="space-y-1">
+                        @foreach (var role in rolesList)
+                        {
+                            var isSelected = role == selectedRole;
+                            <button type="button" @onclick="() => SelectRole(role)"
+                                    class="w-full flex items-center justify-between p-3 rounded-xl transition-all duration-200 text-left focus:outline-none cursor-pointer
+                                           @(isSelected 
+                                             ? "bg-slate-900 text-white font-bold shadow-md shadow-slate-900/10" 
+                                             : "text-slate-700 hover:bg-slate-50 hover:text-slate-950 font-semibold")">
+                                <div class="flex items-center gap-3">
+                                    <i class="material-icons text-lg @(isSelected ? "text-yellow-400" : "text-slate-400")">
+                                        @GetRoleIcon(role)
+                                    </i>
+                                    <span class="text-xs tracking-wide">@role</span>
+                                </div>
+                                <i class="material-icons text-base @(isSelected ? "text-yellow-400" : "text-slate-300")">
+                                    keyboard_arrow_right
+                                </i>
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Content Panel: Permissions Configuration -->
+            <div class="lg:col-span-3">
+                @if (string.IsNullOrEmpty(selectedRole))
+                {
+                    <div class="flex flex-col items-center justify-center py-20 px-4 bg-white rounded-2xl border border-slate-200 shadow-sm text-center">
+                        <div class="w-16 h-16 rounded-2xl bg-slate-50 flex items-center justify-center border border-slate-100 shadow-inner mb-4">
+                            <i class="material-icons text-3xl text-slate-400">admin_panel_settings</i>
+                        </div>
+                        <h3 class="text-sm font-bold text-slate-800">Select a Role</h3>
+                        <p class="text-xs text-slate-400 max-w-sm mt-1.5 leading-normal">
+                            Choose a role from the left panel to modify navigation access and dynamic report visibility rules.
+                        </p>
+                    </div>
+                }
+                else if (isLoadingPermissions)
+                {
+                    <div class="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-200 shadow-sm">
+                        <span class="w-10 h-10 border-4 border-slate-250 border-t-yellow-400 rounded-full animate-spin mb-4"></span>
+                        <p class="text-xs text-slate-400 font-bold tracking-wide">Fetching permissions...</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <!-- Column 1: Menu Permissions -->
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                            <div class="bg-slate-50/70 border-b border-slate-200 px-5 py-4 flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <i class="material-icons text-slate-500">menu</i>
+                                    <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Menu Permissions</h3>
+                                </div>
+                                <span class="text-[10px] font-extrabold uppercase tracking-wide bg-slate-200 text-slate-650 px-2 py-0.5 rounded-full">
+                                    @selectedMenuItemIds.Count Active
+                                </span>
+                            </div>
+                            
+                            <div class="p-6 overflow-y-auto space-y-4 max-h-[500px]">
+                                @foreach (var parent in allMenuItems.Where(m => m.ParentID == null).OrderBy(m => m.DisplayOrder))
+                                {
+                                    var isParentChecked = selectedMenuItemIds.Contains(parent.MenuItemID);
+                                    <div class="space-y-2">
+                                        <label class="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer select-none">
+                                            <input type="checkbox" checked="@isParentChecked" 
+                                                   @onchange="(e) => ToggleMenuItem(parent.MenuItemID, e.Value)" 
+                                                   class="h-4.5 w-4.5 text-slate-900 border-slate-350 rounded focus:ring-slate-900 transition-colors cursor-pointer" />
+                                            <span class="text-xs font-black text-slate-800 flex items-center gap-2 tracking-wide uppercase">
+                                                @if (!string.IsNullOrEmpty(parent.Icon))
+                                                {
+                                                    <i class="material-icons text-base text-slate-450">@parent.Icon</i>
+                                                }
+                                                @parent.Title
+                                            </span>
+                                        </label>
+
+                                        @if (allMenuItems.Any(m => m.ParentID == parent.MenuItemID))
+                                        {
+                                            <div class="pl-7 space-y-1.5 border-l-2 border-slate-100 ml-4.5">
+                                                @foreach (var child in allMenuItems.Where(m => m.ParentID == parent.MenuItemID).OrderBy(m => m.DisplayOrder))
+                                                {
+                                                    var isChildChecked = selectedMenuItemIds.Contains(child.MenuItemID);
+                                                    <label class="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer select-none">
+                                                        <input type="checkbox" checked="@isChildChecked" 
+                                                               @onchange="(e) => ToggleMenuItem(child.MenuItemID, e.Value)" 
+                                                               class="h-4 w-4 text-slate-900 border-slate-350 rounded focus:ring-slate-900 transition-colors cursor-pointer" />
+                                                        <span class="text-xs font-bold text-slate-650 flex items-center gap-2 tracking-wide">
+                                                            @if (!string.IsNullOrEmpty(child.Icon))
+                                                            {
+                                                                <i class="material-icons text-sm text-slate-400">@child.Icon</i>
+                                                            }
+                                                            @child.Title
+                                                        </span>
+                                                    </label>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Column 2: Report Permissions -->
+                        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                            <div class="bg-slate-50/70 border-b border-slate-200 px-5 py-4 flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <i class="material-icons text-slate-500">assessment</i>
+                                    <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Report Permissions</h3>
+                                </div>
+                                <span class="text-[10px] font-extrabold uppercase tracking-wide bg-slate-200 text-slate-650 px-2 py-0.5 rounded-full">
+                                    @selectedReportIds.Count Active
+                                </span>
+                            </div>
+
+                            <div class="p-6 overflow-y-auto space-y-2 max-h-[500px]">
+                                @if (!allReports.Any())
+                                {
+                                    <p class="text-xs text-slate-400 py-4 font-semibold text-center">No reports found.</p>
+                                }
+                                else
+                                {
+                                    @foreach (var report in allReports)
+                                    {
+                                        var isReportChecked = selectedReportIds.Contains(report.ReportID);
+                                        <label class="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer select-none">
+                                            <input type="checkbox" checked="@isReportChecked" 
+                                                   @onchange="(e) => ToggleReport(report.ReportID, e.Value)" 
+                                                   class="h-4.5 w-4.5 text-slate-900 border-slate-350 rounded focus:ring-slate-900 transition-colors cursor-pointer" />
+                                            <span class="text-xs font-bold text-slate-700 flex items-center gap-2 tracking-wide">
+                                                <i class="material-icons text-base @(report.IsExcel ? "text-emerald-500" : "text-blue-500")">
+                                                    @(report.IsExcel ? "description" : "assessment")
+                                                </i>
+                                                @report.ReportName
+                                            </span>
+                                        </label>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .rbac-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        border: none !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.15) !important;
+        transition: all 0.2s !important;
+    }
+
+    .btn-primary-action:hover:not(:disabled) {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+</style>
+
+@code {
+    private List<string> rolesList = new();
+    private List<MenuItemDto> allMenuItems = new();
+    private List<ReportAdminListDto> allReports = new();
+
+    private string selectedRole = string.Empty;
+    private HashSet<long> selectedMenuItemIds = new();
+    private HashSet<long> selectedReportIds = new();
+
+    private bool isLoadingPermissions = false;
+    private bool isSaving = false;
+
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Fetch static details that don't require rendering local storage token immediately
+        // Roles list and configuration properties
+        rolesList = new List<string> { "Admin", "Support", "Rep", "SubRep", "Dealer", "Consultant", "Referrer" };
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Security Role Check on Load (Local storage token required)
+            cls_Globals _cls = new cls_Globals();
+            string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+            if (role != "Admin" && role != "Support")
+            {
+                Navigation.NavigateTo("/", true);
+                return;
+            }
+
+            // Load Menu Items and Report Configurations
+            allMenuItems = await RbacService.GetAllMenuItemsAsync();
+            allReports = await RbacService.GetAllReportsAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task SelectRole(string role)
+    {
+        selectedRole = role;
+        isLoadingPermissions = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var permissions = await RbacService.GetPermissionsAsync(role);
+            selectedMenuItemIds = new HashSet<long>(permissions.AssignedMenuItemIDs);
+            selectedReportIds = new HashSet<long>(permissions.AssignedReportIDs);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading permissions: {ex.Message}";
+        }
+        finally
+        {
+            isLoadingPermissions = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleMenuItem(long menuItemId, object? checkedValue)
+    {
+        bool isChecked = (bool)(checkedValue ?? false);
+        if (isChecked)
+        {
+            selectedMenuItemIds.Add(menuItemId);
+            
+            // Auto check parent if child checked
+            var item = allMenuItems.FirstOrDefault(m => m.MenuItemID == menuItemId);
+            if (item != null && item.ParentID.HasValue)
+            {
+                selectedMenuItemIds.Add(item.ParentID.Value);
+            }
+        }
+        else
+        {
+            selectedMenuItemIds.Remove(menuItemId);
+            
+            // Auto uncheck children if parent unchecked
+            var children = allMenuItems.Where(m => m.ParentID == menuItemId).Select(m => m.MenuItemID);
+            foreach (var childId in children)
+            {
+                selectedMenuItemIds.Remove(childId);
+            }
+        }
+    }
+
+    private void ToggleReport(long reportId, object? checkedValue)
+    {
+        bool isChecked = (bool)(checkedValue ?? false);
+        if (isChecked)
+        {
+            selectedReportIds.Add(reportId);
+        }
+        else
+        {
+            selectedReportIds.Remove(reportId);
+        }
+    }
+
+    private async Task SavePermissions()
+    {
+        if (string.IsNullOrEmpty(selectedRole)) return;
+
+        isSaving = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        var saveDto = new RbacSavePermissionsDto
+        {
+            Role = selectedRole,
+            MenuItemIDs = selectedMenuItemIds.ToList(),
+            ReportIDs = selectedReportIds.ToList()
+        };
+
+        try
+        {
+            bool success = await RbacService.SavePermissionsAsync(saveDto);
+            if (success)
+            {
+                successMessage = $"Permissions for role '{selectedRole}' successfully synchronized to the database!";
+            }
+            else
+            {
+                errorMessage = "Failed to save permissions. Please check the logs or contact support.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An error occurred while saving: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetRoleIcon(string role)
+    {
+        return role switch
+        {
+            "Admin" => "admin_panel_settings",
+            "Support" => "help_outline",
+            "Rep" => "badge",
+            "Dealer" => "storefront",
+            "Consultant" => "psychology",
+            "Referrer" => "campaign",
+            _ => "person"
+        };
+    }
+}

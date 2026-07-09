@@ -1,0 +1,225 @@
+@page "/signing/{ApplicationID}"
+
+@using System.ComponentModel.DataAnnotations
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.Modles
+@using Syncfusion.Blazor.Buttons
+@using Syncfusion.Blazor.Inputs
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <!-- Tailwind CSS CDN -->
+ 
+    <style>
+        :root {
+            --color-primary: #1e40af;
+        }
+
+        .bg-gradient-header {
+            background-image: linear-gradient(135deg, var(--color-primary) 0%, #3b82f6 100%);
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.75rem;
+        }
+        
+        /* New styling to match heading and fix signature pad width */
+        .signature-section {
+            background-color: #f3f4f6;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            display: flex;
+            align-items: center;
+        }
+
+        /* Override Syncfusion's internal styles to ensure it fills the container */
+        .signature-pad-full .e-signature-signaturearea {
+            width: 500px !important;
+            height: 100% !important;
+            border: none !important;
+            background-color: transparent !important;
+        }
+
+    </style>
+    
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Application Signing</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Please sign below to authorize your loan application. You can save each signature individually.
+        </p>
+    </div>
+
+    <div class="w-full  mx-auto bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 p-6 my-8">
+        <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mb-4">Signatures</h2>
+
+        <div class="flex flex-col space-y-8">
+            <!-- Client Signature -->
+            <div class="relative space-y-4">
+                <label class="block text-gray-700 text-sm font-medium mb-1">Client Signature</label>
+                <div class="signature-section">
+                    <SfSignature @ref="clientSignature" class="signature-pad-full" style="width: 100%; height: 200px;"></SfSignature>
+                </div>
+                <div class="flex gap-4">
+                    <button @onclick="() => ClearSignature(clientSignature)" type="button" class="flex-1 py-2 px-4 bg-gray-500 text-white font-semibold rounded-lg shadow-md hover:bg-gray-600 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-opacity-50">
+                        Clear
+                    </button>
+                    <button @onclick="SaveClientSignature" type="button" class="btn-primary flex-1">
+                        Save Client Signature
+                    </button>
+                </div>
+            </div>
+
+            <!-- Spouse Signature -->
+            <div class="relative space-y-4">
+                <label class="block text-gray-700 text-sm font-medium mb-1">Spouse Signature</label>
+                <div class="signature-section">
+                    <SfSignature @ref="spouseSignature" class="signature-pad-full" style="width: 100%; height: 200px;"></SfSignature>
+                </div>
+                <div class="flex gap-4">
+                    <button @onclick="() => ClearSignature(spouseSignature)" type="button" class="flex-1 py-2 px-4 bg-gray-500 text-white font-semibold rounded-lg shadow-md hover:bg-gray-600 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-opacity-50">
+                        Clear
+                    </button>
+                    <button @onclick="SaveSpouseSignature" type="button" class="btn-primary flex-1">
+                        Save Spouse Signature
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Dealer/Consultant Signature -->
+            <div class="relative space-y-4">
+                <label class="block text-gray-700 text-sm font-medium mb-1">Dealer/Consultant Signature</label>
+                <div class="signature-section">
+                    <SfSignature @ref="dealerSignature" class="signature-pad-full" style="width: 100%; height: 200px;"></SfSignature>
+                </div>
+                <div class="flex gap-4">
+                    <button @onclick="() => ClearSignature(dealerSignature)" type="button" class="flex-1 py-2 px-4 bg-gray-500 text-white font-semibold rounded-lg shadow-md hover:bg-gray-600 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-opacity-50">
+                        Clear
+                    </button>
+                    <button @onclick="SaveDealerSignature" type="button" class="btn-primary flex-1">
+                        Save Dealer Signature
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="pt-6 border-t mt-8">
+            <button @onclick="FinishSigning" type="button" class="btn-success w-full">
+                Finish & Continue
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string? ApplicationID { get; set; }
+
+    private SfSignature clientSignature;
+    private SfSignature spouseSignature;
+    private SfSignature dealerSignature;
+
+    private async Task ClearSignature(SfSignature signature)
+    {
+        await signature.ClearAsync();
+    }
+    protected async override Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+    }
+    // Save Client Only
+    private async Task SaveClientSignature()
+    {
+        var signatureDataUrl = await clientSignature.GetSignatureAsync();
+        if (string.IsNullOrEmpty(signatureDataUrl))
+        {
+            await js.InvokeVoidAsync("alert", "Please sign in the Client box before saving.");
+            return;
+        }
+
+        bool success = await SaveSignatureAsync(ApplicationID, "Customer", signatureDataUrl);
+        if(success) await js.InvokeVoidAsync("alert", "Client signature saved successfully!");
+        else await js.InvokeVoidAsync("alert", "Failed to save client signature.");
+    }
+
+    // Save Spouse Only
+    private async Task SaveSpouseSignature()
+    {
+        var signatureDataUrl = await spouseSignature.GetSignatureAsync();
+        if (string.IsNullOrEmpty(signatureDataUrl))
+        {
+            await js.InvokeVoidAsync("alert", "Please sign in the Spouse box before saving.");
+            return;
+        }
+
+        bool success = await SaveSignatureAsync(ApplicationID, "Spouse", signatureDataUrl);
+        if(success) await js.InvokeVoidAsync("alert", "Spouse signature saved successfully!");
+        else await js.InvokeVoidAsync("alert", "Failed to save spouse signature.");
+    }
+
+    // Save Dealer Only
+    private async Task SaveDealerSignature()
+    {
+        var signatureDataUrl = await dealerSignature.GetSignatureAsync();
+        if (string.IsNullOrEmpty(signatureDataUrl))
+        {
+            await js.InvokeVoidAsync("alert", "Please sign in the Dealer box before saving.");
+            return;
+        }
+
+        bool success = await SaveSignatureAsync(ApplicationID, "Consultant", signatureDataUrl);
+        if(success) await js.InvokeVoidAsync("alert", "Dealer signature saved successfully!");
+        else await js.InvokeVoidAsync("alert", "Failed to save dealer signature.");
+    }
+
+    private void FinishSigning()
+    {
+        // Just navigate to the next step
+        navigationManager.NavigateTo($"/Application-Steps/{ApplicationID}", true);
+    }
+
+    private async Task<bool> SaveSignatureAsync(string applicationId, string SignatureType, string signatureDataUrl)
+    {
+        var request = new RestRequest("UpdateApplicationSignature", Method.Post);
+        Signature sig = new Signature();
+        sig = new Signature
+            {
+                ApplicationID = applicationId,
+                SignatureType = SignatureType,
+                SignatureBase64 = signatureDataUrl
+            };
+        string output = JsonConvert.SerializeObject(sig,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        request.AddJsonBody(sig);
+
+        var response = await _restClient.ExecuteAsync(request);
+        return response.IsSuccessful;
+    }
+}

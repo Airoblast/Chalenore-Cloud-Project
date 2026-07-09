@@ -1,0 +1,8 @@
+﻿@import "tailwindcss/preflight";
+@import "tailwindcss/utilities";
+@import "tailwindcss";
+
+@theme {
+    --color-primary-wizard: #004685;
+    --color-accent-wizard: #FFD900;
+}

@@ -1,0 +1,427 @@
+@page "/wizard/vetting-suggestions"
+
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.InstallmentBehavior
+@using SMSWizard_Cloud.Components.Scripts
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .header-caption {
+            color: #4B5563;
+        }
+
+        .badge-diff {
+            background-color: #fee2e2;
+            color: #ef4444;
+            border: 1px solid #fecaca;
+        }
+
+        .badge-match {
+            background-color: #dcfce7;
+            color: #22c55e;
+            border: 1px solid #bbf7d0;
+        }
+    </style>
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto relative">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Vetting Suggestions</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white mb-6">
+            Compare system credit calculations with vetting recommendations to optimize rule calibration.
+        </p>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden max-w-7xl mx-auto p-4">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+            <h2 class="text-lg font-bold text-gray-800 dark:text-white">Calculations & Suggestions</h2>
+            <div class="flex items-center gap-4 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <DxCheckBox @bind-Checked="@ShowOnlyNew">
+                        <span class="text-sm text-gray-700 dark:text-gray-300 font-semibold">Show Only New Applications</span>
+                    </DxCheckBox>
+                </div>
+                <button @onclick="ExportToExcel" disabled="@(Logs == null || !Logs.Any())" class="bg-green-600 hover:bg-green-700 text-white px-4 py-1.5 rounded-md font-semibold shadow transition-all flex items-center gap-1.5 text-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Export to Excel
+                </button>
+            </div>
+        </div>
+
+        @if (Loading)
+        {
+            <div class="flex justify-center p-12">
+                <DxLoadingPanel Visible="true" Text="Loading Calculation Logs..." />
+            </div>
+        }
+        else
+        {
+            <DxGrid @ref="GridInstance"
+                    Data="@(ShowOnlyNew ? Logs.Where(x => x.ChangeID == null).ToList() : Logs)"
+                    AllowSort="true"
+                    AllowSelectRowByClick="true"
+                    ShowFilterRow="true"
+                    FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always"
+                    ShowSearchBox="true" 
+                    PageSize="50">
+                <Columns>
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.ApplicationID)" Width="130px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">App ID</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            <span class="font-bold text-gray-900 dark:text-gray-100">@context.Value</span>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.CalculationDateTime)" DisplayFormat="yyyy-MM-dd HH:mm" Width="140px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Date Calculated</span>
+                        </HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+
+                 @*    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.NetIncome)" DisplayFormat="C2" Width="120px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Net Income</span>
+                        </HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.CreditScore)" Width="100px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Score</span>
+                        </HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+ *@
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.IsQualified)" Width="100px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Qualified</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            @{
+                                bool qualified = (bool)context.Value;
+                                if (qualified)
+                                {
+                                    <span class="px-2 py-0.5 text-xs font-bold bg-green-100 text-green-800 rounded-full dark:bg-green-950/40 dark:text-green-400">Yes</span>
+                                }
+                                else
+                                {
+                                    <span class="px-2 py-0.5 text-xs font-bold bg-red-100 text-red-800 rounded-full dark:bg-red-950/40 dark:text-red-400">No</span>
+                                }
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.MaxLoanAmountCap)" DisplayFormat="C2" Width="130px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">System Offer</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            <span class="font-semibold text-blue-600 dark:text-blue-400">@(((decimal)context.Value).ToString("C"))</span>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.CapReason)">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Reason / Cap</span>
+                        </HeaderCaptionTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.VettingOffer)" Width="150px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Vetting Offer</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            @{
+                                var log = (CreditCalculationLogDto)context.DataItem;
+                                if (log.VettingOffer.HasValue)
+                                {
+                                    bool diff = log.VettingOffer.Value != log.MaxLoanAmountCap;
+                                    string badgeClass = diff ? "badge-diff" : "badge-match";
+                                    <div class="flex flex-col gap-0.5">
+                                        <span class="px-2 py-0.5 text-xs font-extrabold rounded-md text-center @badgeClass">
+                                            @log.VettingOffer.Value.ToString("C")
+                                        </span>
+                                        @if (diff)
+                                        {
+                                            <span class="text-[9px] text-red-500 font-semibold text-center">
+                                                Diff: @((log.VettingOffer.Value - log.MaxLoanAmountCap).ToString("C"))
+                                            </span>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-xs italic text-gray-400 dark:text-gray-500">Pending suggestion</span>
+                                }
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="@nameof(CreditCalculationLogDto.ChangeID)" Width="130px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Change ID</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            <span class="text-xs font-semibold text-gray-600 dark:text-gray-400">
+                                @(context.Value != null ? context.Value.ToString() : "Pre-Change / Initial")
+                            </span>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridCommandColumn Width="130px">
+                        <HeaderCaptionTemplate>
+                            <span class="text-xs font-semibold header-caption uppercase">Actions</span>
+                        </HeaderCaptionTemplate>
+                        <CellDisplayTemplate>
+                            @{
+                                var log = (CreditCalculationLogDto)context.DataItem;
+                                <button @onclick="() => OpenVettingPopup(log)"
+                                        class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded transition-colors duration-200 shadow-sm">
+                                    Vetting Offer
+                                </button>
+                            }
+                        </CellDisplayTemplate>
+                    </DxGridCommandColumn>
+                </Columns>
+                <DetailRowTemplate>
+                    @{
+                        var log = (CreditCalculationLogDto)context.DataItem;
+                        <div class="p-4 bg-gray-50 dark:bg-gray-900/30 border-l-4 border-amber-500 rounded-r-lg text-xs grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div class="space-y-1.5">
+                                <h4 class="font-bold text-orange-600 dark:text-orange-400 uppercase">Calculation Parameters</h4>
+                                <p><b class="text-gray-400 uppercase">Living Expenses:</b> @log.LivingExpenses.ToString("C")</p>
+                                <p><b class="text-gray-400 uppercase">Existing Debt:</b> @log.ExistingDebtInstalments.ToString("C")</p>
+                                <p><b class="text-gray-400 uppercase">Rent:</b> @log.Rent.ToString("C")</p>
+                                <p><b class="text-gray-400 uppercase">Employment Type:</b> @log.EmploymentType</p>
+                            </div>
+                            <div class="space-y-1.5">
+                                <h4 class="font-bold text-blue-600 dark:text-blue-400 uppercase">Outcome Details</h4>
+                                <p><b class="text-gray-400 uppercase">Message:</b> @log.QualificationMessage</p>
+                                <p><b class="text-gray-400 uppercase">Free Cash:</b> @log.CalculatedFreeCash.ToString("C")</p>
+                                <p><b class="text-gray-400 uppercase">Surplus Ratio:</b> @log.SurplusRatio.ToString("P2")</p>
+                                <p><b class="text-gray-400 uppercase">Interest Rate:</b> @log.AnnualInterestRate.ToString("0.00")% (@log.Term Months)</p>
+                            </div>
+                            <div class="space-y-1.5">
+                                <h4 class="font-bold text-emerald-600 dark:text-emerald-400 uppercase">Vetting Status</h4>
+                                @if (log.VettingOffer.HasValue)
+                                {
+                                    <p><b class="text-gray-400 uppercase">Vetting User:</b> @log.VettingUser</p>
+                                    <p><b class="text-gray-400 uppercase">Vetted Date:</b> @log.VettingDate?.ToString("yyyy-MM-dd HH:mm")</p>
+                                }
+                                else
+                                {
+                                    <p class="text-gray-400 italic">No vetting suggestion captured yet.</p>
+                                }
+                            </div>
+                        </div>
+                    }
+                </DetailRowTemplate>
+            </DxGrid>
+        }
+    </div>
+</div>
+
+<DxPopup @bind-Visible="@isPopupVisible"
+         HeaderText="Capture Vetting Suggestion"
+         ShowFooter="true"
+         MinWidth="420px">
+    <BodyTemplate>
+        <div class="p-4 space-y-4">
+            @if (selectedLog != null)
+            {
+                <div class="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-100 dark:border-blue-900/30 text-xs space-y-1 text-gray-800 dark:text-gray-200">
+                    <p><b>Application ID:</b> @selectedLog.ApplicationID</p>
+                    <p><b>System Recommended Offer:</b> @selectedLog.MaxLoanAmountCap.ToString("C")</p>
+                    <p><b>Client Net Income:</b> @selectedLog.NetIncome.ToString("C")</p>
+                    <p><b>Living Expenses:</b> @selectedLog.LivingExpenses.ToString("C")</p>
+                    <p><b>Experian Instalments:</b> @selectedLog.ExistingDebtInstalments.ToString("C")</p>
+                    <p><b>Rent:</b> @selectedLog.Rent.ToString("C")</p>
+                    <p><b>Surplus:</b> @selectedLog.CalculatedFreeCash.ToString("C")</p>
+                    <p><b>Credit Score:</b> @selectedLog.CreditScore</p>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                        Vetted Suggestion Amount (R)
+                    </label>
+                    <DxSpinEdit @bind-Value="@vettingOfferAmount"
+                                DisplayFormat="C2"
+                                CssClass="w-full"
+                                MinValue="0" />
+                    <p class="text-[10px] text-gray-400">
+                        Enter the manual loan offer amount suggestion based on user credit vetting experience.
+                    </p>
+                </div>
+            }
+        </div>
+    </BodyTemplate>
+    <FooterTemplate>
+        <DxButton Text="Cancel" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => isPopupVisible = false)" />
+        <DxButton Text="Save Suggestion"
+                  RenderStyle="ButtonRenderStyle.Success"
+                  Enabled="@(!isSaving)"
+                  Click="@SaveVettingSuggestion" />
+    </FooterTemplate>
+</DxPopup>
+
+@code {
+    private DevExpress.Blazor.IGrid GridInstance { get; set; }
+    private List<CreditCalculationLogDto> Logs = new List<CreditCalculationLogDto>();
+    private bool Loading = true;
+    private bool ShowOnlyNew { get; set; } = false;
+    private bool isPopupVisible = false;
+    private bool isSaving = false;
+    private CreditCalculationLogDto? selectedLog;
+    private decimal vettingOfferAmount;
+    private string currentUser = "System";
+    private string token = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        token = session.Value.Token;
+
+        clsGlobals _clG = new clsGlobals();
+        currentUser = await _clG.getLogedinUserEmail(authStateProvider);
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        Loading = true;
+        try
+        {
+            var client = new RestClient(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+            var request = new RestRequest("CreditCalculation/Logs", Method.Get);
+            request.AddHeader("Authorization", $"Bearer {token}");
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<List<CreditCalculationLogDto>>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    Logs = serviceResponse.Data ?? new List<CreditCalculationLogDto>();
+                }
+                else
+                {
+                    await js.InvokeVoidAsync("alert", $"Failed to load calculations: {serviceResponse?.Message}");
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"API Error: {response.ErrorMessage ?? response.StatusCode.ToString()}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private void OpenVettingPopup(CreditCalculationLogDto log)
+    {
+        selectedLog = log;
+        vettingOfferAmount = log.VettingOffer ?? log.MaxLoanAmountCap;
+        isPopupVisible = true;
+    }
+
+    private async Task SaveVettingSuggestion()
+    {
+        if (selectedLog == null) return;
+
+        isSaving = true;
+        try
+        {
+            var client = new RestClient(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+            var request = new RestRequest("CreditCalculation/VettingOffer", Method.Put);
+            request.AddHeader("Authorization", $"Bearer {token}");
+            
+            var body = new UpdateVettingOfferRequest
+            {
+                LogID = selectedLog.LogID,
+                VettingOffer = vettingOfferAmount,
+                VettingUser = currentUser
+            };
+            request.AddJsonBody(body);
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    isPopupVisible = false;
+                    await LoadData();
+                }
+                else
+                {
+                    await js.InvokeVoidAsync("alert", $"Save failed: {serviceResponse?.Message}");
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"API Save Error: {response.ErrorMessage ?? response.StatusCode.ToString()}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error saving suggestion: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var exportUrl = $"{Configuration["SiteConfiguration:HeroHubServerUrl"]}api/ExcelReport/downloadVettingSuggestions?token={Uri.EscapeDataString(token)}";
+            await js.InvokeVoidAsync("open", exportUrl, "_blank");
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Export failed: {ex.Message}");
+        }
+    }
+}

@@ -1,0 +1,321 @@
+@layout EmptyLayout
+@page "/cancel-application/{Token:guid}"
+
+@using HeroHubBlazor.Components.Layout
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO.Application
+@using SharedModels.Modles
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject RestClient _restClient
+
+<!-- Page container -->
+<div class="min-h-[80vh] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 transition-colors duration-300 font-sans">
+    
+    @if (isLoading)
+    {
+        <!-- Loading State -->
+        <div class="glass-card max-w-md w-full rounded-2xl p-8 text-center flex flex-col items-center justify-center space-y-6">
+            <div class="relative w-16 h-16">
+                <div class="absolute top-0 left-0 w-full h-full rounded-full border-4 border-blue-100 dark:border-slate-800"></div>
+                <div class="absolute top-0 left-0 w-full h-full rounded-full border-4 border-t-blue-600 animate-spin"></div>
+            </div>
+            <h3 class="text-xl font-bold text-gray-800 dark:text-white">Verifying details...</h3>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Please wait while we secure your application status.</p>
+        </div>
+    }
+    else if (!isValid)
+    {
+        <!-- Invalid/Expired/Completed State -->
+        <div class="glass-card max-w-md w-full rounded-2xl p-8 text-center flex flex-col items-center justify-center space-y-6 animate-fade-in">
+            <div class="w-16 h-16 rounded-full bg-amber-50 dark:bg-amber-955/30 flex items-center justify-center text-amber-500 dark:text-amber-400 text-3xl pulse-animation">
+                ⚠️
+            </div>
+            <h2 class="text-2xl font-extrabold text-gray-800 dark:text-white tracking-tight">Link Invalid or Used</h2>
+            <p class="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">
+                @errorMessage
+            </p>
+            <div class="w-full pt-4">
+                <button @onclick="RedirectToHome" class="w-full py-3.5 px-6 rounded-xl font-bold text-sm btn-secondary-custom shadow-sm flex items-center justify-center gap-2">
+                    <span>Go to Challenor Finance</span>
+                    <span>&rarr;</span>
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Confirmation & Reason Box Form -->
+        <div class="glass-card max-w-lg w-full rounded-2xl p-8 sm:p-10 shadow-2xl space-y-8 animate-fade-in">
+            
+            <div class="text-center space-y-3">
+                <div class="mx-auto w-14 h-14 rounded-full bg-red-50 dark:bg-red-955/30 flex items-center justify-center text-red-500 dark:text-red-400 text-2xl">
+                    🛑
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white tracking-tight">
+                    Cancel Loan Application
+                </h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">
+                    Are you sure you want to cancel your application? This action cannot be undone.
+                </p>
+            </div>
+
+            <div class="space-y-6">
+                <!-- Form Inputs -->
+                <div class="space-y-2">
+                    <label for="reason" class="block text-sm font-semibold text-gray-700 dark:text-gray-300">
+                        Reason for Cancellation <span class="text-red-500">*</span>
+                    </label>
+                    <textarea id="reason" rows="4" 
+                              @bind="cancellationReason"
+                              @bind:event="oninput"
+                              placeholder="Please explain why you want to cancel..." 
+                              class="w-full rounded-xl p-4 text-sm input-premium shadow-inner transition-all resize-none"
+                              disabled="@isSubmitting"></textarea>
+                    
+                    @if (showValidationError)
+                    {
+                        <p class="text-xs text-red-500 font-medium flex items-center gap-1">
+                            <span>⚠️</span> Please provide a reason to cancel the application.
+                        </p>
+                    }
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="flex flex-col sm:flex-row gap-4 pt-2">
+                    <button @onclick="RedirectToHome" 
+                            disabled="@isSubmitting"
+                            class="flex-1 order-2 sm:order-1 py-3.5 px-6 rounded-xl font-bold text-sm btn-secondary-custom shadow-sm focus:outline-none">
+                        Keep Application
+                    </button>
+                    <button @onclick="SubmitCancellation" 
+                            disabled="@isSubmitting"
+                            class="flex-1 order-1 sm:order-2 py-3.5 px-6 rounded-xl font-bold text-sm text-white btn-gradient-danger flex items-center justify-center gap-2 focus:outline-none">
+                        @if (isSubmitting)
+                        {
+                            <span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                            <span>Cancelling...</span>
+                        }
+                        else
+                        {
+                            <span>Yes, Cancel Application</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .glass-card {
+        background: rgba(255, 255, 255, 0.95);
+        border: 1px solid rgba(226, 232, 240, 0.8);
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+    }
+    .btn-gradient-danger {
+        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        box-shadow: 0 4px 15px rgba(239, 68, 68, 0.25);
+        transition: all 0.2s ease-in-out;
+    }
+    .btn-gradient-danger:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px rgba(239, 68, 68, 0.35);
+    }
+    .btn-gradient-danger:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    .btn-secondary-custom {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #475569;
+        transition: all 0.2s ease-in-out;
+    }
+    .btn-secondary-custom:hover:not(:disabled) {
+        background: #f1f5f9;
+        color: #1e293b;
+        transform: translateY(-1px);
+    }
+    .btn-secondary-custom:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    .input-premium {
+        border: 1px solid #cbd5e1;
+        transition: all 0.2s ease-in-out;
+    }
+    .input-premium:focus {
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+        outline: none;
+    }
+    .pulse-animation {
+        animation: pulse 2.5s infinite;
+    }
+    @@keyframes pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); }
+    }
+    .animate-fade-in {
+        animation: fadeIn 0.4s ease-out;
+    }
+    @@keyframes fadeIn {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+</style>
+
+@code {
+    [Parameter] public Guid Token { get; set; }
+
+    private bool isLoading = true;
+    private bool isValid = false;
+    private string errorMessage = string.Empty;
+    private string cancellationReason = string.Empty;
+    private bool showValidationError = false;
+    private bool isSubmitting = false;
+
+    private int tokenId = 0;
+    private long applicationId = 0;
+
+    public class AccessTokenResponse
+    {
+        public int Id { get; set; }
+        public Guid Token { get; set; }
+        public long ApplicationId { get; set; }
+        public DateTime ExpiryDate { get; set; }
+        public bool IsCompleted { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await VerifyToken();
+    }
+
+    private async Task VerifyToken()
+    {
+        isLoading = true;
+        errorMessage = string.Empty;
+        isValid = false;
+
+        try
+        {
+            var request = new RestRequest($"ApplicationAccessTokens/{Token}", Method.Get);
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var tokenData = JsonConvert.DeserializeObject<AccessTokenResponse>(response.Content);
+                if (tokenData != null)
+                {
+                    tokenId = tokenData.Id;
+                    applicationId = tokenData.ApplicationId;
+
+                    if (tokenData.IsCompleted)
+                    {
+                        isValid = false;
+                        errorMessage = "This link is invalid or has already been used.";
+                    }
+                    else if (tokenData.ExpiryDate < DateTime.UtcNow)
+                    {
+                        isValid = false;
+                        errorMessage = "This link is invalid or has expired.";
+                    }
+                    else
+                    {
+                        isValid = true;
+                    }
+                }
+                else
+                {
+                    isValid = false;
+                    errorMessage = "This link is invalid or has expired.";
+                }
+            }
+            else
+            {
+                isValid = false;
+                errorMessage = "This link is invalid or has expired.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Token validation error: {ex.Message}");
+            isValid = false;
+            errorMessage = "An error occurred during link validation. Please try again later.";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SubmitCancellation()
+    {
+        if (string.IsNullOrWhiteSpace(cancellationReason))
+        {
+            showValidationError = true;
+            return;
+        }
+
+        showValidationError = false;
+        isSubmitting = true;
+        StateHasChanged();
+
+        try
+        {
+            // 1. Cancel the application in the system
+            var cancelRequest = new RestRequest("CancelApplication", Method.Post);
+            cancelRequest.AddQueryParameter("applicationId", applicationId.ToString());
+            cancelRequest.AddQueryParameter("reason", cancellationReason);
+
+            var cancelResponse = await _restClient.ExecuteAsync(cancelRequest);
+
+            if (cancelResponse.IsSuccessful)
+            {
+                // 2. Set the token's IsCompleted status to true so it can't be reused
+                var updateRequest = new RestRequest($"ApplicationAccessTokens/{tokenId}", Method.Put);
+                var updateDto = new UpdateTokenRequest
+                {
+                    IsCompleted = true
+                };
+                updateRequest.AddJsonBody(updateDto);
+                var updateResponse = await _restClient.ExecuteAsync(updateRequest);
+
+                if (updateResponse.IsSuccessful)
+                {
+                    await js.InvokeVoidAsync("alert", "Your application has been successfully cancelled.");
+                    navigationManager.NavigateTo("https://challenorfinance.co.za/", true);
+                }
+                else
+                {
+                    await js.InvokeVoidAsync("alert", "Application was cancelled, but the token status could not be finalized. Please contact support.");
+                    navigationManager.NavigateTo("https://challenorfinance.co.za/", true);
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to cancel application. Please try again or contact support.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error during cancellation submission: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "An unexpected error occurred. Please try again.");
+        }
+        finally
+        {
+            isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    private void RedirectToHome()
+    {
+        navigationManager.NavigateTo("https://challenorfinance.co.za/", true);
+    }
+}

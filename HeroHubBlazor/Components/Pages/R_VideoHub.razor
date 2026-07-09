@@ -1,0 +1,250 @@
+@page "/tutorials"
+@using HeroHubBlazor.DTO
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject RestClient _restClient
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime JS
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    
+    @if (SelectedSection == null)
+    {
+        <!-- 1. YouTube Grid View -->
+        <div class="max-w-7xl mx-auto">
+            <!-- Header -->
+            <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-10 transform hover:scale-105 transition-transform duration-300" style="background-image: linear-gradient(135deg, #023e68 0%, #3b82f6 100%) !important;">
+                <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">HeroHub Video Library</h1>
+                <p class="text-center text-lg sm:text-xl font-light">
+                    Explore, stream, and learn directly from visual tutorials.
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                @if (AllSections == null || !AllSections.Any())
+                {
+                    <div class="col-span-full text-center text-gray-500 py-12 bg-white dark:bg-gray-800 rounded-xl shadow-md border border-gray-200 dark:border-gray-700">
+                        No video tutorials available yet. Check back later!
+                    </div>
+                }
+                else
+                {
+                    @foreach (var sec in AllSections)
+                    {
+                        <div class="bg-white dark:bg-gray-800 rounded-xl overflow-hidden shadow border border-gray-200 dark:border-gray-700 hover:shadow-lg transition-all duration-300 flex flex-col cursor-pointer group"
+                             @onclick="() => WatchSection(sec)">
+                            
+                            <!-- Thumbnail/Preview -->
+                            <div class="relative aspect-video bg-slate-900 overflow-hidden">
+                                @if (!string.IsNullOrEmpty(sec.ThumbnailUrl))
+                                {
+                                    <img src="@sec.ThumbnailUrl" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt="Video thumbnail" />
+                                }
+                                else
+                                {
+                                    <div class="w-full h-full bg-gradient-to-br from-indigo-900 to-blue-900 flex items-center justify-center text-white text-3xl font-extrabold select-none">
+                                        ▶
+                                    </div>
+                                }
+                            </div>
+
+                            <!-- Info -->
+                            <div class="py-3 px-4 flex-grow flex flex-col justify-start bg-slate-50/40 dark:bg-gray-800/40 border-t border-gray-100 dark:border-gray-700/50">
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-gray-100 line-clamp-2 leading-snug group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors duration-300">
+                                    @sec.Title
+                                </h3>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- 2. YouTube Watch Player View -->
+        <div class="max-w-7xl mx-auto">
+            <button class="mb-6 flex items-center text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer bg-transparent border-0" @onclick="BackToGrid">
+                ← Back to Video Library
+            </button>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Left: Large Player and Text description -->
+                <div class="lg:col-span-2 space-y-6">
+                    <!-- HTML5 Player -->
+                    @if (!string.IsNullOrEmpty(SelectedSection.VideoUrl))
+                    {
+                        <div class="rounded-xl overflow-hidden shadow-2xl bg-black aspect-video border border-gray-200 dark:border-gray-700">
+                            <video id="tutorialPlayer" class="w-full h-full bg-black" style="background-color: black !important; object-fit: contain;" controls playsinline preload="metadata" 
+                                   @onplay="OnPlay" @onpause="OnPause" src="@SelectedSection.VideoUrl">
+                            </video>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rounded-xl border border-dashed border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-850 aspect-video flex flex-col items-center justify-center p-8 text-center text-gray-500 text-sm">
+                            <svg class="h-16 w-16 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                            This section does not contain a streamable video upload. Read instructions below.
+                        </div>
+                    }
+
+                    <!-- Heading and text instructions directly below video player -->
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                        <div class="border-b border-gray-200 dark:border-gray-700 pb-4 mb-4">
+                            <h2 class="text-2xl font-bold text-gray-850 dark:text-gray-100">@SelectedSection.Title</h2>
+                            <p class="text-sm text-blue-600 dark:text-blue-400 font-semibold mt-1">Series: @SelectedSection.TutorialTitle</p>
+                        </div>
+                        <div class="text-gray-700 dark:text-gray-300 text-sm leading-relaxed whitespace-pre-line prose dark:prose-invert max-w-none">
+                            @SelectedSection.Content
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: YouTube-Style Related Videos Sidebar -->
+                <div class="space-y-6">
+                    <div class="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                        <h3 class="text-lg font-bold text-gray-850 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700 pb-2 mb-4">Next / Related Tutorials</h3>
+                        
+                        <div class="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+                            @foreach (var s in AllSections.Where(x => x.SectionId != SelectedSection.SectionId))
+                            {
+                                <div class="flex space-x-3 cursor-pointer group hover:bg-gray-50 dark:hover:bg-gray-750 p-2 rounded-lg transition"
+                                     @onclick="() => WatchSection(s)">
+                                    <div class="relative w-28 h-16 bg-slate-900 rounded-lg overflow-hidden flex-shrink-0">
+                                        @if (!string.IsNullOrEmpty(s.ThumbnailUrl))
+                                        {
+                                            <img src="@s.ThumbnailUrl" class="w-full h-full object-cover" />
+                                        }
+                                        else
+                                        {
+                                            <div class="w-full h-full bg-slate-800 flex items-center justify-center text-white text-xs">▶</div>
+                                        }
+                                    </div>
+                                    <div class="flex-grow">
+                                        <h4 class="text-sm font-bold text-gray-800 dark:text-gray-200 line-clamp-2 leading-snug group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                                            @s.Title
+                                        </h4>
+                                        <p class="text-xs text-gray-500 mt-1">@s.TutorialTitle</p>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<TutorialSectionDto> AllSections = new();
+    private TutorialSectionDto? SelectedSection;
+    private int ActiveCategoryId = 0;
+    private string CurrentUserId = "user-guid-xyz-123";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSections();
+    }
+
+    private async Task<string> GetAuthToken()
+    {
+        try
+        {
+            var state = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            return state.Success && state.Value != null ? state.Value.Token : "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private async Task LoadSections()
+    {
+        var request = new RestRequest("api/tutorials/sections", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                AllSections = JsonConvert.DeserializeObject<List<TutorialSectionDto>>(response.Content) ?? new();
+            }
+        }
+        catch
+        {
+            AllSections = new List<TutorialSectionDto>
+            {
+                new TutorialSectionDto { SectionId = 1, TutorialId = 1, TutorialTitle = "C# Core Guide", Title = "1. Object-Oriented Setup", Content = "In this step, we configure classes, interfaces, and scoping mechanisms.", ThumbnailUrl = "", VideoUrl = "https://www.w3schools.com/html/mov_bbb.mp4" },
+                new TutorialSectionDto { SectionId = 2, TutorialId = 1, TutorialTitle = "C# Core Guide", Title = "2. Async/Await & Tasks", Content = "Learn the structure of asynchronous operations and handling thread contexts.", ThumbnailUrl = "", VideoUrl = "https://www.w3schools.com/html/movie.mp4" }
+            };
+        }
+    }
+
+    private async Task WatchSection(TutorialSectionDto section)
+    {
+        SelectedSection = section;
+        StateHasChanged();
+        await Task.Delay(150);
+
+        if (!string.IsNullOrEmpty(section.VideoUrl))
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("loadVideoSource", "tutorialPlayer");
+            }
+            catch { }
+
+            var request = new RestRequest($"api/tutorials/sections/{section.SectionId}/progress?userId={CurrentUserId}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+            request.AddHeader("accept", "application/json");
+
+            try
+            {
+                var response = await _restClient.ExecuteAsync(request);
+                if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+                {
+                    var startPos = JsonConvert.DeserializeObject<int>(response.Content);
+                    if (startPos > 0)
+                    {
+                        await JS.InvokeVoidAsync("setVideoPosition", "tutorialPlayer", startPos);
+                    }
+                }
+            }
+            catch { }
+        }
+    }
+
+    private void BackToGrid()
+    {
+        SelectedSection = null;
+    }
+
+    private async Task OnPlay()
+    {
+        await Task.CompletedTask;
+    }
+
+    private async Task OnPause()
+    {
+        if (SelectedSection == null) return;
+
+        try
+        {
+            var currentPosition = await JS.InvokeAsync<double>("getVideoPosition", "tutorialPlayer");
+            var duration = await JS.InvokeAsync<double>("getVideoDuration", "tutorialPlayer");
+            bool isCompleted = currentPosition >= (duration - 5);
+
+            var request = new RestRequest($"api/tutorials/sections/{SelectedSection.SectionId}/progress?userId={CurrentUserId}&positionSeconds={(int)currentPosition}&isCompleted={isCompleted}", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + await GetAuthToken());
+
+            await _restClient.ExecuteAsync(request);
+        }
+        catch { }
+    }
+}

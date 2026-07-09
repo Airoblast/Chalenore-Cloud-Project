@@ -1,0 +1,718 @@
+@page "/Admin/Users"
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using MudBlazor
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject ICookie cookie
+@inject MudBlazor.IDialogService Dialog
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - View Users</title>
+
+<div class="users-container">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header Section with Title -->
+        <div class="page-header">
+            <h1 class="page-title">View All Users</h1>
+            <p class="page-subtitle">Manage system user profiles, dispatch credentials and welcome notifications, or adjust operational statuses.</p>
+        </div>
+
+        <div class="users-card bg-white p-6 my-8">
+            <div class="users-grid-container">
+                <DxGrid @ref="Grid" Data="@AllItems" ShowGroupPanel="true" TextWrapEnabled="true" AutoExpandAllGroupRows="true"
+                        FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always" ShowSearchBox="true" RowClick="OnRowClickDevExpress" ColumnResizeMode="GridColumnResizeMode.NextColumn"
+                        AllowSelectRowByClick="true" PageSize="10" PageSizeSelectorVisible="true"
+                        PageSizeSelectorItems="@(new int[] { 5, 10, 20, 50, 100, 200 })"
+                        PageSizeSelectorAllRowsItemVisible="true"
+                        HighlightRowOnHover="true">
+                    <Columns>
+                        <DxGridDataColumn FieldName="RepName" Caption="Rep" GroupIndex="0" />
+                        <DxGridDataColumn FieldName="DealerName" Caption="Dealer" GroupIndex="1" />
+                        
+                        <DxGridDataColumn FieldName="UserID" Caption="User ID" Width="120"/>
+                        <DxGridDataColumn FieldName="DealerCode" Caption="Dealer Code" Width="120" />
+                        <DxGridDataColumn FieldName="PName" Caption="User Name" />
+                        <DxGridDataColumn FieldName="ContactPerson" Caption="Contact Person" />
+                        <DxGridDataColumn FieldName="Email" Caption="Email" />
+                        <DxGridDataColumn FieldName="Role" Caption="User Role" />
+                        <DxGridDataColumn FieldName="AccountType" Caption="Account Type" />
+                        <DxGridDataColumn FieldName="IsSubRep" Caption="Is Sub Rep" Width="100" />
+                        <DxGridDataColumn FieldName="Active" Caption="Active" Width="80" />
+                        
+                        <DxGridDataColumn FieldName="RepID" Caption="Rep ID" Visible="false" />
+                        <DxGridDataColumn FieldName="DealerID" Caption="Dealer ID" Visible="false" />
+                        <DxGridDataColumn FieldName="ConsultentID" Caption="Consultant ID" Visible="false" />
+                    </Columns>
+                </DxGrid>
+            </div>
+            <div class="flex flex-wrap justify-end gap-3 mt-6">
+                <button @onclick="SendPasswordResetLink" class="btn-secondary-action">
+                    Send Password Reset Link
+                </button>
+                @if (!isSupport)
+                {
+                    <button @onclick="SendWelcomeNotification" class="btn-success-action">
+                        Send Welcome Notification
+                    </button>
+                    <button @onclick="DisableUser" class="btn-danger-action">
+                        Disable User
+                    </button>
+                }
+                <button @onclick="EditUser" class="btn-orange-action">
+                    Edit User
+                </button>
+                @if (!isSupport)
+                {
+                    <button @onclick="AddUser" class="btn-primary-action">
+                        Add User
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .users-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 3rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .users-card {
+        border-radius: 1.25rem !important;
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.006) !important;
+        overflow: hidden !important;
+    }
+
+    /* DevExpress Grid customization */
+    .users-grid-container {
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .users-grid-container .dxbl-grid,
+    .users-grid-container .dx-grid {
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 0.75rem !important;
+        overflow: hidden !important;
+    }
+
+    /* Target DX Grid headers */
+    .users-grid-container th.dxbl-grid-header-cell,
+    .users-grid-container .dxbs-grid-header-row th,
+    .users-grid-container .dx-grid-header {
+        background-color: #f8fafc !important;
+        color: #475569 !important;
+        font-weight: 700 !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        padding: 0.75rem 1rem !important;
+        border-bottom: 2px solid #e2e8f0 !important;
+    }
+
+    /* Target DX Grid data cells */
+    .users-grid-container td.dxbl-grid-data-cell,
+    .users-grid-container .dxbs-grid-data-row td,
+    .users-grid-container .dx-grid-row td {
+        font-size: 0.8rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        padding: 0.75rem 1rem !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    /* Selected Row Highlights */
+    .users-grid-container tr.dxbl-grid-row-selected,
+    .users-grid-container tr.dx-grid-row-selected {
+        background-color: rgba(14, 106, 186, 0.08) !important;
+        color: #0c2b4c !important;
+    }
+
+    /* Hover effect */
+    .users-grid-container tr:hover {
+        background-color: #f8fafc !important;
+    }
+
+    /* Premium Buttons */
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-primary-action:hover {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-secondary-action {
+        background-color: #0e6aba !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(14, 106, 186, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-secondary-action:hover {
+        background-color: #0b4e8c !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-success-action {
+        background-color: #10b981 !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-success-action:hover {
+        background-color: #059669 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-danger-action {
+        background-color: #ef4444 !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(239, 68, 68, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-danger-action:hover {
+        background-color: #dc2626 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-orange-action {
+        background-color: #f97316 !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(249, 115, 22, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-orange-action:hover {
+        background-color: #ea580c !important;
+        transform: translateY(-1px) !important;
+    }
+</style>
+@code {
+
+    DevExpress.Blazor.IGrid Grid { get; set; }
+    public List<dto_AllUsers> AllItems { get; set; }
+    dto_AllUsers modelItem = new dto_AllUsers();
+
+    private SortMode _sortMode = SortMode.Multiple;
+    private bool _dense = true;
+    string selectedThing;
+    bool isSupport = false;
+
+    protected async override void OnInitialized()
+    {
+
+        StateHasChanged();
+    }
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        cls_Globals _cls = new cls_Globals();
+        string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (role != "Admin" && role != "Support")
+        {
+            navigationManager.NavigateTo($"/", true);
+            return;
+        }
+        isSupport = (role == "Support");
+
+        if (firstRender)
+        {
+            // clsGlobalVar.CloseDialog = false;
+            try
+            {
+                //await OpenDialogAsync();
+                await GetItems();
+                StateHasChanged();
+            }
+            catch(Exception ex)
+            {
+
+            }
+            // clsGlobalVar.CloseDialog = true;
+
+            //_timer.Enabled = true;
+        }
+    }
+
+
+
+
+
+    private async Task OnRowClickDevExpress(GridRowClickEventArgs e)
+    {
+
+        modelItem.UserID = e.Grid.GetRowValue(e.VisibleIndex, "UserID").ToString();
+        selectedThing = e.Grid.GetRowValue(e.VisibleIndex, "UserID").ToString();
+
+        StateHasChanged();
+    }
+
+
+
+    private string TblRowStyle(dto_AllUsers thing, int index)
+    {
+        try
+        {
+            if (thing.UserID == selectedThing)
+            {
+                return $"background: #cde3ef";
+            }
+            else
+            {
+                if (index % 2 == 0)
+                {
+                    return $"background: #ededed";
+                }
+                else
+                {
+                    return "";
+                }
+            }
+        }
+        catch
+        {
+            return "";
+        }
+
+    }
+    private async Task GetItems()
+    {
+        RestClientOptions options;
+
+        var request = new RestRequest($"GetUsersAsync", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            AllItems =  JsonConvert.DeserializeObject<List<dto_AllUsers>>(response.Content);
+            // clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task EditUser()
+    {
+        if (modelItem.UserID == "" || modelItem.UserID == null)
+        {
+            await js.InvokeVoidAsync("alert", "Please select a user to edit first.");
+        }
+        else
+        {
+            navigationManager.NavigateTo($"/Admin/EditUser/" + modelItem.UserID);
+        }
+
+    }
+
+    private void OnEdit(string UserId)
+    {
+        // Handle the button click event
+        // e.g., navigate to an edit page or open a modal
+        navigationManager.NavigateTo($"/Inventory/ManageUser/" + UserId, true);
+    }
+
+    private void AddUser()
+    {
+        if (isSupport) return;
+        navigationManager.NavigateTo("/Admin/CreateUser");
+    }
+
+    private async Task DisableUser()
+    {
+        if (isSupport) return;
+        if (string.IsNullOrEmpty(selectedThing))
+        {
+            await js.InvokeVoidAsync("alert", "Please select a user first.");
+            return;
+        }
+
+        bool confirm = await js.InvokeAsync<bool>("confirm", "Are you sure you want to disable this user?");
+        if (!confirm) return;
+
+        var request = new RestRequest($"/DisableUser?userId={selectedThing}", Method.Post);
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "User disabled successfully.");
+                await GetItems(); // Refresh grid
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to disable user.");
+            }
+        }
+        catch (Exception)
+        {
+            await js.InvokeVoidAsync("alert", "Error communicating with server.");
+        }
+    }
+
+    private async Task SendPasswordReset()
+    {
+        if (string.IsNullOrEmpty(selectedThing))
+        {
+            await js.InvokeVoidAsync("alert", "Please select a user first.");
+            return;
+        }
+
+        var request = new RestRequest($"/GeneratePasswordReset?userId={selectedThing}", Method.Post);
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync<string>(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Data))
+            {
+                string link = $"{navigationManager.BaseUri}account/reset-password/{response.Data}";
+                await js.InvokeVoidAsync("alert", $"Password reset link generated:\n\n{link}\n\n(In production, this would be emailed or sent via WhatsApp to the user)");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to generate password reset link.");
+            }
+        }
+        catch (Exception)
+        {
+            await js.InvokeVoidAsync("alert", "Error communicating with server.");
+        }
+    }
+
+    private async Task SendPasswordResetLink()
+    {
+        if (string.IsNullOrEmpty(selectedThing))
+        {
+            await js.InvokeVoidAsync("alert", "Please select a user first.");
+            return;
+        }
+
+        // 1. Get User Profile to get CellNo and PName
+        string cellNo = "";
+        string pName = "";
+        string email = "";
+        try
+        {
+            var profileRequest = new RestRequest($"GetUserAsync?UserID={selectedThing}", Method.Get);
+            profileRequest.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            var profileResponse = await _restClient.ExecuteAsync(profileRequest);
+            if (profileResponse.IsSuccessful && !string.IsNullOrEmpty(profileResponse.Content))
+            {
+                var profile = JsonConvert.DeserializeObject<UserProfileDto>(profileResponse.Content);
+                if (profile != null)
+                {
+                    cellNo = profile.CellNo ?? "";
+                    pName = profile.PName ?? "";
+                    email = profile.Email ?? "";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error fetching user profile: {ex.Message}");
+            return;
+        }
+
+        // if (string.IsNullOrEmpty(cellNo))
+        // {
+        //     await js.InvokeVoidAsync("alert", "User does not have a Cell Number. Cannot send notification.");
+        //     return;
+        // }
+
+        // 2. Generate Password Reset Token
+        var tokenRequest = new RestRequest($"/GeneratePasswordReset?userId={selectedThing}", Method.Post);
+        string token = "";
+        try
+        {
+            var tokenResponse = await _restClient.ExecuteAsync<string>(tokenRequest);
+            if (tokenResponse.IsSuccessful && !string.IsNullOrEmpty(tokenResponse.Data))
+            {
+                token = tokenResponse.Data;
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to generate password reset token.");
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            await js.InvokeVoidAsync("alert", "Error communicating with server to generate token.");
+            return;
+        }
+
+        // 3. Post Generic Notification
+        try
+        {
+            string baseUrl = Configuration["AppSettings:BaseURL"]?.TrimEnd('/') ?? navigationManager.BaseUri.TrimEnd('/');
+            string destUrl = $"{baseUrl}/account/reset-password/{token}";
+
+            var outboundRequest = new RestRequest($"api/OutboundMessaging/Send", Method.Post);
+            outboundRequest.AddJsonBody(new {
+                TemplateName = "HUB-reset-password",
+                ContactNumber = cellNo,
+                EmailAddress = email,
+                TextPlaceholders = new Dictionary<string, string> {
+                    { "{Name}", pName },
+                    { "{Full Name}", pName },
+                    { "{Cell No}", cellNo },
+                    { "{{1}}", token }
+                },
+                MetaParameters = new List<string>(),
+                IsButton = false,
+                ButtonUrlParameter = token,
+                GenerateShortLink = true,
+                DestinationUrl = destUrl
+            });
+
+            var outboundResponse = await _restClient.ExecuteAsync(outboundRequest);
+            if (outboundResponse.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Password reset link sent successfully via notification!");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Generated token but failed to send password reset notification.");
+            }
+        }
+        catch (Exception)
+        {
+            await js.InvokeVoidAsync("alert", "Error sending notification.");
+        }
+    }
+
+    private async Task SendWelcomeNotification()
+    {
+        if (isSupport) return;
+        if (string.IsNullOrEmpty(selectedThing))
+        {
+            await js.InvokeVoidAsync("alert", "Please select a user first.");
+            return;
+        }
+
+        // 1. Get User Profile to get CellNo and PName
+        string cellNo = "";
+        string pName = "";
+        string email = "";
+        string accountID = "";
+        try
+        {
+            var profileRequest = new RestRequest($"GetUserAsync?UserID={selectedThing}", Method.Get);
+            profileRequest.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            var profileResponse = await _restClient.ExecuteAsync(profileRequest);
+            if (profileResponse.IsSuccessful && !string.IsNullOrEmpty(profileResponse.Content))
+            {
+                var profile = JsonConvert.DeserializeObject<UserProfileDto>(profileResponse.Content);
+                if (profile != null)
+                {
+                    cellNo = profile.CellNo ?? "";
+                    pName = profile.PName ?? "";
+                    email = profile.Email ?? "";
+                    accountID = profile.ID ?? "";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error fetching user profile: {ex.Message}");
+            return;
+        }
+
+        // 2. Generate Password Reset Token
+        var tokenRequest = new RestRequest($"/GeneratePasswordReset?userId={selectedThing}", Method.Post);
+        string token = "";
+        try
+        {
+            var tokenResponse = await _restClient.ExecuteAsync<string>(tokenRequest);
+            if (tokenResponse.IsSuccessful && !string.IsNullOrEmpty(tokenResponse.Data))
+            {
+                token = tokenResponse.Data;
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to generate password reset token.");
+                return;
+            }
+        }
+        catch (Exception)
+        {
+            await js.InvokeVoidAsync("alert", "Error communicating with server to generate token.");
+            return;
+        }
+
+        // 3. Post Generic Notification
+        try
+        {
+            string baseUrl = Configuration["AppSettings:BaseURL"]?.TrimEnd('/') ?? navigationManager.BaseUri.TrimEnd('/');
+            string destUrl = $"{baseUrl}/account/reset-password/{token}";
+
+            var outboundRequest = new RestRequest($"api/OutboundMessaging/Send", Method.Post);
+            outboundRequest.AddJsonBody(new {
+                TemplateName = "HUB APP Create Password",
+                ContactNumber = cellNo,
+                EmailAddress = email,
+                TextPlaceholders = new Dictionary<string, string> {
+                    { "{Name}", pName },
+                    { "{Full Name}", pName },
+                    { "{Cell No}", cellNo },
+                    { "{{1}}", token },
+                    { "{Account ID}", accountID }
+                },
+                MetaParameters = new List<string>(),
+                IsButton = false,
+                ButtonUrlParameter = token,
+                GenerateShortLink = true,
+                DestinationUrl = destUrl
+            });
+
+            var outboundResponse = await _restClient.ExecuteAsync(outboundRequest);
+            if (outboundResponse.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Welcome notification sent successfully!");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Generated token but failed to send welcome notification.");
+            }
+        }
+        catch (Exception)
+        {
+            await js.InvokeVoidAsync("alert", "Error sending welcome notification.");
+        }
+    }
+
+    // private async Task AddUserDialog()
+    // {
+    //     var options = new DialogOptions { BackdropClick = false };
+    //     var par = new DialogParameters();
+    //     try
+    //     {
+    //         var dialogReference = await Dialog.ShowAsync<Dlg_AddUser>("Add New User", par, options);
+    //         var dialogResult = await dialogReference.Result;
+    //         var test = dialogResult.Data;
+    //     }
+    //     catch(Exception ex)
+    //     {
+            
+    //     }
+
+
+    // }
+
+
+}
+
+
+@* Obsolete styles cleaned up *@

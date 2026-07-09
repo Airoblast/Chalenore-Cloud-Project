@@ -1,0 +1,121 @@
+﻿@page "/Account/Loginold"
+@using System.ComponentModel.DataAnnotations
+@using SMSWizard_Cloud.Components.Authentication
+@using Newtonsoft.Json
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<EditForm Model="@model" OnValidSubmit="OnValidSubmit">
+    <DataAnnotationsValidator />
+    <MudGrid Justify="Justify.Center">
+        <MudItem xs="12" lg="5">
+            <MudCard Elevation="3">
+                <MudCardContent>
+                    <div class="mb-3 text-center flex-column">
+                        <MudImage Class="mx-auto my-auto" Src="\images\login.gif" style="max-height:5rem;" />
+                        <MudText Typo="Typo.h4" Align="Align.Center">Login</MudText>
+                    </div>
+
+                    <MudTextField Label="Username" Class="mt-3" Variant="Variant.Outlined"
+                                  @bind-Value="model.Email" For="@(() => model.Email)" />
+                    <MudTextField Label="Password" HelperText="" Class="mt-3" Variant="Variant.Outlined"
+                                  @bind-Value="model.Password" For="@(() => model.Password)" InputType="InputType.Password" />
+
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton ButtonType="MudBlazor.ButtonType.Submit" @onclick="Authenticate" Variant="Variant.Outlined" Color="Color.Primary" Class="ml-2">Login</MudButton>
+                    
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+
+    </MudGrid>
+</EditForm>
+@code {
+
+    RegisterAccountForm model = new RegisterAccountForm();
+    bool success;
+
+    public class RegisterAccountForm
+    {
+
+        [Required]
+        public string Email { get; set; }
+
+        [Required]
+        public string Password { get; set; }
+
+
+    }
+
+    private async Task<List<Accounts>> getAccount(string username, string password)
+    {
+        var MyAccount = new List<Accounts>();
+       var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "Login?Email="+ username +"&Password="+ password +"";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Accounts>>(content);
+
+                return await Task.FromResult(MyAccount);
+            }
+            catch
+            {
+                return null;
+            }
+
+        }
+        else
+        {
+            return null;
+        }
+    }
+
+    private void OnValidSubmit(EditContext context)
+    {
+        success = true;
+        StateHasChanged();
+    }
+
+    
+    private async Task Authenticate()
+    {
+        clsGlobals _clsG = new clsGlobals();
+        List<Accounts> userAccount = await getAccount(model.Email, model.Password);
+        if (userAccount is null || userAccount[0].PWord != model.Password)
+        {
+            await js.InvokeVoidAsync("alert", "Invalid User Name or Password");
+            // return;
+            success = false;
+        }
+        else
+        {
+            var customAuthStateProvider = (CustomAuthenticationStateProvider)authStateProvider;
+            await customAuthStateProvider.UpdateAuthenticationState(new UserSession
+                {
+                    PName = userAccount[0].PName,
+                    Role = userAccount[0].Role
+                });
+            navigationManager.NavigateTo("/", true);
+            success = true;
+        }
+
+    }
+}

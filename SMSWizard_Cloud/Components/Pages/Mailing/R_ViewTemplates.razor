@@ -1,0 +1,158 @@
+﻿@page "/MailingTemplates"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Mailing Templates</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Mailing Templates</MudText>
+
+
+<MudGrid Justify="Justify.Center" Class="pa-3">
+
+    <MudItem xs="12" lg="12">
+        <MudDataGrid ServerData="LoadGridData"
+                     T="MailingList" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.Name)" Title="Name" />
+                <PropertyColumn Property="@(item => item.Subject)" Title="Subject" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="MailingList" />
+            </PagerContent>
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Search</MudText>
+                <MudSpacer />
+                <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                              AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+            </ToolBarContent>
+        </MudDataGrid>
+        <MudButton @onclick="AddTemplate" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add New</MudButton>
+        <MudButton @onclick="EditTemplate" Variant="Variant.Outlined" Color="Color.Success" Class="mt-3">Edit Template</MudButton>
+    </MudItem>
+    </MudGrid>
+
+@code {
+
+    private MudDataGrid<MailingList>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    MailingList model = new MailingList();
+    string selectedThing;
+
+
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 10; // The number of items per page
+    }
+
+    private async void AddTemplate()
+    {
+
+        navigationManager.NavigateTo($"/AddEditMailingTemplate/New", true);
+
+    }
+
+    private async void EditTemplate()
+    {
+
+        navigationManager.NavigateTo($"/AddEditMailingTemplate/" + model.Name, true);
+
+    }
+
+    private async Task<GridData<MailingList>> LoadGridData(GridState<MailingList> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+        MailingLists apiResponse = await GetWhatsApps();
+        GridData<MailingList> data = new()
+            {
+                Items = apiResponse.MailingList,
+                TotalItems = apiResponse.TotalCount
+
+            };
+
+        return data;
+    }
+
+    private async Task<MailingLists> GetWhatsApps()
+    {
+        clsGlobals _clG = new clsGlobals();
+        RestClientOptions options;
+        if (searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetMailingLists?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&UserName=" + await _clG.getLogedinUserEmail(authStateProvider));
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetMailingLists?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&UserName=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search=" + searchString + "");
+
+        }
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new MailingLists();
+            MyMsg = JsonConvert.DeserializeObject<MailingLists>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<MailingList> args)
+    {
+
+        model.Name = args.Item.Name;
+        model.Subject = args.Item.Subject;
+        selectedThing = args.Item.Name;
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+    private string TblRowStyle(MailingList thing, int index)
+    {
+        if (thing.Name == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+}

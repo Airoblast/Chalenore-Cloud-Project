@@ -1,0 +1,270 @@
+﻿@page "/wizard/incomplete-installments"
+
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+@using RestSharp
+@using DevExpress.Blazor
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Wizard - Incomplete Installments</title>
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .status-badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+
+    /* Warning color for Incomplete */
+    .status-incomplete {
+        background-color: #fff7ed;
+        color: #c2410c;
+        border: 1px solid #fed7aa;
+    }
+
+    .status-authenticated {
+        background-color: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-rejected {
+        background-color: #fee2e2;
+        color: #991b1b;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-8 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-6 mb-8 max-w-7xl mx-auto text-center">
+        <h1 class="text-3xl font-extrabold text-accent-wizard mb-1">INCOMPLETE INSTALLMENTS</h1>
+        <p class="text-lg text-white font-light">Last 30 days of incomplete installments.</p>
+    </div>
+
+    <div class="max-w-7xl mx-auto bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+
+        <div class="p-4 border-b border-gray-200 bg-gray-50 flex gap-4">
+            <div class="flex-1">
+                <input type="text" @bind="searchTerm" @bind:event="oninput" @onkeyup="HandleSearch"
+                       placeholder="Search Client Name, Cell, ID, Ref, or Account No..."
+                       class="w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+            <button @onclick="LoadData" class="bg-primary-wizard text-white px-4 py-2 rounded font-bold hover:opacity-90">
+                Refresh
+            </button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="flex justify-center p-8">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
+            </div>
+        }
+        else
+        {
+            <DxGrid Data="@FilteredList" PageSize="15" ShowSearchBox="false">
+                <Columns>
+                    <DxGridDataColumn FieldName="LoanRefNo" Caption="Loan Ref" Width="100px" />
+                    <DxGridDataColumn FieldName="Acc" Caption="Account No" Width="120px" />
+
+                    <DxGridDataColumn Caption="Client Name" MinWidth="150">
+                        <CellDisplayTemplate>
+                            @{
+                                var item = (IncompleteInstallmentDto)context.DataItem;
+                            }
+                            @($"{item.FullFirstName} {item.Surname}")
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="IDNumber" Caption="ID Number" Width="130px" />
+
+                    <DxGridDataColumn Caption="Contact Details" Width="140px">
+                        <CellDisplayTemplate>
+                            @{
+                                var item = (IncompleteInstallmentDto)context.DataItem;
+                            }
+                            <div class="flex flex-col leading-tight">
+                                @if (!string.IsNullOrEmpty(item.Cell))
+                                {
+                                    <span class="font-semibold text-gray-800">@item.Cell</span>
+                                }
+                                @if (!string.IsNullOrEmpty(item.TelWork))
+                                {
+                                    <span class="text-xs text-gray-500">W: @item.TelWork</span>
+                                }
+                                @if (!string.IsNullOrEmpty(item.TelHome))
+                                {
+                                    <span class="text-xs text-gray-500">Wa: @item.TelHome</span>
+                                }
+                            </div>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    <DxGridDataColumn FieldName="InstalmentNumber" Caption="Inst #" Width="70px" TextAlignment="GridTextAlignment.Center" />
+
+                    <DxGridDataColumn FieldName="ActionDate" Caption="Action Date" DisplayFormat="d" Width="100px" SortIndex="0" SortOrder="GridColumnSortOrder.Descending" />
+
+                    <DxGridDataColumn FieldName="InstalmentAmount" Caption="Amount" DisplayFormat="C2" Width="100px" />
+
+                    <DxGridDataColumn Caption="Inst. Status" Width="120px" TextAlignment="GridTextAlignment.Center">
+                        <CellDisplayTemplate>
+                            @{
+                                var item = (IncompleteInstallmentDto)context.DataItem;
+                            }
+                            <span class="status-badge status-incomplete">@item.InstallmentStatus</span>
+                        </CellDisplayTemplate>
+                    </DxGridDataColumn>
+
+                    
+                    <DxGridCommandColumn Width="100px">
+                        <CellDisplayTemplate>
+                            @{
+                                var item = (IncompleteInstallmentDto)context.DataItem;
+                            }
+                            <button @onclick="() => ViewInstallments(item.RecordID)"
+                                    class="text-blue-600 hover:text-blue-800 font-bold text-xs underline">
+                                View History
+                            </button>
+                        </CellDisplayTemplate>
+                    </DxGridCommandColumn>
+                </Columns>
+            </DxGrid>
+        }
+    </div>
+</div>
+
+@code {
+    private List<IncompleteInstallmentDto> FullList = new List<IncompleteInstallmentDto>();
+    private List<IncompleteInstallmentDto> FilteredList = new List<IncompleteInstallmentDto>();
+
+    private bool isLoading = true;
+    private string searchTerm = "";
+    private RestClient _restClient;
+    private LoginResponceModel sessionState;
+
+    // DTO Definition Local
+    public class IncompleteInstallmentDto
+    {
+        public string RecordID { get; set; }
+        public string ClientNo { get; set; }
+        public string LoanRefNo { get; set; }
+        public decimal? InstalmentAmount { get; set; }
+        public decimal? TotalAmount { get; set; }
+        public DateTime? FirstDate { get; set; }
+        public string MandateStatus { get; set; }
+        public string InstallmentStatus { get; set; }
+        public int? InstalmentNumber { get; set; }
+        public DateTime? ActionDate { get; set; }
+
+        public string Name { get; set; }
+        public string FullFirstName { get; set; }
+        public string Surname { get; set; }
+        public string IDNumber { get; set; }
+        public string Cell { get; set; }
+        public string TelHome { get; set; }
+        public string TelWork { get; set; }
+        public string Acc { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        _restClient = new RestClient(optionsHero);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+
+        await LoadData();
+    }
+
+    private void HandleSearch(KeyboardEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            FilteredList = FullList;
+        }
+        else
+        {
+            var term = searchTerm.ToLower();
+            FilteredList = FullList.Where(m =>
+                (m.LoanRefNo != null && m.LoanRefNo.ToLower().Contains(term)) ||
+                (m.Acc != null && m.Acc.ToLower().Contains(term)) ||
+                (m.RecordID != null && m.RecordID.ToLower().Contains(term)) ||
+                (m.FullFirstName != null && m.FullFirstName.ToLower().Contains(term)) ||
+                (m.Surname != null && m.Surname.ToLower().Contains(term)) ||
+                (m.IDNumber != null && m.IDNumber.Contains(term)) ||
+                (m.Cell != null && m.Cell.Contains(term))
+            ).ToList();
+        }
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) { navigationManager.NavigateTo("/account/login"); return; }
+
+            var request = new RestRequest("Amplifin/GetIncompleteInstallments", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+
+            var response = await _restClient.ExecuteAsync<ServiceResponse<List<IncompleteInstallmentDto>>>(request);
+            if (response.IsSuccessful && response.Data.Success)
+            {
+                FullList = response.Data.Data;
+                FilteredList = FullList;
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Error loading incomplete installments.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ViewInstallments(string recordId)
+    {
+        if (!string.IsNullOrEmpty(recordId))
+        {
+            navigationManager.NavigateTo($"/wizard/debicheck-installments/{recordId}");
+        }
+    }
+}

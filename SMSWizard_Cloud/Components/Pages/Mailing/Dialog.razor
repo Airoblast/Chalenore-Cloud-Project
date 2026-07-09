@@ -1,0 +1,91 @@
+﻿@using SMSWizard_Cloud.Components.Scripts
+<MudDialog>
+    <DialogContent>
+        <MudGrid>
+            <MudItem lg="4">
+                <MudText></MudText>
+            </MudItem>
+            <MudItem lg="3">
+                <MudProgressCircular Class="ml=20" Color="Color.Secondary" Indeterminate="true" />
+            </MudItem>
+            <MudItem lg="4">
+                <MudText></MudText>
+            </MudItem>
+            <MudItem lg="12">
+                <MudText></MudText>
+            </MudItem>
+        </MudGrid>
+
+    </DialogContent>
+
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; }
+    public int Value { get; set; }
+    public int MaxValue { get; set; }
+    private bool _disposed;
+    private void Submit() => MudDialog.Close(DialogResult.Ok(true));
+
+    private void Cancel() => MudDialog.Cancel();
+
+    public async Task SimulateProgressAsync()
+    {
+        // MaxValue = clsGlobalVar.Max;
+        // Value = 0;
+        // do
+        // {
+        //     if (_disposed)
+        //     {
+        //         return;
+        //     }
+
+        //     Value = clsGlobalVar.Count;
+        //     StateHasChanged();
+        //     await Task.Delay(50);
+
+        // } while (Value < MaxValue);
+        do
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+          //  Value = clsGlobalVar.Count;
+            StateHasChanged();
+            await Task.Delay(50);
+
+        } while (clsGlobalVar.CloseDialog == false);
+       // Value = 0;
+        MudDialog.Close(DialogResult.Ok(true));
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await SimulateProgressAsync();
+    }
+
+    public void Dispose() => _disposed = true;
+}
+
+<style>
+    .blur {
+        backdrop-filter: blur(10px);
+    }
+
+    .dialog-background {
+        background-color: transparent;
+    }
+
+    .dialog-background-title {
+        background: rgb(from var(--mud-palette-info-lighten) r g b / 50%);
+        color: var(--mud-palette-white);
+    }
+
+    .dialog-background-surface {
+        background: rgb(from var(--mud-palette-surface) r g b / 75%);
+    }
+</style>

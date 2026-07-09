@@ -1,0 +1,289 @@
+@page "/applications/history"
+
+@using System
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.Model
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<style>
+    .page-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 2rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .grid-header-caption {
+        font-weight: 700 !important;
+        color: #475569 !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .grid-action-link {
+        font-size: 0.75rem !important;
+        font-weight: 700 !important;
+        padding: 0.375rem 0.75rem !important;
+        border-radius: 0.375rem !important;
+        transition: all 0.15s ease-in-out !important;
+        text-decoration: none !important;
+        display: inline-block !important;
+        border: 1px solid transparent !important;
+        cursor: pointer;
+    }
+
+    .link-blue {
+        color: #0284c7 !important;
+        background-color: #f0f9ff !important;
+        border-color: #e0f2fe !important;
+    }
+
+    .link-blue:hover {
+        color: #0369a1 !important;
+        background-color: #e0f2fe !important;
+        border-color: #bae6fd !important;
+    }
+
+    .status-badge {
+        font-size: 0.7rem !important;
+        font-weight: 700 !important;
+        padding: 0.25rem 0.5rem !important;
+        border-radius: 9999px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+    }
+
+    .status-approved {
+        background-color: #dcfce7 !important;
+        color: #15803d !important;
+        border: 1px solid #bbf7d0 !important;
+    }
+
+    .status-declined {
+        background-color: #fee2e2 !important;
+        color: #b91c1c !important;
+        border: 1px solid #fecaca !important;
+    }
+
+    .status-cancelled {
+        background-color: #f1f5f9 !important;
+        color: #475569 !important;
+        border: 1px solid #e2e8f0 !important;
+    }
+
+    .status-inprogress {
+        background-color: #fef9c3 !important;
+        color: #a16207 !important;
+        border: 1px solid #fef08a !important;
+    }
+</style>
+
+@if (isAuthorized)
+{
+    <div class="page-container">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="page-header">
+                <h1 class="page-title">Applications History</h1>
+                <p class="page-subtitle">Historical overview of all processed applications since system inception.</p>
+            </div>
+
+            <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden p-4">
+                <DxGrid Data="@AllApplications"
+                        AllowSort="true"
+                        PageSize="50"
+                        AllowSelectRowByClick="true"
+                        ShowSearchBox="true">
+                    <Columns>
+                        <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.ApplicationId)" Caption="App ID" Width="120px">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">App ID</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    <span class="font-bold text-slate-700">@app.ApplicationId</span>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.DealerCode)" Caption="Dealer Code" Width="140px">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">Dealer Code</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    <span class="font-semibold text-slate-600">@app.DealerCode</span>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.Status)" Caption="Status" Width="150px">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">Status</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    var badgeClass = app.Status switch
+                                    {
+                                        "Approved" => "status-approved",
+                                        "Declined" => "status-declined",
+                                        "Cancelled" => "status-cancelled",
+                                        _ => "status-inprogress"
+                                    };
+                                    <span class="status-badge @badgeClass">@app.Status</span>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.Reason)" Caption="Reason">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">Reason</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    <span class="text-slate-600">@app.Reason</span>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn Caption="Actions" Width="160px">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">Actions</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    <button @onclick="() => ViewDetails(app.ApplicationId.ToString())" class="grid-action-link link-blue">View Application</button>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+                    </Columns>
+                </DxGrid>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isAuthorized = false;
+    private List<ApplicationHistoryDto> AllApplications = new List<ApplicationHistoryDto>();
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            cls_Globals _cls = new cls_Globals();
+            string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+            if (role != "Admin" && role != "Support")
+            {
+                navigationManager.NavigateTo($"/", true);
+                return;
+            }
+            isAuthorized = true;
+            StateHasChanged();
+
+            try
+            {
+                await LoadApplications();
+                StateHasChanged();
+            }
+            catch
+            {
+                // Handle error silently
+            }
+        }
+    }
+
+    private async Task LoadApplications()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+
+        var request = new RestRequest("GetApplicationsHistory", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                AllApplications = JsonConvert.DeserializeObject<List<ApplicationHistoryDto>>(response.Content) ?? new List<ApplicationHistoryDto>();
+            }
+        }
+        catch
+        {
+            AllApplications = new List<ApplicationHistoryDto>();
+        }
+    }
+
+    private void ViewDetails(string appId)
+    {
+        navigationManager.NavigateTo($"/Application-Steps/{appId}", true);
+    }
+}

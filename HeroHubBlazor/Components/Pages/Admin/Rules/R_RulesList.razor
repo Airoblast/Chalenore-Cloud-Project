@@ -1,0 +1,237 @@
+@page "/rules-engine"
+@using DevExpress.Blazor
+@using RestSharp
+@using Newtonsoft.Json
+@using SharedModels.DTO
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Authorization
+@using SharedModels.DTO.Rules
+
+@inject NavigationManager navigationManager
+@inject RestClient _restClient
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@using HeroHubBlazor.Components.Scripts
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+
+    <style>
+        /* Global fixes for DevExpress mobile appearance */
+        .w-full p-1.5 rounded-lg border border-gray-300 {
+            width: 100% !important;
+            border-radius: 0.75rem !important;
+        }
+
+            .w-full p-1.5 rounded-lg border border-gray-300 .dxbl-input {
+                padding: 0.75rem 1rem !important; /* Larger touch area */
+                font-size: 16px !important; /* Prevent iOS zoom  */
+                background-color: transparent !important;
+            }
+
+        /* Remove Spin Buttons  */
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        /* Fix radio group alignment */
+        .dxbl-radio-group {
+            display: flex;
+            gap: 2rem;
+        }
+        /* Local Button Styles for Older Browsers */
+        .btn-primary {
+            background-color: #2563eb;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-primary:hover {
+                background-color: #1d4ed8;
+            }
+
+        .btn-secondary {
+            background-color: #eab308;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-secondary:hover {
+                background-color: #ca8a04;
+            }
+
+        .btn-success {
+            background-color: #16a34a;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-success:hover {
+                background-color: #15803d;
+            }
+
+        .btn-danger {
+            background-color: #dc2626;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-danger:hover {
+                background-color: #b91c1c;
+            }
+
+        .btn-gray {
+            background-color: #6b7280;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-gray:hover {
+                background-color: #4b5563;
+            }
+
+        .btn-light {
+            background-color: #f3f4f6;
+            color: #1f2937;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-light:hover {
+                background-color: #e5e7eb;
+            }
+    </style>
+
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Rules Engine Management</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            View and manage the Challenor Finance loan processing rules.
+        </p>
+    </div>
+
+    <div class="mb-4 flex justify-end">
+        <button @onclick="NavigateToNewRule" class="btn-primary">
+            ➕ Add New Rule
+        </button>
+    </div>
+
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
+        <DxGrid Data="@Rules" AllowSort="true" AllowSelectRowByClick="true" FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always" ShowSearchBox="true">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(RuleDto.RuleName)" Caption="Rule Name" />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.CategoryName)" Caption="Category" />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.ComparisonField)" Caption="Field" />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.ComparisonOperator)" Caption="Op." />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.ComparisonValue)" Caption="Value/Logic" />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.FailureAction)" Caption="Action" />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.FailureReason)" Caption="Reason" />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.IsActive)" Caption="Active" Width="80px" />
+                <DxGridDataColumn FieldName="@nameof(RuleDto.SkipRepeatCust)" Caption="Skip for Repeat" Width="120px" />
+
+                <DxGridCommandColumn NewButtonVisible="false" MinWidth="100">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                            Actions
+                        </span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var rule = (RuleDto)context.DataItem;
+                            <button @onclick="() => EditRule(rule.RuleID)" class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-600 transition-colors duration-200">
+                                Edit
+                            </button>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridCommandColumn>
+            </Columns>
+        </DxGrid>
+    </div>
+</div>
+
+@code {
+    private List<RuleDto> Rules { get; set; } = new List<RuleDto>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        cls_Globals _cls = new cls_Globals();
+        string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (role != "Admin")
+        {
+            navigationManager.NavigateTo($"/", true);
+            return;
+        }
+
+        await LoadRules();
+    }
+
+    private async Task LoadRules()
+    {
+        var request = new RestRequest("GetRules", Method.Get);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            // Reusing the Authorization pattern from your services
+                request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                // Note: The Rules endpoint should return a list of RuleDto
+                Rules = JsonConvert.DeserializeObject<List<RuleDto>>(response.Content) ?? new List<RuleDto>();
+            }
+            else
+            {
+                // Fallback for API errors
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                await js.InvokeVoidAsync("alert", $"Failed to load rules: {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "A critical error occurred while fetching rules.");
+        }
+    }
+
+    private void EditRule(int ruleId)
+    {
+        navigationManager.NavigateTo($"/rule-manage/{ruleId}");
+    }
+
+    private void NavigateToNewRule()
+    {
+        navigationManager.NavigateTo("/rule-manage/0"); // Use 0 to signify a new rule
+    }
+}

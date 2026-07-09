@@ -1,0 +1,735 @@
+@page "/accept-installment/{ApplicationID:long}"
+
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Collections.Generic
+@using System.Linq
+@using System.Threading.Tasks
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Classes
+@using SharedModels.DTO
+@using SharedModels.Modles
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<style>
+    :root {
+        /* Hero Hub Theme Colors */
+        --color-primary-hero: #1e40af; /* Deep Blue */
+        --color-accent-hero: #3b82f6; /* Lighter Blue */
+        --color-success: #10b981; /* Green for Success */
+    }
+
+    .bg-gradient-header {
+        background-image: linear-gradient(135deg, var(--color-primary-hero) 0%, var(--color-accent-hero) 100%);
+    }
+
+    /* --- Tailwind Slider Styling --- */
+    .tailwind-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 8px;
+        background: #e5e7eb;
+        border-radius: 9999px;
+        outline: none;
+        opacity: 0.9;
+        transition: opacity .2s;
+    }
+
+        .tailwind-slider:hover {
+            opacity: 1;
+        }
+
+        .tailwind-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px; /* Slightly larger for better touch target */
+            height: 24px;
+            background: var(--color-accent-hero);
+            border-radius: 50%;
+            cursor: pointer;
+            border: 3px solid white;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+        }
+
+            .tailwind-slider::-webkit-slider-thumb:hover {
+                transform: scale(1.1);
+            }
+
+        .tailwind-slider::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            background: var(--color-accent-hero);
+            border-radius: 50%;
+            cursor: pointer;
+            border: 3px solid white;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        }
+
+    /* --- Table Styles --- */
+    .offer-row {
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+        .offer-row:hover {
+            background-color: #f3f4f6;
+            transform: translateY(-1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .offer-row.selected {
+            background-color: #eff6ff; /* Very light blue */
+            border-left: 4px solid var(--color-accent-hero);
+            box-shadow: inset 0 0 0 1px #bfdbfe; /* Inner border look */
+        }
+
+        .offer-row.unaffordable {
+            opacity: 0.5;
+            cursor: not-allowed;
+            background-color: #f9fafb;
+        }
+
+            .offer-row.unaffordable:hover {
+                background-color: #f9fafb;
+                transform: none;
+                box-shadow: none;
+            }
+
+    .btn-primary {
+        background-color: #2563eb;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-primary:hover {
+            background-color: #1d4ed8;
+        }
+
+    .btn-secondary {
+        background-color: #eab308;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-secondary:hover {
+            background-color: #ca8a04;
+        }
+
+    .btn-success {
+        background-color: #16a34a;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-success:hover {
+            background-color: #15803d;
+        }
+
+    .btn-danger {
+        background-color: #dc2626;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-danger:hover {
+            background-color: #b91c1c;
+        }
+
+    .btn-gray {
+        background-color: #6b7280;
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-gray:hover {
+            background-color: #4b5563;
+        }
+
+    .btn-light {
+        background-color: #f3f4f6;
+        color: #1f2937;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-light:hover {
+            background-color: #e5e7eb;
+        }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+    <div class="bg-white rounded-2xl shadow-xl overflow-hidden max-w-5xl mx-auto">
+
+        <div class="bg-gradient-header text-white p-8 text-center">
+            <h1 class="text-3xl sm:text-4xl font-extrabold mb-2">Provisional Loan Offer</h1>
+            <p class="text-blue-100 text-lg font-light">Customize your plan below.</p>
+        </div>
+
+        <div class="p-6 sm:p-10 space-y-8">
+
+            <div class="bg-green-50 border-l-4 border-green-500 p-5 rounded-r-lg shadow-sm flex items-start space-x-3">
+                <div class="flex-shrink-0">
+                    <svg class="h-6 w-6 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-green-800">Great news!</h3>
+                    <p class="text-green-700 mt-1">
+                        You provisionally qualify for a Challenor Finance loan of up to <span class="font-extrabold text-xl">@MaxLoanAmount.ToString("C0")</span>.
+                    </p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-center justify-between mb-6">
+                    <div class="mb-4 md:mb-0">
+                        <h2 class="text-xl font-semibold text-gray-800">Loan Amount</h2>
+                        <p class="text-gray-500 text-sm mt-1">Adjust the slider to select your desired amount.</p>
+                    </div>
+
+                    <div class="w-full md:w-48">
+                        <DxSpinEdit T="decimal"
+                                    @bind-value="LoanAmount"
+                                    @bind-value:after="UpdateLoanOffers"
+                                    Min="MinLoanAmount"
+                                    Max="MaxLoanAmount"
+                                    Increment="500"
+                                    DisplayFormat="C0"
+                                    CssClass="w-full text-right p-2 rounded-lg border border-gray-300 text-xl font-bold text-blue-700 shadow-inner" />
+                    </div>
+                </div>
+
+                <div class="px-2">
+                    <input type="range"
+                           @bind-value="LoanAmount"
+                           @bind-value:event="oninput"
+                           @bind-value:after="UpdateLoanOffers"
+                           min="@MinLoanAmount"
+                           max="@MaxLoanAmount"
+                           step="500"
+                           class="tailwind-slider" />
+
+                    <div class="flex justify-between text-xs font-medium text-gray-400 mt-3 uppercase tracking-wide">
+                        <span>Min: @MinLoanAmount.ToString("C0")</span>
+                        <span>Max: @MaxLoanAmount.ToString("C0")</span>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">Select Repayment Plan</h2>
+
+                <div class="overflow-hidden border border-gray-200 rounded-xl shadow-sm">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Select</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Term</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Loan Amount</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Interest Rate</th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Monthly Installment</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            @foreach (var offer in LoanOffers)
+                            {
+                                <tr @onclick="@(async () => { if (offer.IsAffordable) await SelectOffer(offer.Term, offer.Installment); })"
+                                      class="offer-row @(SelectedTerm == offer.Term ? "selected" : "") @(!offer.IsAffordable ? "unaffordable" : "")">
+
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <div class="flex items-center h-5">
+                                            <input type="radio" name="offer-select"
+                                                   checked="@(SelectedTerm == offer.Term)"
+                                                   disabled="@(!offer.IsAffordable)"
+                                                   class="focus:ring-blue-500 h-4 w-4 text-blue-600 border-gray-300 cursor-pointer disabled:cursor-not-allowed"
+                                                   @onclick:preventDefault />
+                                        </div>
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                        @offer.Term Months
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        @offer.Amount.ToString("C0")
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                        @offer.InterestRate.ToString("F2")%
+                                    </td>
+                                    <td class="px-6 py-4 whitespace-nowrap">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold @(offer.IsAffordable ? "bg-blue-100 text-blue-800" : "bg-gray-100 text-gray-500")">
+                                            @offer.Installment.ToString("C2")
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bg-blue-50 border border-blue-100 rounded-lg p-5 text-sm text-gray-700 leading-relaxed space-y-2">
+                <p>
+                    <span class="font-semibold text-blue-900">Next Steps:</span> If you continue, your documents need to be uploaded. We will then check your affordability, confirm your details and employment, and verify your cell number and income to make sure the loan is right for you.
+                </p>
+                <p class="text-gray-500 text-xs pt-2 border-t border-blue-100">
+                    We’ll also send you our Privacy Policy and Loan Terms and Conditions. Please review them before signing your final agreement.
+                </p>
+            </div>
+
+            <div class="flex flex-col-reverse md:flex-row justify-between items-center gap-4 pt-4 border-t border-gray-100">
+
+                <div class="flex w-full md:w-auto gap-3">
+                    <button @onclick="NotInterested" class="btn-danger w-full uppercase">
+                        Not Interested
+                    </button>
+                    <button @onclick="PutOnHold" class="btn-secondary w-full uppercase">
+                        Put On Hold
+                    </button>
+                     <button @onclick="SendNotification" class="btn-secondary w-full uppercase">
+                        Resend Offer to Client
+                    </button>
+                </div>
+
+                <div class="w-full md:w-auto">
+                    <button @onclick="GoNext"
+                            class="w-full md:w-auto px-8 py-3 text-base font-bold rounded-lg shadow-lg transform transition-all duration-200
+                                @(SelectedTerm.HasValue ? "bg-gradient-header text-white hover:scale-105 hover:shadow-xl" : "bg-gray-200 text-gray-400 cursor-not-allowed")"
+                            disabled="@(!SelectedTerm.HasValue)">
+                        CONTINUE
+                        @if (SelectedTerm.HasValue)
+                        {
+                            <span class="ml-2">&rarr;</span>
+                        }
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public long? ApplicationID { get; set; }
+
+    private decimal LoanAmount { get; set; } = 10000m;
+    private decimal MinLoanAmount = 3000m;
+    private decimal MaxLoanAmount = 80000;
+    private decimal ScoreMaxLoanAmount = 0;
+    private decimal IncomeAmount = 0m;
+    private decimal initiationfee = 1207.5m;
+
+    private decimal interestRate = 0m;
+    private int? SelectedTerm { get; set; }
+    private decimal? SelectedInstallment { get; set; }
+    private AdditionalInfoFormDto additionalInfo = new();
+
+    // This value MUST be loaded from your application data
+    private decimal CustomerAffordableSurplus { get; set; } = 3500.00m; // Example: R 3,500 surplus
+
+    private List<LoanOfferDto> LoanOffers { get; set; } = new();
+
+    public class LoanOfferDto
+    {
+        public int Term { get; set; }
+        public decimal Amount { get; set; }
+        public decimal InterestRate { get; set; }
+        public decimal Installment { get; set; }
+        public bool IsAffordable { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadApplication();
+        MaxLoanAmount = Convert.ToDecimal(additionalInfo.PreApproveSurplus);
+        interestRate = Convert.ToDecimal(additionalInfo.IntrestRate);
+        if (additionalInfo.AgreedInstallment != null)
+        {
+            //navigationManager.NavigateTo($"/Application-Steps/{ApplicationID}", true);
+        }
+
+
+
+        LoanAmount = MaxLoanAmount;
+        // MaxLoanAmount = LoanAmount;
+        CalculateInitiantion(Convert.ToDouble(interestRate), Convert.ToDouble(LoanAmount));
+        // 3. Now generate the offers based on this new max loan amount
+        UpdateLoanOffers();
+        StateHasChanged();
+    }
+    private void CalculateInitiantion(double intrestrate, double LoanAmount)
+    {
+        if(intrestrate > 30)
+        {
+            initiationfee = Convert.ToDecimal(550 + (LoanAmount - 1000) * 0.1);
+            if(initiationfee > 2600)
+            {
+                initiationfee = 2600;
+            }
+            initiationfee = initiationfee * 1.15m;
+        }
+        else
+        {
+            initiationfee = Convert.ToDecimal(165 + (LoanAmount - 1000) * 0.1);
+            if (initiationfee > 1050)
+            {
+                initiationfee = 1050;
+            }
+            initiationfee = initiationfee * 1.15m;
+        }
+    }
+    protected override void OnParametersSet()
+    {
+        // This is where you would load the existing LoanAmount if it's already set on the application
+    }
+
+    private async Task UpdateLoanOffers()
+    {
+        CalculateInitiantion(Convert.ToDouble(interestRate), Convert.ToDouble(LoanAmount));
+        if(LoanAmount > MaxLoanAmount)
+        {
+            await js.InvokeVoidAsync("alert", "Cant Increate the Loan amount more then R " + MaxLoanAmount);
+            LoanAmount = MaxLoanAmount;
+        }
+        LoanOffers.Clear();
+        var terms = new List<int> { 3, 6, 9, 12, 18, 24, 30, 36 };
+        clsDatabase_Shared _db = new clsDatabase_Shared();
+
+        foreach (var term in terms)
+        {
+            // Calculate the installment for the *current* LoanAmount
+            decimal dummyInstallment = Math.Ceiling(Math.Abs((decimal)_db.CalculatePmt((double)interestRate, term, (double)LoanAmount + (double)initiationfee)));
+
+            // Affordability Check
+            bool isAffordable = dummyInstallment <= CustomerAffordableSurplus;
+
+            if (term > 24 && LoanAmount < 20000)
+            {
+                // Skip 36 months for small loans if required logic dictates
+            }
+            else
+            {
+                LoanOffers.Add(new LoanOfferDto
+                {
+                    Term = term,
+                    Amount = LoanAmount,
+                    InterestRate = interestRate,
+                    Installment = dummyInstallment,
+                    IsAffordable = isAffordable
+                });
+            }
+        }
+
+        // Deselect if no longer affordable
+        if (SelectedTerm.HasValue)
+        {
+            var selectedOffer = LoanOffers.FirstOrDefault(o => o.Term == SelectedTerm.Value);
+            if (selectedOffer == null || !selectedOffer.IsAffordable)
+            {
+                SelectedTerm = null;
+            }
+        }
+    }
+
+    private async Task LoadApplication()
+    {
+        var request = new RestRequest("GetApplicationDetails?applicationId=" + ApplicationID, Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+                CustomerAffordableSurplus = Convert.ToDecimal((Convert.ToDouble(additionalInfo.PreApproveSurplus) / 3.0) * 1.8);
+                IncomeAmount = Convert.ToDecimal(additionalInfo.Nettsalary) + Convert.ToDecimal(additionalInfo.AdditionalIncome);
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+    private async Task<int> GetCreditScore()
+    {
+        var request = new RestRequest("GetApplicantCreditScore?applicationId=" + ApplicationID, Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var score = JsonConvert.DeserializeObject<ServiceResponse<int>>(response.Content);
+                return score.Data;
+            }
+            else
+            {
+                return 0;
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            return 0;
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+    private async Task GetMaxAmountfromScore(int score)
+    {
+        var request = new RestRequest("GetMaxLoanAmount?score=" + score, Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var MaxAmount = JsonConvert.DeserializeObject<ServiceResponse<decimal>>(response.Content);
+                ScoreMaxLoanAmount = MaxAmount.Data;
+            }
+            else
+            {
+                //return 0;
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            // return 0;
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+    private async Task SelectOffer(int term, decimal Installment)
+    {
+        try
+        {
+            additionalInfo.AgreedTerm = term;
+            additionalInfo.AgreedInstallment = Installment;
+            additionalInfo.AgreedLoanAmount = LoanAmount;
+            SelectedTerm = term;
+            SelectedInstallment = Installment;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error selecting offer: {ex.Message}");
+        }
+
+    }
+
+    // --- NEW BUTTON HANDLERS ---
+    private void SendNotification()
+    {
+        // Add logic to send notification to client via API
+        SubmitNotification(ApplicationID.ToString(), "HUB APP quick check approved");
+        //Console.WriteLine("Notification Sent to Client");
+    }
+    private async Task SubmitNotification(string ApplicationID, string NotificationName)
+    {
+
+        var request = new RestRequest($"PostApplicationNotification?ApplicationID={ApplicationID}&TemplateName={NotificationName}&CellNo={"123"}&Button={false}&Par1={"1234"}", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+
+            }
+        }
+        catch
+        {
+
+        }
+    }
+    private void PutOnHold()
+    {
+        // Add logic to update application status to "On Hold" via API
+        //if (js.InvokeAsync<bool>("confirm", "Are you sure you want to put this application on hold?").Result)
+        // {
+        // Call API to hold application
+        navigationManager.NavigateTo($"/Application-Steps/{ApplicationID}", true);
+        //Console.WriteLine("Application Put On Hold");
+        //}
+    }
+
+    private async Task NotInterested()
+    {
+        // Add logic to update application status to "Cancelled" or "Not Interested" via API
+        bool isConfirmed = await js.InvokeAsync<bool>("confirm", "Are you sure you are not interested? This will cancel the application.");
+
+        if (isConfirmed)
+        {
+            // Call API to cancel
+            // navigationManager.NavigateTo("/"); // Home
+            Console.WriteLine("User Not Interested");
+            await ConfirmCancel();
+        }
+        else
+        {
+            Console.WriteLine("User dismissed the prompt");
+        }
+    }
+
+    private async Task ConfirmCancel()
+    {
+        try
+        {
+            // Construct the cancellation request
+            // Using the existing endpoint pattern: /CancelApplication?applicationId={id}&reason={text}
+            HeroHubBlazor.Components.Scripts.cls_Globals _clG = new HeroHubBlazor.Components.Scripts.cls_Globals();
+            string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
+
+            var request = new RestRequest($"/CancelApplication", Method.Post);
+            request.AddQueryParameter("applicationId", ApplicationID.ToString());
+            request.AddQueryParameter("reason", "Client Not intrested.");
+            request.AddQueryParameter("userId", UserID);
+
+            // Add Authorization if not handled by a central client
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                // isCancelDialogOpen = false;
+                // Show success message and redirect to the in-progress list
+                await js.InvokeVoidAsync("alert", "Application has been cancelled.");
+                navigationManager.NavigateTo("/applications/Inprogress");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Error cancelling application: " + response.ErrorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error during cancellation: {ex.Message}");
+        }
+    }
+
+    private async Task GoNext()
+    {
+        if (SelectedTerm.HasValue)
+        {
+            await UpdateAgree();
+            await SubmitNotification(ApplicationID.ToString(), "HUB APP Inital Offer Accepted");
+            await PostAuditLog("Agreed");
+            // Navigate to the next step, e.g., Client Confirmation
+            navigationManager.NavigateTo($"/Application-Steps/{ApplicationID}", true);
+        }
+    }
+
+    private async Task UpdateAgree()
+    {
+        var request = new RestRequest("UpdateApplicationAgreeDetails?applicationId=" + ApplicationID, Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        request.AddJsonBody(additionalInfo);
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+                CustomerAffordableSurplus = Convert.ToDecimal((Convert.ToDouble(additionalInfo.PreApproveSurplus) / 3.0) * 1.8);
+                IncomeAmount = Convert.ToDecimal(additionalInfo.Nettsalary) + Convert.ToDecimal(additionalInfo.AdditionalIncome);
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+    private async Task PostAuditLog(string updateType)
+    {
+        try
+        {
+            var authState = await authStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            string currentuserr = user.FindFirst("UserID")?.Value;
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            var auditDto = new LoanAgreementAuditDto
+            {
+                ApplicationId = (int?)ApplicationID ?? 0,
+                Amount = LoanAmount,
+                Term = SelectedTerm,
+                Installment = SelectedInstallment,
+                UpdateType = updateType,
+                UserID = currentuserr
+            };
+
+            var auditRequest = new RestRequest("PostLoanAgreementAudit", Method.Post);
+            auditRequest.AddJsonBody(auditDto);
+            if (session.Success && session.Value != null) auditRequest.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            await _restClient.ExecuteAsync(auditRequest);
+        }
+        catch (Exception ex) { Console.WriteLine($"Audit error: {ex.Message}"); }
+    }
+}

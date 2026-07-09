@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"c:\\\\Progs\\\\AVCDesigns\\\\Chalenor Finanace\\\\SMSWizardCloud\\\\Chalenore Cloud Project\" -Recurse -Filter \"*.sln\")",
+      "Bash(Select-Object -ExpandProperty FullName)"
+    ]
+  }
+}

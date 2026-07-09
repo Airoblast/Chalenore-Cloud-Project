@@ -1,0 +1,470 @@
+@page "/wizard/staff-loan-accept-installment/{ApplicationID:long}"
+
+@using SharedModels.DTO
+@using SharedModels.Modles
+@using SharedModels.Model
+@using SharedModels.Classes
+@using Newtonsoft.Json
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SMSWizard_Cloud.Components.Scripts
+@using SMSWizard_Cloud.Components.Model
+@using System.Globalization
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Wizard - Accept PreApproval</title>
+
+<div class="p-6 font-sans">
+    <MudText Typo="Typo.h4" Class="mb-2" Color="Color.Primary">Accept Pre-Approved Installment</MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-6 text-gray-500">Configure the loan amount and select an affordable monthly installment plan.</MudText>
+
+    @if (!isAuthorized)
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mt-4">
+            Access Denied. You do not have permission to access the Staff Loan Pre-Approval workflow.
+        </MudAlert>
+    }
+    else
+    {
+        @if (isLoadingData)
+        {
+            <div class="flex justify-center items-center py-12">
+                <MudProgressCircular Color="Color.Primary" Size="Size.Large" Indeterminate="true" />
+            </div>
+        }
+        else
+        {
+            <MudGrid>
+                @* Left panel: Loan configuration *@
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="3" Class="p-4 rounded-xl">
+                        <MudCardContent>
+                            <MudText Typo="Typo.h6" Class="font-bold mb-4">Loan Amount Selection</MudText>
+                            
+                            <div class="space-y-6">
+                                <div class="p-4 bg-gray-50 rounded-lg text-center">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Maximum Pre-Approved Amount</MudText>
+                                    <MudText Typo="Typo.h4" Class="font-bold text-blue-800">
+                                        @MaxLoanAmount.ToString("C0", CultureInfo.CreateSpecificCulture("en-ZA"))
+                                    </MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1 block">
+                                        Affordability Limit (30% of Nett Income): @CustomerAffordableSurplus.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"))
+                                    </MudText>
+                                </div>
+
+                                <div class="px-2">
+                                    <MudText Typo="Typo.body2" Class="font-bold mb-2">Loan Amount: @LoanAmount.ToString("C0", CultureInfo.CreateSpecificCulture("en-ZA"))</MudText>
+                                    <MudSlider T="decimal" Value="@LoanAmount" ValueChanged="@OnLoanAmountChanged" Min="@MinLoanAmount" Max="@MaxLoanAmount" Step="1000" Color="Color.Primary" />
+                                </div>
+                            </div>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+
+                @* Right panel: Client Summary *@
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="3" Class="p-4 rounded-xl h-full">
+                        <MudCardContent>
+                            <MudText Typo="Typo.h6" Class="font-bold mb-4">Client Information</MudText>
+                            <div class="space-y-3">
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div class="p-3 bg-gray-50 rounded-lg">
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">First Name</MudText>
+                                        <MudText Typo="Typo.body2" Class="font-bold">@additionalInfo.Firstname1</MudText>
+                                    </div>
+                                    <div class="p-3 bg-gray-50 rounded-lg">
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">Surname</MudText>
+                                        <MudText Typo="Typo.body2" Class="font-bold">@additionalInfo.Surname</MudText>
+                                    </div>
+                                </div>
+                                <div class="p-3 bg-gray-50 rounded-lg">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">ID Number</MudText>
+                                    <MudText Typo="Typo.body2" Class="font-mono font-bold">@additionalInfo.Id_number</MudText>
+                                </div>
+                                <div class="p-3 bg-gray-50 rounded-lg">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Employer</MudText>
+                                    <MudText Typo="Typo.body2" Class="font-bold">@additionalInfo.EmployerName</MudText>
+                                </div>
+                            </div>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+
+                @* Offers Table *@
+                <MudItem xs="12">
+                    <MudCard Elevation="3" Class="p-4 rounded-xl mt-4">
+                        <MudCardContent>
+                            <MudText Typo="Typo.h6" Class="font-bold mb-4">Available Repayment Options</MudText>
+                            
+                            <MudTable Items="@LoanOffers" Hover="true" Striped="true" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>Term</MudTh>
+                                    <MudTh>Loan Amount</MudTh>
+                                    <MudTh>Initiation Fee</MudTh>
+                                    <MudTh>Interest Rate</MudTh>
+                                    <MudTh>Monthly Repayment</MudTh>
+                                    <MudTh>Status</MudTh>
+                                    <MudTh>Action</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd DataLabel="Term">@context.Term Months</MudTd>
+                                    <MudTd DataLabel="Loan Amount">@context.Amount.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"))</MudTd>
+                                    <MudTd DataLabel="Initiation Fee">@initiationFee.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"))</MudTd>
+                                    <MudTd DataLabel="Interest Rate">@context.InterestRate.ToString("F2")%</MudTd>
+                                    <MudTd DataLabel="Monthly Repayment" Class="font-bold text-blue-900">@context.Installment.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"))</MudTd>
+                                    <MudTd DataLabel="Status">
+                                        @if (context.IsAffordable)
+                                        {
+                                            <MudChip T="string" Color="Color.Success" Size="Size.Small">Affordable</MudChip>
+                                        }
+                                        else
+                                        {
+                                            <MudChip T="string" Color="Color.Error" Size="Size.Small">Unaffordable</MudChip>
+                                        }
+                                    </MudTd>
+                                    <MudTd DataLabel="Action">
+                                        <MudButton Variant="@(SelectedTerm == context.Term ? Variant.Filled : Variant.Outlined)"
+                                                   Color="@(SelectedTerm == context.Term ? Color.Success : Color.Primary)"
+                                                   Disabled="@(!context.IsAffordable)"
+                                                   OnClick="() => SelectOffer(context.Term, context.Installment)">
+                                            @(SelectedTerm == context.Term ? "Selected" : "Select")
+                                        </MudButton>
+                                    </MudTd>
+                                </RowTemplate>
+                            </MudTable>
+
+                            @if (SelectedTerm.HasValue)
+                            {
+                                <MudPaper Class="p-4 mt-6 bg-green-50 border-2 border-green-500 rounded-lg">
+                                    <MudGrid>
+                                        <MudItem xs="12" sm="4" Class="text-center">
+                                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Agreed Loan Amount</MudText>
+                                            <MudText Typo="Typo.h5" Class="font-bold text-gray-800">
+                                                @LoanAmount.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"))
+                                            </MudText>
+                                        </MudItem>
+                                        <MudItem xs="12" sm="4" Class="text-center">
+                                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Agreed Term</MudText>
+                                            <MudText Typo="Typo.h5" Class="font-bold text-gray-800">@SelectedTerm.Value Months</MudText>
+                                        </MudItem>
+                                        <MudItem xs="12" sm="4" Class="text-center">
+                                            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Agreed Repayment</MudText>
+                                            <MudText Typo="Typo.h5" Class="font-bold text-green-700">
+                                                @SelectedInstallment?.ToString("C2", CultureInfo.CreateSpecificCulture("en-ZA"))
+                                            </MudText>
+                                        </MudItem>
+                                    </MudGrid>
+                                </MudPaper>
+                            }
+
+                            <div class="flex justify-end gap-4 mt-6">
+                                <MudButton OnClick="Cancel" Variant="Variant.Outlined" Color="Color.Secondary" Class="px-6 py-2">
+                                    Back to Steps
+                                </MudButton>
+                                <MudButton OnClick="GoNext"
+                                           Variant="Variant.Filled"
+                                           Color="Color.Primary"
+                                           Class="px-8 py-2 font-bold"
+                                           Disabled="@(!SelectedTerm.HasValue || isSaving)">
+                                    @(isSaving ? "Saving..." : "Confirm & Save")
+                                </MudButton>
+                            </div>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+            </MudGrid>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long ApplicationID { get; set; }
+
+    private bool isAuthorized = false;
+    private bool isLoadingData = true;
+    private bool isSaving = false;
+
+    private decimal LoanAmount { get; set; } = 10000m;
+    private decimal MinLoanAmount = 3000m;
+    private decimal MaxLoanAmount = 80000m;
+    private decimal IncomeAmount = 0m;
+    private decimal initiationFee = 1207.5m;
+    private decimal interestRate = 0m;
+
+    private int? SelectedTerm { get; set; }
+    private decimal? SelectedInstallment { get; set; }
+    private AdditionalInfoFormDto additionalInfo = new();
+    private decimal CustomerAffordableSurplus { get; set; } = 3500.00m;
+    private List<LoanOfferDto> LoanOffers { get; set; } = new();
+
+    public class LoanOfferDto
+    {
+        public int Term { get; set; }
+        public decimal Amount { get; set; }
+        public decimal InterestRate { get; set; }
+        public decimal Installment { get; set; }
+        public bool IsAffordable { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        clsGlobals _clG = new clsGlobals();
+        string currentUsername = await _clG.getLogedinUserEmail(authStateProvider);
+        var allowedUsers = new List<string> { "Debbie", "Vera", "Carel", "Seema" };
+        isAuthorized = allowedUsers.Any(u => 
+            string.Equals(u, currentUsername, StringComparison.OrdinalIgnoreCase));
+            
+        if (!isAuthorized)
+        {
+            return;
+        }
+
+        await LoadApplication();
+        isLoadingData = false;
+
+        MaxLoanAmount = Convert.ToDecimal(additionalInfo.PreApproveSurplus ?? 0);
+        interestRate = Convert.ToDecimal(additionalInfo.IntrestRate ?? 0);
+        LoanAmount = MaxLoanAmount;
+
+        CalculateInitiation(Convert.ToDouble(interestRate), Convert.ToDouble(LoanAmount));
+        UpdateLoanOffers();
+        StateHasChanged();
+    }
+
+    private void CalculateInitiation(double currentInterestRate, double currentLoanAmount)
+    {
+        if (currentInterestRate > 30)
+        {
+            initiationFee = Convert.ToDecimal(550 + (currentLoanAmount - 1000) * 0.1);
+            if (initiationFee > 2600) initiationFee = 2600;
+            initiationFee = initiationFee * 1.15m;
+        }
+        else
+        {
+            initiationFee = Convert.ToDecimal(165 + (currentLoanAmount - 1000) * 0.1);
+            if (initiationFee > 1050) initiationFee = 1050;
+            initiationFee = initiationFee * 1.15m;
+        }
+    }
+
+    private void OnLoanAmountChanged(decimal value)
+    {
+        LoanAmount = value;
+        CalculateInitiation(Convert.ToDouble(interestRate), Convert.ToDouble(LoanAmount));
+        UpdateLoanOffers();
+    }
+
+    private void UpdateLoanOffers()
+    {
+        if (LoanAmount > MaxLoanAmount)
+        {
+            LoanAmount = MaxLoanAmount;
+        }
+        LoanOffers.Clear();
+        var terms = new List<int> { 3, 6, 9, 12, 18, 24, 30, 36 };
+        clsDatabase_Shared _dbShared = new clsDatabase_Shared();
+
+        foreach (var term in terms)
+        {
+            decimal dummyInstallment = Math.Ceiling(Math.Abs((decimal)_dbShared.CalculatePmt((double)interestRate, term, (double)LoanAmount + (double)initiationFee)));
+            bool isAffordable = dummyInstallment <= CustomerAffordableSurplus;
+
+            if (term > 24 && LoanAmount < 20000)
+            {
+                // Skip long term for small loan amount
+            }
+            else
+            {
+                LoanOffers.Add(new LoanOfferDto
+                {
+                    Term = term,
+                    Amount = LoanAmount,
+                    InterestRate = interestRate,
+                    Installment = dummyInstallment,
+                    IsAffordable = isAffordable
+                });
+            }
+        }
+
+        if (SelectedTerm.HasValue)
+        {
+            var selectedOffer = LoanOffers.FirstOrDefault(o => o.Term == SelectedTerm.Value);
+            if (selectedOffer == null || !selectedOffer.IsAffordable)
+            {
+                SelectedTerm = null;
+                SelectedInstallment = null;
+            }
+        }
+    }
+
+    private async Task LoadApplication()
+    {
+        string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetApplicationDetails?applicationId=" + ApplicationID);
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Get);
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+        }
+        catch { }
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content) ?? new();
+                CustomerAffordableSurplus = Convert.ToDecimal((Convert.ToDouble(additionalInfo.PreApproveSurplus ?? 0) / 3.0) * 1.8);
+                
+                decimal additionalIncomeDec = 0m;
+                if (!string.IsNullOrEmpty(additionalInfo.AdditionalIncome))
+                {
+                    decimal.TryParse(additionalInfo.AdditionalIncome, out additionalIncomeDec);
+                }
+                IncomeAmount = Convert.ToDecimal(additionalInfo.Nettsalary ?? 0) + additionalIncomeDec;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading application details: {ex.Message}");
+        }
+    }
+
+    private void SelectOffer(int term, decimal installment)
+    {
+        additionalInfo.AgreedTerm = term;
+        additionalInfo.AgreedInstallment = installment;
+        additionalInfo.AgreedLoanAmount = LoanAmount;
+        SelectedTerm = term;
+        SelectedInstallment = installment;
+        StateHasChanged();
+    }
+
+    private async Task GoNext()
+    {
+        if (isSaving || !SelectedTerm.HasValue) return;
+        isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            await UpdateAgree();
+            await SubmitNotification(ApplicationID.ToString(), "HUB APP Inital Offer Accepted");
+            await PostAuditLog("Agreed");
+            navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationID}", true);
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error confirming pre-approval: " + ex.Message);
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task UpdateAgree()
+    {
+        string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        var options = new RestClientOptions(serverUrl + "UpdateApplicationAgreeDetails?applicationId=" + ApplicationID);
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+        }
+        catch { }
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(additionalInfo);
+
+        var response = await client.ExecuteAsync(request);
+        if (response.IsSuccessful && response.Content != null)
+        {
+            additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content) ?? new();
+        }
+        else
+        {
+            throw new Exception(response.ErrorMessage ?? "Failed to save pre-approval agreement details.");
+        }
+    }
+
+    private async Task SubmitNotification(string appId, string templateName)
+    {
+        string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        var options = new RestClientOptions(serverUrl + $"PostApplicationNotification?ApplicationID={appId}&TemplateName={templateName}&CellNo=123&Button=false&Par1=1234");
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+        }
+        catch { }
+        request.AddHeader("accept", "application/json");
+
+        await client.ExecuteAsync(request);
+    }
+
+    private async Task PostAuditLog(string updateType)
+    {
+        string serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+        var options = new RestClientOptions(serverUrl + "PostLoanAgreementAudit");
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Post);
+
+        var authState = await authStateProvider.GetAuthenticationStateAsync();
+        string currentUserId = authState.User.FindFirst("UserID")?.Value ?? "System";
+
+        var auditDto = new LoanAgreementAuditDto
+        {
+            ApplicationId = (int)ApplicationID,
+            Amount = LoanAmount,
+            Term = SelectedTerm,
+            Installment = SelectedInstallment,
+            UpdateType = updateType,
+            UserID = currentUserId
+        };
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+        }
+        catch { }
+        request.AddJsonBody(auditDto);
+
+        await client.ExecuteAsync(request);
+    }
+
+    private void Cancel()
+    {
+        navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationID}", true);
+    }
+}

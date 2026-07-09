@@ -1,0 +1,519 @@
+@page "/Old"
+@page "/PreviousMonth-Old"
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject ICookie cookie
+
+<style>
+    :root {
+        --color-primary: #1e40af;
+        /* Tailwind Blue-800 */
+        --color-accent: #3b82f6;
+        /* Tailwind Blue-500 */
+        --color-warning: #f59e0b;
+        /* Tailwind Amber-500 */
+    }
+
+    /* Full viewport background */
+    .login-background {
+        background-color: #f3f4f6;
+        /* Tailwind gray-100 */
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        width: 100%;
+    }
+
+    /* Gradient header for the application theme */
+    .bg-gradient-theme {
+        background-image: linear-gradient(135deg, var(--color-primary) 0%, var(--color-accent) 100%);
+    }
+
+    /* Input styling to ensure consistency */
+    .login-input {
+        width: 100%;
+        padding: 0.6rem;
+        border-radius: 0.5rem;
+        border: 1px solid #d1d5db;
+        /* gray-300 */
+        transition: all 0.2s;
+    }
+
+        .login-input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            /* blue-500 */
+            box-shadow: 0 0 0 1px #3b82f6;
+        }
+
+    .btn-primary {
+        background-color: #2563eb; /* Tailwind blue-600 */
+        color: white;
+        width: 100%;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+
+        .btn-primary:hover {
+            background-color: #1d4ed8;
+        }
+    /* Tailwind blue-700 */
+
+    .btn-secondary {
+        background-color: #eab308; /* Tailwind yellow-500 */
+        color: white;
+        width: 100%;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-secondary:hover {
+            background-color: #ca8a04;
+        }
+
+    .btn-success {
+        background-color: #16a34a;
+        color: white;
+        width: 100%;
+        padding: 0.75rem 1.5rem;
+        border-radius: 0.5rem;
+        font-weight: 600;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        transition: all 0.2s;
+    }
+
+        .btn-success:hover {
+            background-color: #15803d;
+        }
+</style>
+
+<title>Hero Hub - Home</title>
+            <AuthorizeView>
+                <NotAuthorized>
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Hero Hub</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Your single, intuitive platform to streamline the entire application process.
+        </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+
+        <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 hover:scale-105">
+            <div class="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 
+                24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5a2 2 0 11-4 0 2 2 0 014 0zM12 2a10 10 0 100 20 10 10 0 000-20z" />
+                </svg>
+            </div>
+            <h2 class="text-xl font-semibold text-gray-900 mb-2">Application Management</h2>
+            <p class="text-gray-600 mb-6">
+                Create new applications, save drafts, and track their progress through every stage.
+            </p>
+            <button @onclick="NavigateToLogin" class="btn-primary w-full sm:w-auto">
+                Learn More
+            </button>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 hover:scale-105">
+            <div class="w-16 h-16 bg-yellow-500 rounded-full flex items-center justify-center mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <h2 class="text-xl font-semibold text-gray-900 mb-2">Real-Time Insights</h2>
+            <p class="text-gray-600 mb-6">
+                Your personalized dashboard shows key performance indicators and analytics.
+            </p>
+            <button @onclick="NavigateToLogin" class="btn-secondary w-full sm:w-auto">
+                View Dashboard
+            </button>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 hover:scale-105">
+            <div class="w-16 h-16 bg-green-500 rounded-full flex items-center justify-center mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.893-5.262A1 1 0 0112 3v18l-9-6V8z" />
+                </svg>
+            </div>
+            <h2 class="text-xl font-semibold text-gray-900 mb-2">Secure & Centralized</h2>
+            <p class="text-gray-600 mb-6">
+                A single, secure source of truth for all your application data and documents.
+            </p>
+            <button @onclick="NavigateToLogin" class="btn-success w-full sm:w-auto">
+                Get Started
+            </button>
+        </div>
+    </div>
+
+    <div class="mt-12 text-center">
+        <p class="text-gray-700 text-lg mb-4">
+            Are you a financial representative or consultant?
+            <br>
+            Log in to manage your workflow.
+        </p>
+
+    </div>
+</div>
+ </NotAuthorized>
+ <Authorized>
+     <div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+      :root {
+        --color-primary: #1e40af;
+        --color-accent: #22c55e;
+      }
+      .bg-gradient-header {
+          background-image: linear-gradient(135deg, var(--color-primary) 0%, #3b82f6 100%);
+      }
+    </style>
+
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        @if(IsPreviousMonth)
+        {
+            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Previous Month's Performance</h1>
+            <p class="text-center text-lg sm:text-xl font-light">
+                A comprehensive overview of your application workflow for the previous month.
+            </p>
+        }
+        else
+        {
+             <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Your Performance Dashboard</h1>
+            <p class="text-center text-lg sm:text-xl font-light">
+                Real-time insights into your application workflow.
+            </p>
+                }
+
+       @*  <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">Your Performance Dashboard</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Real-time insights into your application workflow.
+        </p> *@
+    </div>
+
+    @if (IsPreviousMonth)
+    {
+        <div class="bg-white rounded-xl shadow-md border border-gray-100 p-4 mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <label for="monthEndSelect" class="text-sm font-semibold text-gray-700">
+                    Select Month End:
+                </label>
+                <div class="relative inline-block w-48">
+                    <select id="monthEndSelect" @bind="SelectedMonthEnd" @bind:after="OnMonthEndChanged"
+                            class="block w-full px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900">
+                        @foreach (var month in MonthEnds)
+                        {
+                            <option value="@month">@month</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            @if (!string.IsNullOrEmpty(SelectedMonthEnd))
+            {
+                <div class="text-sm text-gray-500">
+                    Showing stats for Month End: <span class="font-bold text-gray-800">@SelectedMonthEnd</span>
+                </div>
+            }
+        </div>
+    }
+   
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        @if (stats == null)
+        {
+            <p class="md:col-span-3 text-center text-gray-500">Loading statistics or no data available...</p>
+        }
+        else
+        {
+                    <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300
+         @(UserRole == "Referrer" || !IsButtonsClickable ? "" : "hover:scale-105 cursor-pointer") @(IsButtonsClickable ? "" : "opacity-60 pointer-events-none")"
+                          @onclick="@(UserRole == "Referrer" || !IsButtonsClickable ? null : NavigateToAllApplications)">
+                <div class="w-16 h-16 bg-blue-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 
+                    24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5a2 2 0 11-4 0 2 2 0 014 0zM12 2a10 10 0 100 20 10 10 0 000-20z" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 mb-2">Total Applications</h2>
+                <p class="text-5xl font-bold text-blue-600">@stats.TotalApplications</p>
+                <p class="text-sm text-gray-500 mt-2">This Month</p>
+            </div>
+
+                    <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 @(UserRole == "Referrer" || !IsButtonsClickable ? "" : "hover:scale-105 cursor-pointer") @(IsButtonsClickable ? "" : "opacity-60 pointer-events-none")" @onclick="@(UserRole == "Referrer" || !IsButtonsClickable ? null : NavigateToApprovedApplications)">
+                <div class="w-16 h-16 bg-green-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2l4-4m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 mb-2">Approved Applications</h2>
+                <p class="text-5xl font-bold text-green-600">@stats.Approved</p>
+                <p class="text-sm text-gray-500 mt-2">This Month</p>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-lg p-6 flex 
+                        flex-col items-center text-center transform transition-transform duration-300 @(UserRole == "Referrer" || !IsButtonsClickable ? "" : "hover:scale-105 cursor-pointer") @(IsButtonsClickable ? "" : "opacity-60 pointer-events-none")" @onclick="@(UserRole == "Referrer" || !IsButtonsClickable ? null : NavigateToCancelledApplications)">
+                <div class="w-16 h-16 bg-orange-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 mb-2">Cancelled Applications</h2>
+                <p class="text-5xl font-bold text-orange-600">@stats.Cancled</p>
+                <p class="text-sm text-gray-500 mt-2">This Month</p>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 @(UserRole == "Referrer" || !IsButtonsClickable ? "" : "hover:scale-105 cursor-pointer") @(IsButtonsClickable ? "" : "opacity-60 pointer-events-none")" @onclick="@(UserRole == "Referrer" || !IsButtonsClickable ? null : NavigateToDeclinedApplications)">
+                <div class="w-16 h-16 bg-red-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 mb-2">Declined Applications</h2>
+                <p class="text-5xl font-bold text-red-600">@stats.Declined</p>
+                <p class="text-sm text-gray-500 mt-2">This Month</p>
+            </div>
+
+                    <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 @(UserRole == "Referrer" || !IsButtonsClickable ? "" : "hover:scale-105 cursor-pointer") @(IsButtonsClickable ? "" : "opacity-60 pointer-events-none")" @onclick="@(UserRole == "Referrer" || !IsButtonsClickable ? null : NavigateToInProgressApplications)">
+                <div class="w-16 h-16 bg-yellow-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 
+                        3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 mb-2">In Progress</h2>
+                <p class="text-5xl font-bold text-yellow-600">@stats.InProgress</p>
+                <p class="text-sm text-gray-500 mt-2">This Month</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-6 flex flex-col items-center text-center transform transition-transform duration-300 ">
+                <div class="w-16 h-16 bg-purple-500 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" 
+                        stroke-width="2" d="M12 8c-1.105 0-2 .895-2 2s.895 2 2 2h.01a2 2 0 110-4H12zM12 2a10 10 0 100 20 10 10 0 000-20z" />
+                    </svg>
+                </div>
+                <h2 class="text-xl font-semibold text-gray-900 mb-2">Total Rand Value</h2>
+                <p class="text-5xl font-bold text-purple-600">@stats.TotalValue.ToString("C0")</p>
+                <p class="text-sm text-gray-500 
+                mt-2">Approved</p>
+            </div>
+        }
+    </div>
+</div>
+ </Authorized>
+  </AuthorizeView>
+
+
+@code {
+    // This C# block now handles navigation for a pre-login home page.
+    // In a real application, you would use a service like NavigationManager.
+    // [Inject]
+    // public NavigationManager NavigationManager { get; set;
+    // }
+    private int TotalApplications { get; set; } = 52;
+    private int ApprovedApplications { get; set;
+    } = 25;
+    private int DeclinedApplications { get; set; } = 10;
+    private int InProgressApplications { get; set;
+    } = 17;
+    private int CancelledApplications { get; set; } = 3;
+    private decimal TotalRandValue { get; set;
+    } = 1250000;
+    private string UserRole { get; set; } = "";
+
+    // Determine if we are in the Previous Month view
+    private bool IsPreviousMonth => navigationManager.Uri.Contains("PreviousMonth", StringComparison.OrdinalIgnoreCase);
+
+    // Create the prefix for the navigation path
+    private string NavPrefix => IsPreviousMonth ? "/PreviousMonth" : "";
+
+    // Update the label for the cards dynamically
+    private string DateLabel => IsPreviousMonth ? "Previous Month" : "This Month";
+
+    private List<string> MonthEnds { get; set; } = new List<string>();
+    private string SelectedMonthEnd { get; set; } = "";
+
+    private bool IsButtonsClickable
+    {
+        get
+        {
+            if (!IsPreviousMonth) return true;
+            if (string.IsNullOrEmpty(SelectedMonthEnd)) return false;
+            
+            // Try parsing as MM-yyyy or yyyy-MM
+            string[] formats = { "MM-yyyy", "yyyy-MM", "MM/yyyy", "yyyy/MM" };
+            if (DateTime.TryParseExact(SelectedMonthEnd, formats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedDate))
+            {
+                return parsedDate.Year == DateTime.Today.Year && parsedDate.Month == DateTime.Today.Month;
+            }
+            
+            return false;
+        }
+    }
+
+    dto_ApplicationsHomeScreenStats stats = new dto_ApplicationsHomeScreenStats();
+    private void NavigateToLogin()
+    {
+        Console.WriteLine("Navigating to login page...");
+        // Example: NavigationManager.NavigateTo("/login");
+    }
+
+    private void NavigateToInProgressApplications()
+    {
+        string monthParam = IsPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd) ? $"?monthEnd={SelectedMonthEnd}" : "";
+        navigationManager.NavigateTo($"{NavPrefix}/applications/Inprogress{monthParam}");
+    }
+
+    private void NavigateToAllApplications()
+    {
+        string monthParam = IsPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd) ? $"?monthEnd={SelectedMonthEnd}" : "";
+        navigationManager.NavigateTo($"{NavPrefix}/applications/All{monthParam}");
+    }
+
+    private void NavigateToCancelledApplications()
+    {
+        string monthParam = IsPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd) ? $"?monthEnd={SelectedMonthEnd}" : "";
+        navigationManager.NavigateTo($"{NavPrefix}/applications/Cancelled{monthParam}");
+    }
+
+    private void NavigateToApprovedApplications()
+    {
+        string monthParam = IsPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd) ? $"?monthEnd={SelectedMonthEnd}" : "";
+        navigationManager.NavigateTo($"{NavPrefix}/applications/Approved{monthParam}");
+    }
+
+    private void NavigateToDeclinedApplications()
+    {
+        string monthParam = IsPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd) ? $"?monthEnd={SelectedMonthEnd}" : "";
+        navigationManager.NavigateTo($"{NavPrefix}/applications/Declined{monthParam}");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await authStateProvider.GetAuthenticationStateAsync();
+        if (authState.User?.Identity?.IsAuthenticated != true)
+        {
+            navigationManager.NavigateTo("https://www.challenorfinance.co.za/Hero-Hub", forceLoad: true);
+            return;
+        }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var authState = await authStateProvider.GetAuthenticationStateAsync();
+            if (authState.User?.Identity?.IsAuthenticated != true)
+            {
+                return;
+            }
+
+            try
+            {
+                cls_Auth _Auth = new cls_Auth(localStorage, authStateProvider, Configuration, _restClient);
+                await _Auth.GetTokenAsync();
+                cls_Globals _clG = new cls_Globals();
+                string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
+
+                UserRole = await _clG.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+
+                if (IsPreviousMonth)
+                {
+                    await LoadMonthEnds();
+                }
+
+                await GetStats(UserID);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error loading stats: {ex.Message}");
+            }
+
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadMonthEnds()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success || session.Value == null) return;
+        var request = new RestRequest("GetPreviousMonthEnds", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                MonthEnds = JsonConvert.DeserializeObject<List<string>>(response.Content) ?? new List<string>();
+                if (MonthEnds.Any())
+                {
+                    SelectedMonthEnd = MonthEnds.First();
+                }
+            }
+        }
+        catch
+        {
+            MonthEnds = new List<string>();
+        }
+    }
+
+    private async Task OnMonthEndChanged()
+    {
+        cls_Globals _clG = new cls_Globals();
+        string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
+        await GetStats(UserID);
+        StateHasChanged();
+    }
+
+    private async Task GetStats(string UserID)
+    {
+        RestClientOptions options;
+        bool isPreviousMonth = navigationManager.Uri.Contains("PreviousMonth", StringComparison.OrdinalIgnoreCase);
+        string endpoint = isPreviousMonth ? "getHomescreenStatsPreviousMonth" : "getHomescreenStats";
+        string url = isPreviousMonth && !string.IsNullOrEmpty(SelectedMonthEnd) 
+            ? $"{endpoint}?UserID={UserID}&monthEnd={SelectedMonthEnd}"
+            : $"{endpoint}?UserID={UserID}";
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success || session.Value == null) return;
+        var request = new RestRequest(url, Method.Get);
+        request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            // CHECK for successful response before deserializing
+            if (response.IsSuccessful)
+            {
+                // Deserialize only on success
+                stats = JsonConvert.DeserializeObject<dto_ApplicationsHomeScreenStats>(response.Content);
+            }
+            else
+            {
+                // Set stats to null or a default object on failure 
+            }
+        }
+        catch
+        {
+        }
+    }
+
+}

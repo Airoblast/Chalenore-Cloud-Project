@@ -1,0 +1,160 @@
+﻿@page "/Clients"
+
+@using System.Security.Claims
+@using SMSWizard_Cloud.Components.Authentication
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<title>Clients</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Clients</MudText>
+
+
+<MudGrid Justify="Justify.FlexStart" Class="pa-3">
+
+    <MudItem xs="12" lg="12">
+        <MudDataGrid ServerData="LoadGridData"
+                     T="Client" RowStyleFunc="@((item, idx) => TblRowStyle(item, idx))" RowClick="OnRowClick" Striped=true Hover="true" @ref="_dataGrid">
+            <Columns>
+                <PropertyColumn Property="@(item => item.Acc)" Title="Account No" />
+                <PropertyColumn Property="@(item => item.Name)" Title="Name" />
+                <PropertyColumn Property="@(item => item.ID_No)" Title="ID No" />
+                <PropertyColumn Property="@(item => item.Cell)" Title="Cell No" />
+                <PropertyColumn Property="@(item => item.Employer)" Title="Employer" />
+                <PropertyColumn Property="@(item => item.SAccCode)" Title="Sales Person" />
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="Client" />
+            </PagerContent>
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">Search</MudText>
+
+                <EditForm Model="@model" OnValidSubmit="SearchText">
+                    <MudGrid>
+                        <MudItem>
+                            <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                                          AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="mt-0"></MudTextField>
+                            <MudSpacer />
+
+                        </MudItem>
+                        <MudItem>
+                            <MudButton ButtonType="MudBlazor.ButtonType.Submit" Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="SearchText"></MudButton>
+
+                        </MudItem>
+
+                    </MudGrid>
+
+                </EditForm>
+            </ToolBarContent>
+        </MudDataGrid>
+    </MudItem>
+   
+</MudGrid>
+
+@code {
+    private MudDataGrid<Client>? _dataGrid;
+    private GridDataRequestDto _requestDto = new();
+    private IEnumerable<Claim> claims = Enumerable.Empty<Claim>();
+    private string searchString;
+    Client model = new Client();
+    string selectedThing;
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 25; // The number of items per page
+    }
+    private string TblRowStyle(Client thing, int index)
+    {
+        if (thing.Acc == selectedThing)
+        {
+            return $"background: #eeeeee";
+        }
+        else
+        {
+            return "";
+        }
+    }
+
+    private async Task<GridData<Client>> LoadGridData(GridState<Client> state)
+    {
+        _requestDto.Page = state.Page;
+        _requestDto.PageSize = state.PageSize;
+
+
+        List<Clients> apiResponse = await GetWhatsApps();
+        GridData<Client> data = new();
+        // {
+            //     Items = apiResponse[0].Client,
+            //     TotalItems = apiResponse[0].TotalCount
+
+            // };
+        data.Items = apiResponse[0].Client;
+        data.TotalItems = apiResponse[0].TotalCount;
+
+        return data;
+    }
+
+    private async Task<List<Clients>> GetWhatsApps()
+    {
+        RestClientOptions options;
+        if (searchString == "")
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetClients?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetClients?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Search=" + searchString + "");
+
+        }
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new List<Clients>();
+            MyMsg = JsonConvert.DeserializeObject<List<Clients>>(response.Content);
+            return MyMsg;
+            //return await Task.FromResult(response.Content);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<Client> args)
+    {
+        model.Acc = args.Item.Acc;
+        model.ID_No = args.Item.ID_No;
+        model.Name = args.Item.Name;
+        model.Cell = args.Item.Cell;
+        model.Employer = args.Item.Employer;
+        model.SAccCode = args.Item.SAccCode;
+        selectedThing = args.Item.Acc;
+
+        navigationManager.NavigateTo($"/EditClient/" + selectedThing, true);
+        //selectedThing.WhatsAppID = args.Item.WhatsAppID;
+        // await js.InvokeVoidAsync("alert", "You Clicked on " + args.Item.Name);
+        // await ChanelStatus(args.Item.ChanelToken);
+
+        //YourViewMethod(args.Item);
+    }
+    private async Task SearchText()
+    {
+        GetWhatsApps();
+        await _dataGrid.ReloadServerData();
+    }
+
+
+}

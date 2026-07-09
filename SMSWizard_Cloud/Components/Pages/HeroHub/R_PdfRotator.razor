@@ -1,0 +1,294 @@
+@page "/rotate-pdf/{FileId:long}/{ApplicationId:long}"
+@using RestSharp
+@using Newtonsoft.Json
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using System.IO
+@using Syncfusion.Pdf
+@using Syncfusion.Pdf.Parsing
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+
+@inject NavigationManager navManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .btn-wizard-secondary {
+        background-color: white;
+        color: var(--color-primary-wizard);
+        border: 1px solid #e5e7eb;
+        transition: all 0.2s;
+    }
+
+    .btn-wizard-secondary:hover {
+        background-color: #f3f4f6;
+        transform: scale(1.02);
+    }
+
+    .btn-wizard-primary {
+        background-color: var(--color-accent-wizard);
+        color: var(--color-primary-wizard);
+        font-weight: 700;
+        border: none;
+        transition: all 0.2s;
+    }
+
+    .btn-wizard-primary:hover {
+        background-color: #e6c300;
+        transform: scale(1.05);
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-8 transform hover:scale-[1.01] transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-accent-wizard text-shadow-md mb-2">
+            Rotate PDF Pages
+        </h1>
+        <p class="text-center text-lg sm:text-xl font-light text-gray-300">
+            Rotate pages 90° clockwise and save changes.
+        </p>
+    </div>
+
+    <div class="max-w-7xl mx-auto mb-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+        <button @onclick="GoBack" class="btn-wizard-secondary px-6 py-2 rounded-lg text-lg font-semibold shadow-md flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Cancel / Back
+        </button>
+
+        <div class="flex items-center gap-4">
+            <button @onclick="ApplyAllRotationsTo90" class="btn-wizard-secondary px-6 py-2 rounded-lg text-lg font-semibold shadow-md">
+                Rotate All 90°
+            </button>
+            <button @onclick="SaveRotations" disabled="@isSaving" class="btn-wizard-primary px-8 py-2 rounded-lg text-lg shadow-md flex items-center gap-2">
+                @if (isSaving)
+                {
+                    <svg class="animate-spin h-5 w-5 text-blue-900" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>Saving...</span>
+                }
+                else
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                    </svg>
+                    <span>Save Changes</span>
+                }
+            </button>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto bg-white dark:bg-gray-800 rounded-xl shadow-md border border-gray-200 p-6 overflow-y-auto max-h-[80vh]">
+        <PdfThumbnailsContainer />
+    </div>
+</div>
+
+@code {
+    [Parameter] public long FileId { get; set; }
+    [Parameter] public long ApplicationId { get; set; }
+
+    private bool isSaving = false;
+    private UploadedFileDto? rotatingFile;
+    private Dictionary<int, int> pageRotations = new();
+    private DotNetObjectReference<R_PdfRotator>? dotnetRef;
+    private RestClient client;
+    private string AuthToken;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializeRestClient();
+        await LoadDocumentAsBase64();
+    }
+
+    private async Task InitializeRestClient()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navManager.NavigateTo("/account/login");
+            return;
+        }
+
+        AuthToken = session.Value.Token;
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        client = new RestClient(serverUrl);
+        client.AddDefaultHeader("Authorization", "Bearer " + AuthToken);
+    }
+
+    private async Task LoadDocumentAsBase64()
+    {
+        try
+        {
+            var request = new RestRequest($"/GetApplicationFiles/{ApplicationId}/files", Method.Get);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<List<UploadedFileDto>> additionalFiles =
+                    JsonConvert.DeserializeObject<ServiceResponse<List<UploadedFileDto>>>(response.Content);
+                if (additionalFiles.Data != null)
+                {
+                    var file = additionalFiles.Data.FirstOrDefault(f => f.FileId == FileId);
+                    if (file != null && !string.IsNullOrEmpty(file.URL))
+                    {
+                        rotatingFile = file;
+                        using (var httpClient = new HttpClient())
+                        {
+                            var fileBytes = await httpClient.GetByteArrayAsync(file.URL + "?t=" + DateTime.Now.Ticks);
+                            string base64 = Convert.ToBase64String(fileBytes);
+                            string dataUrl = "data:application/pdf;base64," + base64;
+                            
+                            dotnetRef = DotNetObjectReference.Create(this);
+                            await js.InvokeVoidAsync("renderPdfThumbnails", dataUrl, "pdf-thumbnails-container", dotnetRef);
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading PDF: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "Error loading document.");
+        }
+    }
+
+    [JSInvokable]
+    public void OnPagesLoaded(int count)
+    {
+        for (int i = 1; i <= count; i++)
+        {
+            pageRotations[i] = 0;
+        }
+    }
+
+    [JSInvokable]
+    public void UpdatePageRotation(int pageNum, int angle)
+    {
+        pageRotations[pageNum] = angle;
+    }
+
+    private async Task ApplyAllRotationsTo90()
+    {
+        if (rotatingFile == null) return;
+        
+        foreach (var pageNum in pageRotations.Keys.ToList())
+        {
+            pageRotations[pageNum] = 90;
+            await js.InvokeVoidAsync("eval", $"const select = document.getElementById('pdf-select-{pageNum}'); if (select) {{ select.value = 90; select.dispatchEvent(new Event('change')); }}");
+        }
+    }
+
+    private async Task SaveRotations()
+    {
+        if (rotatingFile == null || !pageRotations.Any(r => r.Value != 0))
+        {
+            await GoBack();
+            return;
+        }
+
+        isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            using var httpClient = new HttpClient();
+            var fileBytes = await httpClient.GetByteArrayAsync(rotatingFile.URL + "?t=" + DateTime.Now.Ticks);
+
+            byte[] modifiedBytes;
+            using (var memoryStream = new MemoryStream(fileBytes))
+            {
+                using (var loadedDocument = new PdfLoadedDocument(memoryStream))
+                {
+                    bool rotatedAny = false;
+                    foreach (var rotation in pageRotations)
+                    {
+                        int pageIndex = rotation.Key - 1;
+                        int angle = rotation.Value;
+                        if (angle == 0) continue;
+                        if (pageIndex >= 0 && pageIndex < loadedDocument.Pages.Count)
+                        {
+                            var page = loadedDocument.Pages[pageIndex] as PdfLoadedPage;
+                            if (page != null)
+                            {
+                                int currentRotationAngle = (int)page.Rotation * 90;
+                                int newRotationAngle = (currentRotationAngle + angle) % 360;
+                                
+                                page.Rotation = GetRotationAngle(newRotationAngle);
+                                rotatedAny = true;
+                            }
+                        }
+                    }
+
+                    if (rotatedAny)
+                    {
+                        using var outStream = new MemoryStream();
+                        loadedDocument.Save(outStream);
+                        modifiedBytes = outStream.ToArray();
+                    }
+                    else
+                    {
+                        modifiedBytes = fileBytes;
+                    }
+                }
+            }
+
+            var request = new RestRequest("api/Applications/UpdateApplicationFile", Method.Post);
+            request.AlwaysMultipartFormData = true;
+            request.AddParameter("fileId", rotatingFile.FileId.ToString());
+            request.AddParameter("ApplicationID", ApplicationId.ToString());
+            request.AddFile("file", modifiedBytes, rotatingFile.FileName, "application/pdf");
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Document rotated and updated successfully!");
+                await GoBack();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to save rotated document: " + response.ErrorMessage + " - " + response.Content);
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error saving rotations: " + ex.Message);
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private PdfPageRotateAngle GetRotationAngle(int angle)
+    {
+        angle = (angle % 360 + 360) % 360;
+        if (angle == 90) return PdfPageRotateAngle.RotateAngle90;
+        if (angle == 180) return PdfPageRotateAngle.RotateAngle180;
+        if (angle == 270) return PdfPageRotateAngle.RotateAngle270;
+        return PdfPageRotateAngle.RotateAngle0;
+    }
+
+    private async Task GoBack()
+    {
+        navManager.NavigateTo($"/upload-files/{ApplicationId}");
+    }
+}

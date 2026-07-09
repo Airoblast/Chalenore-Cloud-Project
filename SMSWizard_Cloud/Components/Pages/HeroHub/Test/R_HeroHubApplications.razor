@@ -1,0 +1,326 @@
+﻿@page "/Wizard/ViewApplicationstest/{Filter}"
+
+@using DevExpress.Blazor
+@using DevExpress.Data.Filtering
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using SharedModels.DTO
+
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            /* Wizard Theme Colors */
+            --color-primary-wizard: #004685; /* Deep Royal Blue */
+            --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        }
+
+        .bg-gradient-header {
+            /* Solid Deep Royal Blue header */
+            background-color: var(--color-primary-wizard); 
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5); /* For visibility */
+        }
+
+        .status-badge {
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 0.75rem;
+        }
+        
+        /* Using Yellow accent for in-progress statuses */
+        .status-badge-under-review {
+            background-color: var(--color-accent-wizard); /* Yellow */
+            color: #4B5563; /* Dark Gray text */
+        }
+
+        .status-badge-pending-documents {
+            background-color: #60a5fa; /* Blue (good contrast) */
+            color: #1e40af;
+        }
+
+        .status-badge-approved {
+            background-color: #4ade80;
+            color: #166534;
+        }
+        
+        /* Using Primary Blue for cancelled for better visibility */
+        .status-badge-cancelled {
+            background-color: #e87223; 
+            color: #166534;
+        }
+
+        .status-badge-declined {
+            background-color: #fca5a5;
+            color: #b91c1c;
+        }
+        
+        .header-caption {
+            color: #4B5563; /* Default gray text for table headers */
+        }
+    </style>
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Applications</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            View and manage all loan applications.
+        </p>
+    </div>
+    <div class="max-w-7xl mx-auto mb-6">
+        <div class="flex flex-col sm:flex-row gap-4">
+            <button @onclick="GoBack" class="btn-wizard-secondary px-4 py-2 rounded-lg text-lg font-semibold shadow-md transform hover:scale-105 transition-transform">
+                &larr; Back
+            </button>
+
+        </div>
+    </div>
+    <!-- DevExpress Grid for Application List -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden max-w-7xl mx-auto">
+        <DxGrid @ref="grid" Data="@InProgressApplications" AllowSort="true" AllowSelectRowByClick="true" FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always" ShowSearchBox="true">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(ApplicationStatusDto.CLientName)">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Client Name
+                        </span>
+                    </HeaderCaptionTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(ApplicationStatusDto.ApplicationID)">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Application ID
+                        </span>
+                    </HeaderCaptionTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(ApplicationStatusDto.DateApplyed)" DisplayFormat="d">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Submission Date
+                        </span>
+                    </HeaderCaptionTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(ApplicationStatusDto.Status)">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Status
+                        </span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (ApplicationStatusDto)context.DataItem;
+                            <span class="@GetStatusBadgeClass(app.Status)">
+                                @app.Status
+                            </span>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="@nameof(ApplicationStatusDto.ApplicationProgress)">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Application Progress
+                        </span>
+                    </HeaderCaptionTemplate>
+                </DxGridDataColumn>
+               
+
+                 <DxGridDataColumn FieldName="@nameof(ApplicationStatusDto.Status)"  MinWidth="220">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Reason and Notes
+                        </span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (ApplicationStatusDto)context.DataItem;
+                            <span >
+                                @app.Reason  @app.Notes
+                            </span>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+
+                <DxGridDataColumn FieldName="@nameof(ApplicationStatusDto.DealTotalValue)" DisplayFormat="C0">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Value
+                        </span>
+                    </HeaderCaptionTemplate>
+                </DxGridDataColumn>
+                <DxGridCommandColumn NewButtonVisible="false">
+                    <HeaderCaptionTemplate>
+                        <span class="px-6 py-3 text-left text-xs font-medium header-caption uppercase tracking-wider">
+                            Actions
+                        </span>
+                    </HeaderCaptionTemplate>
+                    <CellDisplayTemplate>
+                        @{
+                            var app = (ApplicationStatusDto)context.DataItem;
+                            if (app.Status == "Approved" || app.Status == "Declined" || app.Status == "Cancelled")
+                            {
+                                 <button @onclick="() => ViewLogs(app.ApplicationID)" class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-600 transition-colors duration-200">
+                                    View Logs
+                                </button>
+                            }
+                            else
+                            {
+                                <button @onclick="() => ViewDetails(app.ApplicationID)" class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-600 transition-colors duration-200">
+                                    View Details
+                                </button>
+                                <button @onclick="() => ViewNotes(app.ApplicationID)" class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-600 transition-colors duration-200">
+                                    View Notes
+                                </button>
+                                <button @onclick="() => ViewLogs(app.ApplicationID)" class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-600 transition-colors duration-200">
+                                    View Logs
+                                </button>
+                            }
+                           
+                        }
+                    </CellDisplayTemplate>
+                </DxGridCommandColumn>
+            </Columns>
+        </DxGrid>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string Filter { get; set; }
+
+    private List<ApplicationStatusDto> AllApplications { get; set; } = new List<ApplicationStatusDto>();
+    private List<ApplicationStatusDto> InProgressApplications { get; set; } = new List<ApplicationStatusDto>();
+    DxGrid? grid;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Placeholder data. In a real application, this would come from a database query.
+        clsGlobals _clG = new clsGlobals();
+        string UserID = await _clG.getLogedinUserEmail(authStateProvider);
+
+        // The Wizard Hub usually needs to see ALL applications, so we'll fetch them.
+        await GetStats(UserID);
+        
+        // In the office view, we default to showing ALL applications if no filter is specified.
+        if (Filter == "All" || string.IsNullOrEmpty(Filter) || Filter == "Test")
+        {
+            InProgressApplications = AllApplications
+            .OrderByDescending(o => o.DateApplyed)
+           .ToList();
+        }
+        else if(Filter == "InProgress" || Filter == "inprogress" )
+        {
+            InProgressApplications = AllApplications
+            .Where(app => app.Status == "Inprogress" || app.Status == "Awaiting Update" || app.Status == "Pending Documents")
+            .OrderBy(o => o.DateApplyed)
+                .ToList();
+        }
+        else if (Filter == "Approved" || Filter == "approved")
+        {
+            InProgressApplications = AllApplications
+            .Where(app => app.Status == "Approved")
+            .OrderByDescending(o => o.DateApplyed)
+                .ToList();
+        }
+        else if (Filter == "Declined" || Filter == "declined")
+        {
+            InProgressApplications = AllApplications
+            .Where(app => app.Status == "Declined")
+            .OrderByDescending(o => o.DateApplyed)
+                .ToList();
+        }
+        else if (Filter == "Cancelled" || Filter == "cancelled")
+        {
+            InProgressApplications = AllApplications
+            .Where(app => app.Status == "Cancelled")
+            .OrderByDescending(o => o.DateApplyed)
+                .ToList();
+        }
+    }
+    private async Task GoBack()
+    {
+        // Navigate to a higher-level dashboard. Change "/" if your dashboard is elsewhere.
+        //navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationId}");
+        await js.InvokeVoidAsync("history.back");
+    }
+    private async Task GetStats(string UserID)
+    {
+        // NOTE: In a real Wizard Hub application (In-Office), the API call here might be different, 
+        // possibly fetching ALL applications, not just those filtered by UserID. 
+        // For now, we reuse the existing endpoint structure.
+        
+        RestClientOptions options;
+
+        var request = new RestRequest($"GetApplicationStatusTest", Method.Get);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "");
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        var client = new RestClient(options);
+        try
+        {
+            
+            var response = await client.ExecuteAsync(request);
+            AllApplications = JsonConvert.DeserializeObject<List<ApplicationStatusDto>>(response.Content);
+            // var filterCriteria = new FunctionOperator(FunctionOperatorType.Contains, new OperandProperty("Status"), new OperandValue("InProgress"));
+            // // clsGlobalVar.CloseDialog = true;
+            // if (grid != null)
+            // {
+            //     grid.SetFieldFilterCriteria("Status", filterCriteria);
+            // }
+        }
+        catch
+        {
+
+        }
+    }
+
+    // This is a placeholder for a navigation method to a detailed view of an application.
+    private void ViewDetails(string appId)
+    {
+        //Console.WriteLine($"Navigating to details for Application ID: {appId}");
+        // In a real app, you would use NavigationManager here, e.g.,
+        navigationManager.NavigateTo($"/wizard/application-stepsTest/{appId}", true);
+    }
+
+    private void ViewNotes(string appId)
+    {
+        navigationManager.NavigateTo($"/Application-notes/{appId}", true);
+    }
+
+    private void ViewLogs(string appId)
+    {
+        navigationManager.NavigateTo($"/Application-logs/{appId}", true);
+    }
+
+    // Simple model to represent an application.
+   
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Inprogress" => "status-badge status-badge-under-review",
+            "Awaiting Update" => "status-badge status-badge-under-review",
+            "Pending Documents" => "status-badge status-badge-pending-documents",
+            "Approved" => "status-badge status-badge-approved",
+            "Cancelled" => "status-badge status-badge-cancelled",
+            "Declined" => "status-badge status-badge-declined",
+            _ => "status-badge",
+        };
+    }
+}

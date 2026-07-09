@@ -1,0 +1,382 @@
+﻿@page "/wizard/manage-employers"
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using DevExpress.Blazor
+@using System.ComponentModel.DataAnnotations
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject ISnackbar Snackbar
+@inject IConfiguration Configuration
+
+<title>Wizard - Employer Management</title>
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+    .bg-gradient-header { background-color: var(--color-primary-wizard); }
+    .header-title { color: var(--color-accent-wizard); text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5); }
+    .btn-wizard-primary { background-color: var(--color-primary-wizard); color: white; }
+    .btn-wizard-primary:hover { background-color: #00376b; }
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); z-index: 50; display: flex; justify-content: center; align-items: center; }
+    .modal-content { background-color: white; border-radius: 0.75rem; padding: 1.5rem; width: 90%; max-width: 900px; z-index: 60; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1); max-height: 90vh; overflow-y: auto; }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">EMPLOYER MANAGEMENT</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">Manage Organizations, Branches, and Contacts</p>
+    </div>
+
+    <div class="max-w-7xl mx-auto mb-6 space-y-6">
+        <div class="flex justify-end">
+            <button @onclick="OpenCreateEmployerModal" class="btn-wizard-primary px-6 py-3 rounded-lg text-lg font-bold shadow-lg transform hover:scale-105 transition-transform flex items-center gap-2">
+                + Add New Employer
+            </button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="flex justify-center items-center h-64"><div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div></div>
+        }
+        else
+        {
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <DxGrid Data="@Employers" PageSize="15" ShowFilterRow="true" CssClass="w-full">
+                    <Columns>
+                        <DxGridDataColumn FieldName="@nameof(EmployerDto.CompanyName)" Caption="Company Name" Width="250px">
+                            <CellDisplayTemplate><span class="font-bold text-slate-800 text-lg">@context.Value</span></CellDisplayTemplate>
+                        </DxGridDataColumn>
+                        <DxGridDataColumn FieldName="@nameof(EmployerDto.HeadOfficePhone)" Caption="Head Office Phone" Width="150px" />
+                        <DxGridDataColumn FieldName="@nameof(EmployerDto.HeadOfficeEmail)" Caption="Head Office Email" />
+                        <DxGridDataColumn FieldName="@nameof(EmployerDto.Branches)" Caption="Branches" Width="100px" AllowSort="false" AllowFilter="false">
+                            <CellDisplayTemplate>
+                                @{ var count = ((EmployerDto)context.DataItem).Branches?.Count ?? 0; }
+                                <span class="px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-bold">@count Branch@(count != 1 ? "es" : "")</span>
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+                        <DxGridCommandColumn Width="160px" Caption="Actions">
+                            <CellDisplayTemplate>
+                                @{ var emp = (EmployerDto)context.DataItem; }
+                                <div class="flex gap-2">
+                                    <button @onclick="() => OpenEditEmployerModal(emp)" class="text-blue-600 font-semibold text-sm">Edit</button>
+                                    <button @onclick="() => ConfirmDeleteEmployer(emp)" class="text-red-600 font-semibold text-sm">Delete</button>
+                                </div>
+                            </CellDisplayTemplate>
+                        </DxGridCommandColumn>
+                    </Columns>
+                    <DetailRowTemplate>
+                        @{ var employer = (EmployerDto)context.DataItem; }
+                        <div class="p-4 bg-gray-50 border-t border-b border-gray-200">
+                            <div class="flex justify-between items-center mb-3">
+                                <h4 class="text-lg font-bold text-gray-700">Branches for @employer.CompanyName</h4>
+                                <button @onclick="() => OpenCreateBranchModal(employer.EmployerID)" class="bg-white border border-gray-300 px-3 py-1 rounded text-sm font-semibold shadow-sm">+ Add Branch</button>
+                            </div>
+                            @if(employer.Branches != null && employer.Branches.Any())
+                            {
+                                <DxGrid Data="@employer.Branches" PageSize="5" ShowGroupPanel="false" CssClass="w-full bg-white shadow-sm rounded-lg">
+                                    <Columns>
+                                        <DxGridDataColumn FieldName="@nameof(EmployerBranchDto.BranchName)" Caption="Branch Name" Width="200px" />
+                                        <DxGridDataColumn FieldName="@nameof(EmployerBranchDto.AmplifinEmployerCode)" Caption="Amplifin Code" Width="150px">
+                                            <CellDisplayTemplate Context="branchCtx">
+                                                @if (!string.IsNullOrEmpty(branchCtx.Value?.ToString())) { <span class="font-mono text-purple-700 font-bold bg-purple-50 px-2 py-1 rounded">@branchCtx.Value</span> }
+                                                else { <span class="text-xs text-gray-400 italic">Pending</span> }
+                                            </CellDisplayTemplate>
+                                        </DxGridDataColumn>
+                                        <DxGridDataColumn FieldName="@nameof(EmployerBranchDto.Address_City)" Caption="City" Width="120px" />
+                                        <DxGridDataColumn FieldName="@nameof(EmployerBranchDto.HRContacts)" Caption="Contacts">
+                                            <CellDisplayTemplate Context="branchCtx">
+                                                 @{ var b = (EmployerBranchDto)branchCtx.DataItem; }
+                                                 <span class="text-xs bg-gray-100 px-2 py-1 rounded">@b.HRContacts.Count Contacts</span>
+                                            </CellDisplayTemplate>
+                                        </DxGridDataColumn>
+                                        <DxGridCommandColumn Width="140px">
+                                            <CellDisplayTemplate Context="branchCtx">
+                                                @{ var branch = (EmployerBranchDto)branchCtx.DataItem; }
+                                                <div class="flex gap-2">
+                                                    <button @onclick="() => OpenEditBranchModal(branch)" class="text-xs bg-gray-100 px-2 py-1 rounded">Edit</button>
+                                                    <button @onclick="() => ConfirmDeleteBranch(branch)" class="text-xs bg-red-50 text-red-600 px-2 py-1 rounded">Remove</button>
+                                                </div>
+                                            </CellDisplayTemplate>
+                                        </DxGridCommandColumn>
+                                    </Columns>
+                                </DxGrid>
+                            }
+                            else { <div class="text-center py-4 text-gray-500 italic bg-white rounded border border-dashed">No branches found.</div> }
+                        </div>
+                    </DetailRowTemplate>
+                </DxGrid>
+            </div>
+        }
+    </div>
+</div>
+
+@if (isEmployerModalVisible)
+{
+    <div class="modal-overlay" @onclick="CloseEmployerModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <EditForm Model="@currentEmployer" OnValidSubmit="HandleSaveEmployer">
+                <DataAnnotationsValidator />
+                <h3 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-2">@(currentEmployer.EmployerID == 0 ? "Add New Employer" : "Edit Employer")</h3>
+                <div class="space-y-4">
+                    <div><label class="block text-sm font-bold text-gray-700">Company Name</label><DxTextBox @bind-Text="currentEmployer.CompanyName" CssClass="w-full" /></div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="block text-sm font-bold text-gray-700">Head Office Phone</label><DxTextBox @bind-Text="currentEmployer.HeadOfficePhone" CssClass="w-full" /></div>
+                        <div><label class="block text-sm font-bold text-gray-700">Head Office Email</label><DxTextBox @bind-Text="currentEmployer.HeadOfficeEmail" CssClass="w-full" /></div>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 mt-8">
+                    <button type="button" @onclick="CloseEmployerModal" class="px-6 py-2 rounded-lg border border-gray-300 text-gray-700">Cancel</button>
+                    <button type="submit" class="btn-wizard-primary px-6 py-2 rounded-lg font-bold shadow-md">Save</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (isBranchModalVisible)
+{
+    <div class="modal-overlay" @onclick="CloseBranchModal">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <div class="flex justify-between items-center mb-6 border-b pb-2">
+                <h3 class="text-2xl font-bold text-gray-800">@(currentBranch.BranchID == 0 ? "Add New Branch" : "Edit Branch")</h3>
+                <button @onclick="CloseBranchModal" class="text-gray-500 hover:text-gray-700"><svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>
+            </div>
+
+            <EditForm Model="@currentBranch" OnValidSubmit="HandleSaveBranch">
+                <DataAnnotationsValidator />
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div class="space-y-4">
+                        <h4 class="text-sm font-bold text-blue-800 uppercase border-b border-blue-100 pb-1">Branch Details</h4>
+                        <div><label class="block text-sm font-medium text-gray-700">Branch Name</label><DxTextBox @bind-Text="currentBranch.BranchName" CssClass="w-full" /></div>
+                        @if(currentBranch.BranchID != 0) 
+                        {
+                            <div><label class="block text-sm font-medium text-gray-700">Amplifin Code</label><DxTextBox @bind-Text="currentBranch.AmplifinEmployerCode" ReadOnly="true" CssClass="w-full bg-gray-100" /></div>
+                        }
+                        <div><label class="block text-sm font-medium text-gray-700">General Phone</label><DxTextBox @bind-Text="currentBranch.GeneralBranchPhone" CssClass="w-full" /></div>
+                    </div>
+                    <div class="space-y-4">
+                        <h4 class="text-sm font-bold text-blue-800 uppercase border-b border-blue-100 pb-1">Physical Address</h4>
+                        <div><label class="block text-sm font-medium text-gray-700">Line 1</label><DxTextBox @bind-Text="currentBranch.Address_Line1" CssClass="w-full" /></div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-sm font-medium text-gray-700">City</label><DxTextBox @bind-Text="currentBranch.Address_City" CssClass="w-full" /></div>
+                            <div><label class="block text-sm font-medium text-gray-700">Code</label><DxTextBox @bind-Text="currentBranch.Address_PostalCode" CssClass="w-full" /></div>
+                        </div>
+                        <div><label class="block text-sm font-medium text-gray-700">Province</label><DxTextBox @bind-Text="currentBranch.Address_Province" CssClass="w-full" /></div>
+                    </div>
+                </div>
+
+                @if (currentBranch.BranchID != 0)
+                {
+                    <div class="bg-gray-50 p-4 rounded border border-gray-200 mb-6">
+                        <div class="flex justify-between items-center mb-2">
+                            <h4 class="text-sm font-bold text-blue-800 uppercase">HR Contacts</h4>
+                            <button type="button" @onclick="OpenAddContactModal" class="text-xs bg-blue-600 text-white px-3 py-1 rounded font-bold hover:bg-blue-700">+ Add Contact</button>
+                        </div>
+                        
+                        @if (currentBranch.HRContacts != null && currentBranch.HRContacts.Any())
+                        {
+                            <DxGrid Data="@currentBranch.HRContacts" PageSize="5" ShowGroupPanel="false" CssClass="w-full bg-white">
+                                <Columns>
+                                    <DxGridDataColumn FieldName="FullName" Caption="Name" />
+                                    <DxGridDataColumn FieldName="JobTitle" Caption="Role" Width="120px" />
+                                    <DxGridDataColumn FieldName="EmailAddress" Caption="Email" />
+                                    <DxGridDataColumn FieldName="PhoneNumber" Caption="Phone" Width="120px" />
+                                    <DxGridDataColumn FieldName="IsPrimary" Caption="Primary" Width="80px">
+                                        <CellDisplayTemplate Context="contactCtx">
+                                            @if((bool)contactCtx.Value) { <span class="text-green-600 font-bold">Yes</span> }
+                                        </CellDisplayTemplate>
+                                    </DxGridDataColumn>
+                                    <DxGridCommandColumn Width="120px">
+                                        <CellDisplayTemplate Context="contactCtx">
+                                            @{ var contact = (EmployerHRContactDto)contactCtx.DataItem; }
+                                            <button type="button" @onclick="() => OpenEditContactModal(contact)" class="text-blue-600 text-xs mr-2">Edit</button>
+                                            <button type="button" @onclick="() => ConfirmDeleteContact(contact)" class="text-red-600 text-xs">Del</button>
+                                        </CellDisplayTemplate>
+                                    </DxGridCommandColumn>
+                                </Columns>
+                            </DxGrid>
+                        }
+                        else
+                        {
+                            <div class="text-gray-400 text-sm italic">No contacts listed.</div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="bg-yellow-50 p-3 rounded text-sm text-yellow-700 mb-6">
+                        Save the branch first to add HR contacts.
+                    </div>
+                }
+
+                <div class="flex justify-end gap-3 pt-4 border-t">
+                    <button type="button" @onclick="CloseBranchModal" class="px-6 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Cancel</button>
+                    <button type="submit" class="btn-wizard-primary px-6 py-2 rounded-lg font-bold shadow-md">Save Branch</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@if (isContactModalVisible)
+{
+    <div class="modal-overlay" style="z-index: 70;">
+        <div class="modal-content" style="max-width: 500px;" @onclick:stopPropagation="true">
+            <h4 class="text-xl font-bold text-gray-800 mb-4">@(currentContact.ContactID == 0 ? "Add Contact" : "Edit Contact")</h4>
+            <EditForm Model="@currentContact" OnValidSubmit="HandleSaveContact">
+                <DataAnnotationsValidator />
+                <div class="space-y-3">
+                    <div><label class="block text-sm font-medium">Full Name</label><DxTextBox @bind-Text="currentContact.FullName" CssClass="w-full" /></div>
+                    <div><label class="block text-sm font-medium">Job Title</label><DxTextBox @bind-Text="currentContact.JobTitle" CssClass="w-full" /></div>
+                    <div><label class="block text-sm font-medium">Email</label><DxTextBox @bind-Text="currentContact.EmailAddress" CssClass="w-full" /></div>
+                    <div><label class="block text-sm font-medium">Phone</label><DxTextBox @bind-Text="currentContact.PhoneNumber" CssClass="w-full" /></div>
+                    <div class="flex items-center mt-2">
+                        <DxCheckBox @bind-Checked="currentContact.IsPrimary" />
+                        <span class="ml-2 text-sm text-gray-700">Is Primary Contact?</span>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3 mt-6">
+                    <button type="button" @onclick="CloseContactModal" class="px-4 py-2 rounded border border-gray-300">Cancel</button>
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded font-bold">Save Contact</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    // ... [Previous State Code for Employers/Branches] ...
+    private bool isLoading = true;
+    private List<EmployerDto> Employers = new();
+    private bool isEmployerModalVisible = false;
+    private EmployerDto currentEmployer = new();
+    private bool isBranchModalVisible = false;
+    private EmployerBranchDto currentBranch = new();
+    
+    // NEW: Contact State
+    private bool isContactModalVisible = false;
+    private EmployerHRContactDto currentContact = new();
+
+    private RestClient client;
+    private LoginResponceModel sessionState;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // ... [Same Init Logic] ...
+        try {
+             var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!session.Success) { navigationManager.NavigateTo("/account/login"); return; }
+            sessionState = session.Value;
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            client = new RestClient(new RestClientOptions(serverUrl));
+            client.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            client.AddDefaultHeader("accept", "application/json");
+            await LoadData();
+        } catch {} finally { isLoading = false; }
+    }
+
+    private async Task LoadData()
+    {
+        // ... [Same Load Logic] ...
+        var request = new RestRequest("/Employer/GetAllEmployers", Method.Get);
+        var response = await client.ExecuteAsync(request);
+        if(response.IsSuccessful && response.Content != null) {
+            var apiResponse = JsonConvert.DeserializeObject<ServiceResponse<IEnumerable<EmployerDto>>>(response.Content);
+            Employers = apiResponse?.Data?.ToList() ?? new List<EmployerDto>();
+        }
+    }
+
+    // ... [Employer CRUD Methods - Same as before] ...
+    private void OpenCreateEmployerModal() { currentEmployer = new EmployerDto { IsActive = true }; isEmployerModalVisible = true; }
+    private void OpenEditEmployerModal(EmployerDto emp) { currentEmployer = JsonConvert.DeserializeObject<EmployerDto>(JsonConvert.SerializeObject(emp)); isEmployerModalVisible = true; }
+    private void CloseEmployerModal() => isEmployerModalVisible = false;
+    private async Task HandleSaveEmployer() {
+        var req = currentEmployer.EmployerID == 0 ? new RestRequest("/Employer/CreateEmployer", Method.Post) : new RestRequest("/Employer/UpdateEmployer", Method.Put);
+        req.AddJsonBody(currentEmployer);
+        await client.ExecuteAsync(req);
+        CloseEmployerModal(); await LoadData();
+    }
+    private async Task ConfirmDeleteEmployer(EmployerDto emp) {
+        if(await js.InvokeAsync<bool>("confirm", "Delete employer?")) {
+            await client.ExecuteAsync(new RestRequest($"/Employer/DeleteEmployer/{emp.EmployerID}", Method.Delete));
+            await LoadData();
+        }
+    }
+
+    // ... [Branch CRUD Methods] ...
+    private void OpenCreateBranchModal(int employerId) { currentBranch = new EmployerBranchDto { EmployerID = employerId }; isBranchModalVisible = true; }
+    private void OpenEditBranchModal(EmployerBranchDto branch) { currentBranch = JsonConvert.DeserializeObject<EmployerBranchDto>(JsonConvert.SerializeObject(branch)); isBranchModalVisible = true; }
+    private void CloseBranchModal() => isBranchModalVisible = false;
+    private async Task HandleSaveBranch() {
+        var req = currentBranch.BranchID == 0 ? new RestRequest("/Employer/CreateBranch", Method.Post) : new RestRequest("/Employer/UpdateBranch", Method.Put);
+        req.AddJsonBody(currentBranch);
+       var result =  await client.ExecuteAsync(req);
+        CloseBranchModal(); await LoadData();
+    }
+    private async Task ConfirmDeleteBranch(EmployerBranchDto branch) {
+        if(await js.InvokeAsync<bool>("confirm", "Delete branch?")) {
+            await client.ExecuteAsync(new RestRequest($"/Employer/DeleteBranch/{branch.BranchID}", Method.Delete));
+            await LoadData();
+        }
+    }
+
+    // --- NEW: CONTACT CRUD ---
+    private void OpenAddContactModal() {
+        currentContact = new EmployerHRContactDto { BranchID = currentBranch.BranchID };
+        isContactModalVisible = true;
+    }
+    private void OpenEditContactModal(EmployerHRContactDto contact) {
+        currentContact = JsonConvert.DeserializeObject<EmployerHRContactDto>(JsonConvert.SerializeObject(contact));
+        isContactModalVisible = true;
+    }
+    private void CloseContactModal() => isContactModalVisible = false;
+
+    private async Task HandleSaveContact()
+    {
+        if(string.IsNullOrEmpty(currentContact.FullName)) { Snackbar.Add("Name required", Severity.Warning); return; }
+        
+        var req = currentContact.ContactID == 0 
+            ? new RestRequest("/Employer/CreateContact", Method.Post) 
+            : new RestRequest("/Employer/UpdateContact", Method.Put);
+        req.AddJsonBody(currentContact);
+        string output = JsonConvert.SerializeObject(currentContact,
+         Newtonsoft.Json.Formatting.None,
+                         new JsonSerializerSettings
+                         {
+                             NullValueHandling = NullValueHandling.Ignore
+                         });
+        var res = await client.ExecuteAsync(req);
+        if(res.IsSuccessful) {
+            Snackbar.Add("Contact saved", Severity.Success);
+            CloseContactModal();
+            // Refresh local data to show new contact immediately without full reload if desired, 
+            // or just reload main data to be safe:
+            await LoadData(); 
+            // We also need to re-find the current branch in the refreshed data to update the modal list
+            var refreshedBranch = Employers.SelectMany(e => e.Branches).FirstOrDefault(b => b.BranchID == currentBranch.BranchID);
+            if(refreshedBranch != null) currentBranch = refreshedBranch;
+        } else {
+             Snackbar.Add("Failed to save contact", Severity.Error);
+        }
+    }
+
+    private async Task ConfirmDeleteContact(EmployerHRContactDto contact)
+    {
+        if(await js.InvokeAsync<bool>("confirm", "Delete this contact?")) {
+            await client.ExecuteAsync(new RestRequest($"/Employer/DeleteContact/{contact.ContactID}", Method.Delete));
+            await LoadData();
+            var refreshedBranch = Employers.SelectMany(e => e.Branches).FirstOrDefault(b => b.BranchID == currentBranch.BranchID);
+            if(refreshedBranch != null) currentBranch = refreshedBranch;
+        }
+    }
+}

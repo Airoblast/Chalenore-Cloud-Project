@@ -1,0 +1,141 @@
+@using DevExpress.Blazor
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SMSWizard_Cloud.Components.Scripts
+
+@inject IConfiguration Configuration
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+
+
+
+@* Using DxPopup instead of DxModal to avoid namespace issues *@
+<DxPopup @bind-Visible="@Visible"
+         HeaderText="Reinstate Declined/Cancelled Application"
+         ShowFooter="true"
+         MinWidth="400px">
+    <BodyTemplate>
+        <div class="p-4">
+            @if (Loading)
+            {
+                <div class="flex justify-center p-4">
+                    <DxLoadingPanel Visible="true" IsModal="false" Text="Fetching Application Data..." />
+                </div>
+            }
+            else if (AppData != null)
+            {
+                <div class="grid grid-cols-1 gap-4">
+                    <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                        <p class="text-sm font-semibold text-blue-800">Application: @AppData.ApplicationID - @AppData.Firstname1 @AppData.Surname</p>
+                        <p class="text-xs text-blue-600">Current Reason: @AppData.Reason</p>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Current Monthly Salary</label>
+                            @* Convert double? to decimal for display *@
+                            <DxSpinEdit Value="@((decimal)(AppData.Nettsalary ?? 0))" ReadOnly="true" DisplayFormat="C2" />
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">New Additional Income (R)</label>
+                            <DxSpinEdit @bind-Value="@NewAdditionalIncome"
+                                        DisplayFormat="C2" />
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Reinstatement Notes</label>
+                            <DxMemo @bind-Text="@ReinstateNotes" Rows="3" />
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </BodyTemplate>
+    <FooterTemplate>
+        <DxButton Text="Cancel" RenderStyle="ButtonRenderStyle.Secondary" Click="@(() => VisibleChanged.InvokeAsync(false))" />
+        <DxButton Text="Process Reinstatement"
+                  RenderStyle="ButtonRenderStyle.Success"
+                  Enabled="@(!Processing && !string.IsNullOrEmpty(ReinstateNotes))"
+                  Click="@HandleReinstate" />
+    </FooterTemplate>
+</DxPopup>
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public EventCallback<bool> VisibleChanged { get; set; }
+    [Parameter] public string ApplicationID { get; set; }
+    [Parameter] public string Token { get; set; }
+    [Parameter] public EventCallback OnSuccess { get; set; }
+
+    private AdditionalInfoFormDto AppData;
+    private bool Loading = true;
+    private bool Processing = false;
+    private decimal NewAdditionalIncome;
+    private string ReinstateNotes = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Visible && !string.IsNullOrEmpty(ApplicationID))
+        {
+            await LoadApplicationData();
+        }
+    }
+
+    private async Task LoadApplicationData()
+    {
+        Loading = true;
+        try
+        {
+            var client = new RestClient(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+            var request = new RestRequest($"Applications/GetApplicationDetails", Method.Get);
+            request.AddQueryParameter("applicationId", ApplicationID);
+            request.AddHeader("Authorization", $"Bearer {Token}");
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                AppData = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+
+                // Fix: Manual parsing of string to decimal
+                if (AppData != null && decimal.TryParse(AppData.AdditionalIncome, out decimal val))
+                {
+                    NewAdditionalIncome = val;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error: " + ex.Message);
+        }
+        finally { Loading = false; }
+    }
+
+    private async Task HandleReinstate()
+    {
+        Processing = true;
+        try
+        {
+            clsGlobals _clG = new clsGlobals();
+            string userEmail = await _clG.getLogedinUserEmail(authStateProvider);
+
+            var client = new RestClient(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+            var request = new RestRequest("ReinstateApplication", Method.Post);
+            request.AddHeader("Authorization", $"Bearer {Token}");
+            request.AddQueryParameter("applicationId", ApplicationID);
+            request.AddQueryParameter("additionalIncome", NewAdditionalIncome.ToString());
+            request.AddQueryParameter("notes", ReinstateNotes);
+            request.AddQueryParameter("userId", userEmail);
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await OnSuccess.InvokeAsync();
+                await VisibleChanged.InvokeAsync(false);
+            }
+        }
+        catch (Exception ex) { await js.InvokeVoidAsync("alert", ex.Message); }
+        finally { Processing = false; }
+    }
+}

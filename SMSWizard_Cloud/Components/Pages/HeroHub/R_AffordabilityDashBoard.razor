@@ -1,0 +1,342 @@
+﻿@page "/affordability1/{ApplicationId:int}"
+
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.DTO
+
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<title>Wizard - Affordability Dashboard</title>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            /* Wizard Theme Colors */
+            --color-primary-wizard: #004685; /* Deep Royal Blue */
+            --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Custom colors for Affordability status */
+        .card-green {
+            background-color: #f0fdf4;
+            border-left: 5px solid #10b981;
+        }
+        /* Light Green/Emerald */
+        .card-blue {
+            background-color: #eff6ff;
+            border-left: 5px solid #3b82f6;
+        }
+        /* Light Blue/Primary */
+        .card-yellow {
+            background-color: #fffbeb;
+            border-left: 5px solid #f59e0b;
+        }
+        /* Light Yellow/Amber */
+        .card-red {
+            background-color: #fef2f2;
+            border-left: 5px solid #ef4444;
+        }
+        /* Light Red/Danger */
+
+        .metric-label {
+            font-size: 0.875rem; /* sm */
+            color: #4b5563; /* Gray 600 */
+        }
+
+        .metric-value {
+            font-size: 1.5rem; /* 2xl */
+            font-weight: 700;
+        }
+
+        /* Specific styles for the score card */
+        .score-card {
+            background-color: white;
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+
+        .score-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 1rem;
+            margin-bottom: 1rem;
+        }
+
+        .reason-list {
+            list-style-type: none;
+            padding-left: 0;
+            margin-top: 0.5rem;
+        }
+
+            .reason-list li {
+                padding: 0.25rem 0;
+                color: #ef4444; /* Red 500 */
+                font-size: 0.875rem;
+            }
+    </style>
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Affordability Dashboard</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Comprehensive financial analysis for Application ID: **@ApplicationId**
+        </p>
+    </div>
+
+    @if (isLoading)
+    {
+        <p class="text-center text-gray-600 dark:text-gray-400">Loading affordability metrics...</p>
+    }
+    else if (dashboard == null)
+    {
+        <p class="text-center text-red-500">Error loading data. Please check the API connection or Application ID.</p>
+    }
+    else
+    {
+        <!-- Credit Bureau Metrics -->
+        <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-4 max-w-7xl mx-auto">Credit Bureau Summary</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 mb-12 max-w-7xl mx-auto">
+
+            <div class="bg-white rounded-xl shadow-lg p-5 card-blue transform hover:scale-105 transition-transform duration-300">
+                <p class="metric-label">Open Accounts</p>
+                <p class="metric-value text-blue-600">@dashboard.TotalNumberOfOpenAccounts</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-5 card-green transform hover:scale-105 transition-transform duration-300">
+                <p class="metric-label">Total Monthly Installments</p>
+                <p class="metric-value text-green-600">@dashboard.TotalInstallmentsAmount.ToString("C0")</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-5 card-red transform hover:scale-105 transition-transform duration-300">
+                <p class="metric-label">Accounts in Arrears</p>
+                <p class="metric-value text-red-600">@dashboard.TotalAccountsInArrears</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-5 card-yellow transform hover:scale-105 transition-transform duration-300">
+                <p class="metric-label">Number of Accounts Missed Payments</p>
+                <p class="metric-value text-yellow-600">@dashboard.AccountsWithAnyMissedPayments</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-lg p-5 card-red transform hover:scale-105 transition-transform duration-300">
+                <p class="metric-label">Max Missed Payments</p>
+                <p class="metric-value text-red-600">@dashboard.MaxMissedPaymentsInPortfolio</p>
+            </div>
+
+        </div>
+
+        <!-- Income & Expense Analysis -->
+        <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-4 max-w-7xl mx-auto">Income & Expense Analysis (3 Months)</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12 max-w-7xl mx-auto">
+
+            <!-- Salary Metrics -->
+            <div class="bg-white rounded-xl shadow-lg p-6 card-green">
+                <h3 class="text-xl font-semibold text-gray-800 mb-4">Salary Income</h3>
+                <div class="space-y-3">
+                    <p><span class="metric-label block"># Payments Found:</span> <span class="text-lg font-medium">@dashboard.NumberOfSalaryPayments</span></p>
+                    <p><span class="metric-label block">Total Salary Paid:</span> <span class="text-xl font-bold text-green-700">@dashboard.TotalSalaryPaymentsAmount.ToString("C0")</span></p>
+                    <p><span class="metric-label block">Avg. Monthly Salary:</span> <span class="text-lg font-medium">@dashboard.AverageSalaryPaymentAmount.ToString("C0")</span></p>
+                </div>
+            </div>
+
+            <!-- Other Income Metrics -->
+            <div class="bg-white rounded-xl shadow-lg p-6 card-yellow">
+                <h3 class="text-xl font-semibold text-gray-800 mb-4">Other Income</h3>
+                <div class="space-y-3">
+                    <p><span class="metric-label block"># Payments Found:</span> <span class="text-lg font-medium">@dashboard.NumberOfOtherIncome</span></p>
+                    <p><span class="metric-label block">Total Other Income:</span> <span class="text-xl font-bold text-yellow-700">@dashboard.TotalOtherIncomeAmount.ToString("C0")</span></p>
+                    <p><span class="metric-label block">Avg. Monthly Other Income:</span> <span class="text-lg font-medium">@dashboard.AverageOtherIncomeAmount.ToString("C0")</span></p>
+                </div>
+            </div>
+
+            <!-- Debit Order Metrics -->
+            <div class="bg-white rounded-xl shadow-lg p-6 card-red">
+                <h3 class="text-xl font-semibold text-gray-800 mb-4">Debit Order / Expenses</h3>
+                <div class="space-y-3">
+                    <p><span class="metric-label block"># Debit Orders Found:</span> <span class="text-lg font-medium">@dashboard.NumberOfDebitOrder</span></p>
+                    <p><span class="metric-label block">Total Debit Orders:</span> <span class="text-xl font-bold text-red-700">@dashboard.TotalDebitOrderAmount.ToString("C0")</span></p>
+                    <p><span class="metric-label block">Avg. Monthly Debit Orders:</span> <span class="text-lg font-medium">@dashboard.AverageDebitOrderAmountPerMonth.ToString("C0")</span></p>
+                </div>
+            </div>
+        </div>
+
+       
+        <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-4 max-w-7xl mx-auto">Credit Score and Risk</h2>
+        <div class="bg-white rounded-xl shadow-lg p-6 max-w-7xl mx-auto border border-gray-200">
+
+            <div class="lg:col-span-1 score-card">
+                <h3 class="text-lg font-semibold text-gray-700 mb-4">CompuScore (CT)</h3>
+                <div class="score-container">
+                    <div>
+                        <p class="text-sm font-medium text-gray-500">Risk Type</p>
+                        <span class="text-xl font-bold @(dashboard.RiskType == "LOW RISK" ? "text-green-600" : "text-red-600")">@dashboard.RiskType</span>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-sm font-medium text-gray-500">Score</p>
+                        <span class="text-4xl font-extrabold @(dashboard.Score > 600 ? "text-green-600" : "text-red-600")">@dashboard.Score</span>
+                    </div>
+                </div>
+
+                <h4 class="text-md font-medium text-gray-700 mb-2">Top Decline Reasons:</h4>
+                <ul class="reason-list">
+                    @if (!string.IsNullOrWhiteSpace(dashboard.DeclineReason1))
+                    {
+                        <li>• @dashboard.DeclineReason1</li>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(dashboard.DeclineReason2))
+                    {
+                        <li>• @dashboard.DeclineReason2</li>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(dashboard.DeclineReason3))
+                    {
+                        <li>• @dashboard.DeclineReason3</li>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(dashboard.DeclineReason4))
+                    {
+                        <li>• @dashboard.DeclineReason4</li>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(dashboard.DeclineReason5))
+                    {
+                        <li>• @dashboard.DeclineReason5</li>
+                    }
+                    @if (string.IsNullOrWhiteSpace(dashboard.DeclineReason1))
+                    {
+                        <li class="text-green-600">• No major decline reasons reported.</li>
+                    }
+                </ul>
+            </div>
+
+        </div>
+        <!-- Report Summary Section -->
+        <h2 class="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-4 max-w-7xl mx-auto">Credit Report Summary Metrics</h2>
+        <div class="bg-white rounded-xl shadow-lg p-6 max-w-7xl mx-auto border border-gray-200">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">Worst Months Arrears (CCA)</p>
+                    <p class="text-xl font-bold text-red-600">@dashboard.CCAWorstMonthsArrears</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">Active Accounts (CCA)</p>
+                    <p class="text-xl font-bold text-blue-600">@dashboard.CCAActiveAccounts</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">Balance Exposure (CCA)</p>
+                    <p class="text-xl font-bold text-gray-700">@dashboard.CCABalanceExposure.ToString("C0")</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">Monthly Installment (CCA)</p>
+                    <p class="text-xl font-bold text-gray-700">@dashboard.CCAMonthlyInstallment.ToString("C0")</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">Cumulative Arrears (CCA)</p>
+                    <p class="text-xl font-bold text-red-600">@dashboard.CCACumulativeArrears.ToString("C0")</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">Highest Judgement</p>
+                    <p class="text-xl font-bold text-red-600">@dashboard.HighestJudgement.ToString("C0")</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">12M Enquiries by Client</p>
+                    <p class="text-xl font-bold text-blue-600">@dashboard.CCA12MEnquiriesByClient</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">12M Positive Loans</p>
+                    <p class="text-xl font-bold text-green-600">@dashboard.CCA12MPositiveLoans</p>
+                </div>
+
+                <div class="p-3 border rounded-lg bg-gray-50">
+                    <p class="metric-label">12M Highest Months in Arrears</p>
+                    <p class="text-xl font-bold text-red-600">@dashboard.CCA12MHighestMonthsInArrears</p>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+
+@code {
+    [Parameter]
+    public int ApplicationId { get; set; }
+
+    private AffordabilityDashboardDto dashboard;
+    private bool isLoading = true;
+
+    // Assuming your Application ID is decimal in some contexts, we use int from the route parameter here
+    // but the API call will use it as an int.
+
+    protected override async Task OnInitializedAsync()
+    {
+        await GetAffordabilityData();
+    }
+
+    private async Task GetAffordabilityData()
+    {
+        isLoading = true;
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                // Handle unauthenticated state, e.g., navigate to login
+                navigationManager.NavigateTo("/account/login");
+                return;
+            }
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            RestClientOptions options = new RestClientOptions(serverUrl + "");
+            var request = new RestRequest($"/GetAffordabilityDashboard/{ApplicationId}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var client = new RestClient(options);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                // Deserialize directly to the DTO
+                dashboard = JsonConvert.DeserializeObject<AffordabilityDashboardDto>(response.Content);
+            }
+            else
+            {
+                // Log or handle API error (e.g., dashboard remains null, triggering error display)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.Content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Fetch Exception: {ex.Message}");
+            // dashboard remains null
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

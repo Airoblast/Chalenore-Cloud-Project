@@ -1,0 +1,646 @@
+@page "/upload-files/{ApplicationID:long}"
+
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.AspNetCore.Components.Web
+@using MudBlazor
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+@using System.Threading.Tasks
+@using SMSWizard_Cloud.Components.Scripts
+@using SharedModels.DTO
+@using Syncfusion.Pdf
+@using Syncfusion.Pdf.Parsing
+
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        /* Solid Blue Header */
+        background-color: var(--color-primary-wizard);
+    }
+
+    .status-badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-weight: 600;
+        font-size: 0.75rem;
+    }
+
+    /* Style for the input file button to match theme */
+    .file-input-custom .file-input-button {
+        background-color: var(--color-primary-wizard);
+        color: var(--color-accent-wizard);
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto">
+        <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-center text-accent-wizard text-shadow-md mb-2">Upload Required Files</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-gray-300">
+            Upload and manage all required documents for the application ID: @ApplicationID
+        </p>
+    </div>
+    <div class="max-w-7xl mx-auto mb-6">
+        <div class="flex flex-col sm:flex-row gap-4">
+            <button @onclick="GoBack" class="btn-wizard-secondary px-4 py-2 rounded-lg text-lg font-semibold shadow-md transform hover:scale-105 transition-transform">
+                &larr; Back to Application Status
+            </button>
+
+        </div>
+    </div>
+    
+    @if (canUpload)
+    {
+        <!-- Upload Form Section -->
+        <div class="max-w-7xl mx-auto bg-white dark:bg-gray-800 rounded-xl shadow-md border border-gray-200 overflow-hidden p-6 mb-8">
+            <h2 class="text-xl font-bold text-gray-800 dark:text-white mb-6 flex items-center gap-2">
+                <span class="p-2 bg-blue-100 dark:bg-blue-900 rounded-lg text-blue-600">📤</span>
+                Add New Document
+            </h2>
+
+            <div class="space-y-6">
+                <!-- Document Type Input (Free Text) -->
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-2 ml-1">Document Name / Type</label>
+                    <input type="text"
+                           @bind="selectedDocumentType"
+                           placeholder="Type what this file is (e.g. Bank Statements, Pay Slip, ID Document, etc.)..."
+                           class="w-full p-2.5 rounded-xl border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+
+                <!-- File Selection Area -->
+                <div class="relative p-6 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl text-center hover:border-blue-400 transition-colors">
+                    <InputFile OnChange="LoadFiles" id="mobile-file-upload" class="hidden" />
+                    <label for="mobile-file-upload" class="cursor-pointer block">
+                        <div class="text-3xl mb-2">📄</div>
+                        <span class="text-sm font-medium text-blue-600 dark:text-blue-400">
+                            @(selectedFile != null ? selectedFile.Name : "Click or tap to choose a file")
+                        </span>
+                    </label>
+                </div>
+
+                @if (selectedFile != null)
+                {
+                    <button @onclick="SubmitImg" disabled="@isLoading"
+                            class="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50">
+                        @if (isLoading)
+                        {
+                            <svg class="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span>Uploading...</span>
+                        }
+                        else
+                        {
+                            <span>Confirm Upload</span>
+                        }
+                    </button>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Uploaded Files List (Card Layout) -->
+    <div class="max-w-7xl mx-auto space-y-6">
+        <h2 class="text-2xl font-semibold text-gray-800 dark:text-white px-2 mb-4 border-b-2 border-gray-200 pb-2">Uploaded Files</h2>
+
+        @if (UploadedFiles != null && UploadedFiles.Any())
+        {
+            @foreach (var file in UploadedFiles)
+            {
+                <div class="bg-white dark:bg-gray-800 rounded-xl shadow-md border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow duration-300">
+                    <!-- Top Section: File Details & Actions -->
+                    <div class="p-6">
+                        <div class="flex flex-col md:flex-row justify-between items-start gap-4">
+                            
+                            <!-- Left: File Metadata -->
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-3 mb-2">
+                                    <span class="px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-full bg-blue-100 text-blue-800">
+                                        @file.DocumentType
+                                    </span>
+                                    <span class="text-xs text-gray-500 dark:text-gray-400 flex items-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                        </svg>
+                                        @file.DateUploaded.ToString("yyyy-MM-dd HH:mm")
+                                    </span>
+                                </div>
+                                <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-1 break-all">
+                                    @file.FileName
+                                </h3>
+                            </div>
+
+                            <!-- Right: Action Buttons -->
+                            <div class="flex flex-wrap items-center gap-2 shrink-0 mt-2 md:mt-0">
+                                @if (isAdmin)
+                                {
+                                    <button @onclick="() => ClearError(file.FileId)" class="inline-flex items-center px-4 py-2 bg-yellow-50 text-yellow-700 text-sm font-semibold rounded-lg hover:bg-yellow-100 transition-colors border border-yellow-200">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                        Override Error
+                                    </button>
+                                }
+                                <a href="@file.URL" target="_blank" class="inline-flex items-center px-4 py-2 bg-gray-100 text-blue-700 text-sm font-semibold rounded-lg hover:bg-blue-50 transition-colors border border-gray-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                    </svg>
+                                    View
+                                </a>
+
+                                @if (file.URL.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <button @onclick="() => NavigateToEditor(file.FileId)" class="inline-flex items-center px-4 py-2 bg-yellow-50 text-yellow-700 text-sm font-semibold rounded-lg hover:bg-yellow-100 transition-colors border border-yellow-200">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                        Edit
+                                    </button>
+                                    <button @onclick="() => OpenRotationDialog(file)" class="inline-flex items-center px-4 py-2 bg-indigo-50 text-indigo-700 text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors border border-indigo-200">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                        </svg>
+                                        Rotate Pages
+                                    </button>
+                                }
+                                <button @onclick="() => ResubmitOCR(file.FileId)" class="inline-flex items-center px-4 py-2 bg-green-50 text-green-700 text-sm font-semibold rounded-lg hover:bg-green-100 transition-colors border border-green-200">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                    </svg>
+                                    Resubmit OCR
+                                </button>
+                                @if (!IsRestrictedFile(file.FileName, file.DocumentType))
+                                {
+                                    <button @onclick="() => DeleteFile(file.FileId)" class="inline-flex items-center px-4 py-2 bg-red-50 text-red-700 text-sm font-semibold rounded-lg hover:bg-red-100 transition-colors border border-red-200">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                        Delete
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bottom Section: Messages Grid -->
+                    @if (!string.IsNullOrEmpty(file.ErrorMessage) || !string.IsNullOrEmpty(file.AiMessage))
+                    {
+                        <div class="grid grid-cols-1 md:grid-cols-2 border-t border-gray-200 divide-y md:divide-y-0 md:divide-x divide-gray-200">
+                            
+                            <!-- AI Message Section -->
+                            <div class="p-4 bg-blue-50">
+                                <div class="flex items-start gap-3">
+                                    <div class="shrink-0 mt-1">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                        </svg>
+                                    </div>
+                                    <div class="flex-1">
+                                        <h4 class="text-sm font-bold uppercase tracking-wide mb-1 text-blue-800">
+                                            AI Analysis
+                                        </h4>
+                                        @if (!string.IsNullOrEmpty(file.AiMessage))
+                                        {
+                                            <p class="text-sm text-blue-900 whitespace-pre-wrap leading-relaxed">@file.AiMessage</p>
+                                        }
+                                        else
+                                        {
+                                            <p class="text-sm text-gray-500 italic">No AI analysis available.</p>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Error Message Section -->
+                            <div class="p-4 bg-red-50">
+                                <div class="flex items-start gap-3">
+                                    <div class="shrink-0 mt-1">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                        </svg>
+                                    </div>
+                                    <div class="flex-1">
+                                        <h4 class="text-sm font-bold uppercase tracking-wide mb-1 text-red-800">
+                                            Errors / Alerts
+                                        </h4>
+                                        @if(!string.IsNullOrEmpty(file.ErrorMessage))
+                                        {
+                                            <p class="text-sm text-red-900 whitespace-pre-wrap leading-relaxed">@file.ErrorMessage</p>
+                                        }
+                                        else
+                                        {
+                                            <p class="text-sm text-gray-500 italic">No errors detected.</p>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <div class="text-center py-12 bg-white rounded-xl border border-dashed border-gray-300">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto text-gray-400 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+                <p class="text-gray-500 text-lg">No files uploaded yet.</p>
+            </div>
+        }
+    </div>
+
+</div>
+
+@code {
+    [Parameter]
+    public long? ApplicationID { get; set; }
+
+    private List<string> DocumentTypes = new() { "Bank Statements", "ID Document", "Pay Slips", "Selfie With ID" };
+    private string? selectedDocumentType;
+    private List<UploadedFileDto> UploadedFiles = new();
+    private DxUpload dxUpload; // Reference to the DxUpload component
+    private List<UploadFileInfo> filesToUpload = new(); // Stores info about selected files
+    private ApplicationImageDtoUpload ApplicationimgDto = new ApplicationImageDtoUpload();
+    ApplicationImageDtoUpload _file = new ApplicationImageDtoUpload();
+    private IBrowserFile selectedFile;
+    private LoginResponceModel sessionState;
+    private RestClient client;
+    private bool isLoading = false;
+    private const long MaxFileSize = 20971520;
+    private bool isAdmin = false; // Set this based on your actual user role logic
+    private bool canUpload = false;
+
+    private void OnFilesChanged(IEnumerable<UploadFileInfo> files)
+    {
+        filesToUpload = files.ToList();
+        StateHasChanged(); // Notify the component to re-render if needed
+    }
+
+    protected override void OnInitialized()
+    {
+
+    }
+    private async Task GoBack()
+    {
+        // Navigate to a higher-level dashboard. Change "/" if your dashboard is elsewhere.
+        //navigationManager.NavigateTo($"/wizard/application-steps/{ApplicationId}");
+        await js.InvokeVoidAsync("history.back");
+    }
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!session.Success)
+            {
+                navigationManager.NavigateTo("/account/login");
+                return;
+            }
+            clsGlobals _clG = new clsGlobals();
+            string UserRole = await _clG.getLogedinUserRoll(authStateProvider);
+            if (UserRole == "Admin" || UserRole == "Vetting Manager" || UserRole == "Vetting Clark" || UserRole == "Senior Vetting Clark")
+            {
+                canUpload = true;
+            }
+            if (UserRole == "Admin" || UserRole == "Vetting Manager" )
+            {
+                isAdmin = true;
+            }
+            sessionState = session.Value;
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            RestClientOptions options = new RestClientOptions(serverUrl + "");
+            client = new RestClient(options);
+            client.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            client.AddDefaultHeader("accept", "application/json");
+
+            await CheckApplicationFiles();
+        }
+        catch (Exception ex)
+        {
+            //Snackbar.Add($"Initialization failed: {ex.Message}", Severity.Error);
+
+        }
+    }
+    private void NavigateToEditor(long fileId)
+    {
+        // Navigate to our new page, passing FileId and ApplicationId
+        navigationManager.NavigateTo($"/edit-pdf/{fileId}/{ApplicationID}");
+    }
+
+    private async Task ClearError(long fileId)
+    {
+        var request = new RestRequest($"/ResetError/{fileId}", Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        //  request.AddJsonBody(_account); // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                CheckApplicationFiles(); // Refresh the file list to reflect the cleared error
+                StateHasChanged(); // Ensure UI refreshes
+                //return MyData;
+            }
+            else
+            {
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+                // return null; // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch
+        { }
+    }
+
+
+    private string GetUploadUrl()
+    {
+        // Use the base address of your RestClient or a configured API URL
+        var baseUri = client.Options.BaseUrl;
+        return new Uri(baseUri, "/CreateApplicationImgAsync").ToString();
+    }
+
+    private async Task OnFileUploadStart(FileUploadStartEventArgs args)
+    {
+        // Validation: Ensure a document type is selected.
+        if (string.IsNullOrEmpty(selectedDocumentType))
+        {
+            args.Cancel = true; // Stop the upload
+            await js.InvokeVoidAsync("alert", "Please select a document type before choosing a file.");
+            return;
+        }
+
+        // Add the authentication token to the request header
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success)
+        {
+            args.RequestHeaders["Authorization"] = "Bearer " + session.Value.Token;
+        }
+
+        // Add our other parameters to the form data
+        args.RequestData["ApplicationID"] = ApplicationID;
+        args.RequestData["DocumentType"] = selectedDocumentType;
+    }
+
+    private async Task CheckApplicationFiles()
+    {
+        var request = new RestRequest($"/GetApplicationFiles/{ApplicationID}/files", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        //  request.AddJsonBody(_account); // RestSharp automatically handles Content-Type: application/json
+        try
+        {
+            // Use the injected RestClient instance
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                ServiceResponse<List<UploadedFileDto>> additionalFiles = JsonConvert.DeserializeObject<ServiceResponse<List<UploadedFileDto>>>(response.Content);
+
+                if (additionalFiles.Data != null)
+                {
+                    // adjust 'x.IsDeleted' to match your exact DTO property name
+                    UploadedFiles = additionalFiles.Data.Where(x => x.IsDeleted == false).ToList();
+                }
+                // ----------------------
+
+                StateHasChanged(); // Ensure UI refreshes
+                //return MyData;
+            }
+            else
+            {
+                // Handle non-successful API responses (e.g., 400, 401, 500)
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                Console.WriteLine($"API Content: {response.Content}"); // Log the response content for debugging
+                // return null; // Or throw an exception, depending on your error handling strategy
+            }
+        }
+        catch
+        { }
+    }
+
+
+    private void LoadFiles(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.GetMultipleFiles(1).FirstOrDefault();
+    }
+    private async Task SubmitImg()
+    {
+        isLoading = true;
+        StateHasChanged();
+        if (selectedFile == null) return;
+        if (selectedDocumentType == null) { await js.InvokeVoidAsync("alert", "No Document Type Selected"); return; }
+        if (selectedFile.Size > MaxFileSize)
+        {
+            await js.InvokeVoidAsync("alert", $"File size exceeds the limit of {MaxFileSize / 1024 / 1024} MB. Please select a smaller file.");
+            isLoading = false;
+            StateHasChanged();
+            return;
+        }
+        var request = new RestRequest("CreateApplicationImgAsync", Method.Post);
+
+        request.AddParameter("ApplicationID", ApplicationID.ToString());
+        request.AddParameter("DocumentType", selectedDocumentType);
+        request.AddParameter("FileName", selectedFile.Name);
+
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+
+
+        using var memoryStream = new MemoryStream();
+        await selectedFile.OpenReadStream(maxAllowedSize: MaxFileSize).CopyToAsync(memoryStream);
+        request.AddFile("Files", memoryStream.ToArray(), selectedFile.Name, selectedFile.ContentType);
+
+        var response = await client.ExecuteAsync(request);
+        if (response.IsSuccessful)
+        {
+            await js.InvokeVoidAsync("alert", "Image Uploaded Successfully!");
+            selectedFile = null;
+            selectedDocumentType = null;
+            await CheckApplicationFiles();
+            isLoading = false;
+            StateHasChanged();
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "Image Upload Failed.");
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeleteFile(int fileId)
+    {
+        var file = UploadedFiles?.FirstOrDefault(f => f.FileId == fileId);
+        if (file != null && IsRestrictedFile(file.FileName, file.DocumentType))
+        {
+            await js.InvokeVoidAsync("alert", "This document cannot be deleted.");
+            return;
+        }
+        await Delete_File(fileId.ToString());
+        // Placeholder for file deletion logic
+        Console.WriteLine($"Deleting file with ID: {fileId} for application ID: {ApplicationID}");
+    }
+
+    private async Task Delete_File(string FileID)
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            // Assuming your base URL is configured in _restClient
+            RestClientOptions options;
+            clsGlobals _clG = new clsGlobals();
+            string userID = await _clG.getLogedinUserEmail(authStateProvider);
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "");
+            var request = new RestRequest($"DeleteFile/{FileID}?UserID={userID}", Method.Delete);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var client = new RestClient(options);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "File Deleted and OCR Transactions Removed.");
+                // Refresh list after delete
+                await CheckApplicationFiles();
+            }
+            else
+            {
+                // Handle API error or 404 (e.g., set Logs to empty list or log the error)
+
+                // You can add logic to display a toast/message for the user here
+            }
+        }
+        catch (Exception ex)
+        {
+
+            // Log exception here
+        }
+    }
+
+
+    private async Task ResubmitOCR(int fileId)
+    {
+        await ResubmitOCR(fileId.ToString());
+        // Placeholder for file deletion logic
+        Console.WriteLine($"Deleting file with ID: {fileId} for application ID: {ApplicationID}");
+    }
+
+    private async Task ResubmitOCR(string FileID)
+    {
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            // Assuming your base URL is configured in _restClient
+            RestClientOptions options;
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "");
+            var request = new RestRequest($"ResubmitOCR/{FileID}", Method.Delete);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var client = new RestClient(options);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful )
+            {
+                await js.InvokeVoidAsync("alert", "File Submitted for OCR");
+            }
+            else
+            {
+                // Handle API error or 404 (e.g., set Logs to empty list or log the error)
+              
+                // You can add logic to display a toast/message for the user here
+            }
+        }
+        catch (Exception ex)
+        {
+          
+            // Log exception here
+        }
+    }
+
+    private async Task RefreshDataAndClearForm()
+    {
+        // Clear the selection
+        selectedDocumentType = null;
+        filesToUpload.Clear();
+
+        // This will clear the files from the DxUpload component UI
+        // await dxUpload.
+
+        // Refresh the grid with the latest list of files
+        await CheckApplicationFiles();
+
+        StateHasChanged();
+    }
+
+    private void OpenRotationDialog(UploadedFileDto file)
+    {
+        navigationManager.NavigateTo($"/rotate-pdf/{file.FileId}/{ApplicationID}");
+    }
+
+    private bool IsRestrictedFile(string? fileName, string? docType)
+    {
+        if (string.IsNullOrEmpty(fileName) && string.IsNullOrEmpty(docType)) return false;
+        return (fileName != null && (
+                   fileName.Contains("AgreementSigned", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("AuthFormSigned", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("CFApplicationForm", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("CFDebitformSigned", StringComparison.OrdinalIgnoreCase) ||
+                   fileName.Contains("FIC", StringComparison.OrdinalIgnoreCase)
+               )) || 
+               (docType != null && (
+                   docType.Contains("AgreementSigned", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("AuthFormSigned", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("CFApplicationForm", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("CFDebitformSigned", StringComparison.OrdinalIgnoreCase) ||
+                   docType.Contains("FIC", StringComparison.OrdinalIgnoreCase)
+               ));
+    }
+}

@@ -1,0 +1,438 @@
+﻿@page "/QuickMsgOLD"
+@using System.ComponentModel.DataAnnotations
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using static SMSWizard_Cloud.Components.Model.Messages
+@using static SMSWizard_Cloud.Components.Model.mod_Templates
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Quick Message</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Quick Message</MudText>
+<p></p>
+<EditForm Model="@model" OnValidSubmit="OnValidSubmit" >
+
+    <MudGrid Justify="Justify.Center">
+
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-3" Elevation="5">
+                <MudGrid>
+
+                    <MudItem xs="12" lg="12">
+                        <MudTextField Label="Cell No" TextChanged="CellChanged" HelperText="Example: 826129456" Class="mt-3" Variant="Variant.Outlined"
+                        @bind-Value="@model.CellNo" />
+                    </MudItem>
+                    <MudItem xs="12" lg="12">
+                        <MudAlert Icon="@AlertIcon" Severity="@AlertType">@SendAs</MudAlert>
+                    </MudItem>
+                    <MudItem xs="12" lg="6">
+                        <MudSelect T="string" Class="pt-1" ValueChanged="SelectedCategory" Label="Category" Variant="Variant.Outlined">
+                            @foreach (var template in Cats)
+                            {
+                                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+                            }
+
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" lg="6">
+                        <MudSelect T="string" Class="pt-1" Label="Template" ValueChanged="SelectedValue" Variant="Variant.Outlined">
+                            @foreach (var template in templates)
+                            {
+                                <MudSelectItem T="string" Value="@template">@template</MudSelectItem>
+                            }
+
+                        </MudSelect>
+
+                    </MudItem>
+
+                    <MudItem xs="12" >
+                        <MudTextField Lines="3" Immediate=true TextChanged="MessageTextChanged" OnKeyDown="KeyDown" HelperText="@CounterText" Label="Message" Class="mt-0" Variant="Variant.Outlined"
+                        @bind-Value="@model.Message" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudSwitch @bind-Value="Sendas_SMS" Label="Send as a SMS" Color="Color.Primary" />
+                        <MudSwitch @bind-Value="Sendas_SMS_WhatsApp" Label="Send as a SMS and WhatsApp" Color="Color.Primary" />
+                        <MudButton OnClick="SendMsg"  Variant="Variant.Filled" Color="Color.Primary">Send Message</MudButton>
+                    </MudItem>
+
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+
+    </MudGrid>
+
+</EditForm>
+
+
+
+@code {
+
+    string selectedMarket;
+    string selectedCategory;
+    string AlertIcon;
+    Severity AlertType;
+    Severity AlertTypeCounter;
+    string CounterText;
+    string Templatemsg;
+    string SendAs;
+    List<string> templates = new List<string>();
+    List<string> Cats = new List<string>();
+
+    public bool Sendas_SMS { get; set; } = false;
+    public bool Sendas_SMS_WhatsApp { get; set; } = false;
+    SendMsgForm model = new SendMsgForm();
+
+    public class SendMsgForm
+    {
+
+        [Required]
+        public string Message { get; set; }
+
+        [Required]
+        public string CellNo { get; set; }
+
+
+    }
+
+    public void MessageTextChanged()
+    {
+        if(AlertType == Severity.Success && Sendas_SMS == false)
+        {
+            CounterText = model.Message.Length.ToString() + " Characters";
+        }
+        else
+        {
+            int count = model.Message.Length;
+            CounterText = count.ToString() + " Characters and will be send on " + ((count / 160) + 1).ToString() + " smses.";
+        }
+
+    }
+
+    public async Task CellChanged()
+    {
+        if (await CheckSell())
+        {
+            AlertType = Severity.Success;
+            AlertIcon = Icons.Custom.Brands.WhatsApp;
+            SendAs = "Cell No is on WhatsApp";
+        }
+        else
+        {
+            AlertType = Severity.Warning;
+            AlertIcon = Icons.Material.Rounded.Warning;
+            SendAs = "Cell No dont have WhatsApp";
+        }
+    }
+
+    private async Task<bool> CheckSell()
+    {
+
+
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "GetIsValidWhatsapp?CellNo=" + model.CellNo + "");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            var MyMsg = new MessagePut();
+            MyMsg = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            if(MyMsg.success == true)
+            {
+                return true;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+
+    public void KeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+
+            // _preventDefault = true;
+
+
+            SendMsg();
+        }
+        else
+        {
+
+        }
+
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        LoadDropdown();
+        LoadDropdownCats();
+        StateHasChanged();
+        AlertType = Severity.Error;
+        SendAs = "No Cell No added";
+        CounterText = "0 Characters";
+        AlertIcon = Icons.Material.Rounded.Error;
+        AlertTypeCounter = Severity.Normal;
+
+
+    }
+    private async Task LoadDropdownCats()
+    {
+
+        clsGlobals _clG = new clsGlobals();
+        Cats = new List<string>();
+        var MyAccount = new List<mod_Categorys>();
+       var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetCategorys";
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<mod_Categorys>>(content);
+                selectedCategory = "";
+                foreach (var template in MyAccount)
+                {
+
+                    Cats.Add(template.CategoryName);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private async Task LoadDropdown()
+    {
+
+        clsGlobals _clG = new clsGlobals();
+        templates = new List<string>();
+        var MyAccount = new List<Templates>();
+       var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string url;
+        if(selectedCategory != null){
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            url = serverUrl + "GetTemplateNames?UserName=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Category=" + selectedCategory;
+        }
+        else{
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            url = serverUrl + "GetTemplateNames?UserName=" + await _clG.getLogedinUserEmail(authStateProvider);
+        }
+
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                selectedMarket = "";
+                foreach (var template in MyAccount)
+                {
+
+                    templates.Add(template.Name);
+
+                }
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+    private void SelectedValue(string selectedValue)
+    {
+        selectedMarket = selectedValue;
+        LoadMessage();
+        StateHasChanged();
+    }
+
+    private void SelectedCategory(string selectedValue)
+    {
+        selectedCategory = selectedValue;
+        LoadDropdown();
+        StateHasChanged();
+    }
+
+    private void OnValidSubmit(EditContext context)
+    {
+
+        StateHasChanged();
+    }
+
+    private async void SendMsg()
+    {
+        if(Sendas_SMS){
+            sendasSMS();
+        }
+        else if (Sendas_SMS_WhatsApp)
+        {
+            sendasSMS();
+            sendasWhatsApp();
+        }
+        else{
+            sendasWhatsApp();
+        }
+        navigationManager.NavigateTo("/QuickMsg", true);
+    }
+
+    private async void sendasSMS(){
+        clsGlobals _clG = new clsGlobals();
+        MessageQuick _msg = new MessageQuick();
+        _msg.to = model.CellNo;
+        _msg.body = model.Message;
+        _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+        _msg.ConversationID = "";
+        _msg.MsgType = "text";
+        _msg.SendAsSMS = "True";
+        _msg.Pc = "Yes";
+        List<MessagePut> _Success = await SendMsg(_msg);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "SMS Message sent");
+            model.Message = "";
+            model.CellNo = "";
+            
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "SMS Message Not sent");
+        }
+
+    }
+    private async void sendasWhatsApp()
+    {
+        clsGlobals _clG = new clsGlobals();
+        MessageQuick _msg = new MessageQuick();
+        _msg.to = model.CellNo;
+        _msg.body = model.Message;
+        _msg.SendBy = await _clG.getLogedinUserEmail(authStateProvider);
+        _msg.ConversationID = "";
+        _msg.MsgType = "text";
+        _msg.SendAsSMS = "False";
+        _msg.Pc = "Yes";
+        List<MessagePut> _Success = await SendMsg(_msg);
+        if (_Success[0].success == true)
+        {
+            await js.InvokeVoidAsync("alert", "WhatsApp Message sent");
+            model.Message = "";
+            model.CellNo = "";
+        }
+        else
+        {
+            await js.InvokeVoidAsync("alert", "WhatsApp Message Not sent");
+        }
+
+    }
+    private async Task<List<MessagePut>> SendMsg(MessageQuick _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                          {
+                              NullValueHandling = NullValueHandling.Ignore
+                          });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                          var options = new RestClientOptions(serverUrl + "PostQuickMessage");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new List<MessagePut>();
+            MyChannels = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task LoadMessage()
+    {
+        
+        var MyAccount = new List<Templates>();
+       var client = new HttpClient();
+client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string url = serverUrl + "GetTemplateMsg?Name=" + selectedMarket;
+        client.BaseAddress = new Uri(url);
+        HttpResponseMessage response = await client.GetAsync("");
+        if (response.IsSuccessStatusCode)
+        {
+            string content = response.Content.ReadAsStringAsync().Result;
+            try
+            {
+                MyAccount = JsonConvert.DeserializeObject<List<Templates>>(content);
+                selectedMarket = "";
+                
+                Templatemsg = MyAccount[0].Msg;
+                model.Message = MyAccount[0].Msg;
+                    StateHasChanged();
+                
+
+            }
+            catch
+            {
+
+            }
+
+        }
+        else
+        {
+
+        }
+    }
+
+
+}

@@ -1,0 +1,433 @@
+@page "/Rep/Monitoring"
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+
+<title>Hero Hub - Dealer & Consultant Monitoring</title>
+
+<div class="min-h-screen bg-gray-50 dark:bg-gray-900 py-8 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <!-- Header Section with Title -->
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-6 mb-8 transform hover:scale-[1.01] transition-transform duration-300">
+        <h1 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-center text-shadow-md mb-2">Dealer & Consultant Monitoring</h1>
+        <p class="text-center text-sm sm:text-base font-light opacity-90">
+            Monitor and track your assigned Dealers and Consultants' comment activity for the current month.
+        </p>
+    </div>
+
+    <!-- Main Workspace Stack Layout -->
+    <div class="flex flex-col space-y-8">
+        
+        <!-- Top: Grid Container (Full Width) -->
+        <div class="w-full">
+            
+            <!-- Table Card with Filter -->
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow border border-gray-200 dark:border-gray-700 p-4">
+                <!-- Checkbox Filter -->
+                <div class="flex items-center space-x-2 bg-blue-50/40 dark:bg-blue-900/10 px-3 py-1.5 rounded-lg border border-blue-100/50 dark:border-blue-900/30 mb-4 inline-flex">
+                    <input id="missingCommentsCheckbox" type="checkbox" @bind="ShowMissingCommentsOnly" @bind:after="OnFilterToggle"
+                           class="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 dark:border-gray-600 rounded focus:ring-blue-500 cursor-pointer transition duration-150" />
+                    <label for="missingCommentsCheckbox" class="text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer select-none">
+                        Show All with No Comment (Current Month Only)
+                    </label>
+                </div>
+
+                @if (Accounts == null)
+                {
+                    <div class="flex flex-col items-center justify-center py-12 text-gray-400">
+                        <svg class="animate-spin h-8 w-8 text-blue-600 mb-3" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <p class="text-sm font-medium">Loading assigned accounts...</p>
+                    </div>
+                }
+                else
+                {
+                    <DxGrid @ref="Grid" Data="@Accounts" ShowGroupPanel="true" TextWrapEnabled="true" AutoExpandAllGroupRows="true"
+                            FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always" ShowSearchBox="true" RowClick="OnRowClick" ColumnResizeMode="GridColumnResizeMode.NextColumn"
+                            AllowSelectRowByClick="true" PageSize="10" PageSizeSelectorVisible="true"
+                            PageSizeSelectorItems="@(new int[] { 5, 10, 20, 50, 100 })"
+                            PageSizeSelectorAllRowsItemVisible="true"
+                            HighlightRowOnHover="true">
+                        <Columns>
+                            <DxGridDataColumn FieldName="RepName" Caption="Rep" GroupIndex="0" />
+                            <DxGridDataColumn FieldName="DealerName" Caption="Dealer" GroupIndex="1" />
+                            
+                            <DxGridDataColumn FieldName="UserID" Caption="User ID" Width="100"/>
+                            <DxGridDataColumn FieldName="DealerCode" Caption="Code" Width="100"/>
+                            <DxGridDataColumn FieldName="PName" Caption="Account Name" />
+                            <DxGridDataColumn FieldName="Role" Caption="Role" Width="100"/>
+                            <DxGridDataColumn FieldName="Email" Caption="Email" />
+                            <DxGridDataColumn FieldName="CellNo" Caption="Cell No" Width="120"/>
+                            
+                            <DxGridDataColumn FieldName="HasActiveComment" Caption="Status (Current Month)" Width="185">
+                                <CellDisplayTemplate>
+                                    @{
+                                        var hasComment = (bool)context.Value;
+                                    }
+                                    @if (hasComment)
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                                            <svg class="-ml-1 mr-1.5 h-2 w-2 text-green-500" fill="currentColor" viewBox="0 0 8 8">
+                                                <circle cx="4" cy="4" r="3" />
+                                            </svg>
+                                            Commented
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">
+                                            <svg class="-ml-1 mr-1.5 h-2 w-2 text-red-500" fill="currentColor" viewBox="0 0 8 8">
+                                                <circle cx="4" cy="4" r="3" />
+                                            </svg>
+                                            No Comment
+                                        </span>
+                                    }
+                                </CellDisplayTemplate>
+                            </DxGridDataColumn>
+                        </Columns>
+                    </DxGrid>
+                }
+            </div>
+
+        </div>
+
+        <!-- Bottom: Comments Section (Full Width) -->
+        <div class="w-full bg-white dark:bg-gray-800 rounded-xl shadow border border-gray-200 dark:border-gray-700 overflow-hidden flex flex-col min-h-[300px]">
+            @if (string.IsNullOrEmpty(selectedUserId))
+            {
+                <div class="flex-grow flex flex-col items-center justify-center text-center p-6 text-gray-400 min-h-[150px]">
+                    <svg class="h-10 w-10 text-gray-300 dark:text-gray-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"></path>
+                    </svg>
+                    <p class="text-sm font-semibold text-gray-600 dark:text-gray-300">No Account Selected</p>
+                    <p class="text-xs text-gray-400 max-w-xs mt-1 font-light">Select a Dealer or Consultant from the table above to view their chronological comment history and add new comments.</p>
+                </div>
+            }
+            else
+            {
+                <!-- Selected Account Header -->
+                 <div class="p-4 border-b border-gray-100 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <h3 class="text-base font-extrabold text-gray-900 dark:text-white">@selectedPName</h3>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                ID: @selectedUserId 
+                                @(string.IsNullOrEmpty(selectedRepName) ? "" : $" • Rep: {selectedRepName}") 
+                                @(string.IsNullOrEmpty(selectedDealerName) ? "" : $" • Dealer: {selectedDealerName}")
+                            </p>
+                        </div>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+                            @selectedRole
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Grid Split: Left (2/3) for Comment Logs, Right (1/3) for Input Text Area -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 p-4 h-[300px]">
+                    
+                    <!-- Scrollable Comments History: Left side (2/3 width) -->
+                    <div class="md:col-span-2 overflow-y-auto pr-2 space-y-4 h-full">
+                        @if (Comments == null)
+                        {
+                            <div class="flex justify-center items-center py-12">
+                                <svg class="animate-spin h-6 w-6 text-blue-600" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                            </div>
+                        }
+                        else if (Comments.Count == 0)
+                        {
+                            <div class="text-center py-12 text-gray-400">
+                                <p class="text-xs">No comments recorded for this account.</p>
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var comment in Comments)
+                            {
+                                var isCurrent = string.IsNullOrEmpty(comment.MonthEndValue);
+                                <div class="p-3.5 rounded-lg border text-sm transition-all duration-150 @(isCurrent ? "bg-blue-50/40 border-blue-100 dark:bg-blue-900/10 dark:border-blue-900/30" : "bg-gray-50 border-gray-100 dark:bg-gray-800/60 dark:border-gray-700/80")">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <div class="flex items-center space-x-2">
+                                            <!-- Initial Circle Avatar -->
+                                            <div class="h-6 w-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-extrabold uppercase select-none">
+                                                @(comment.RepName.Length > 0 ? comment.RepName.Substring(0, 1) : "R")
+                                            </div>
+                                            <span class="font-bold text-xs text-gray-800 dark:text-gray-200">@comment.RepName</span>
+                                        </div>
+                                        <span class="text-[10px] text-gray-400 dark:text-gray-500">@comment.CreatedDate.ToString("yyyy-MM-dd HH:mm")</span>
+                                    </div>
+                                    <p class="text-gray-700 dark:text-gray-300 break-words font-light">@comment.CommentText</p>
+                                    <div class="flex justify-end mt-2">
+                                        @if (isCurrent)
+                                        {
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400">
+                                                Current Month
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300">
+                                                Month End: @comment.MonthEndValue
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <!-- Add Comment Form: Right side (1/3 width) -->
+                    <div class="flex flex-col justify-between border-l border-gray-100 dark:border-gray-700 md:pl-6 h-full">
+                        <div class="flex-grow flex flex-col">
+                            <span class="text-xs font-semibold text-gray-500 mb-2">Add New Comment</span>
+                            <textarea @bind="newCommentText" placeholder="Write a comment..." rows="5"
+                                      class="w-full flex-grow px-3 py-2 text-sm text-gray-700 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none transition duration-150"
+                                      disabled="@submittingComment"></textarea>
+                        </div>
+                        <div class="flex justify-end mt-3">
+                            <button @onclick="SubmitComment" disabled="@(submittingComment || string.IsNullOrWhiteSpace(newCommentText))"
+                                    class="px-5 py-2 text-sm font-bold text-white bg-blue-600 rounded-lg shadow hover:bg-blue-700 transition duration-150 disabled:opacity-50 disabled:cursor-not-allowed">
+                                @if (submittingComment)
+                                {
+                                    <span>Submitting...</span>
+                                }
+                                else
+                                {
+                                    <span>Submit Comment</span>
+                                }
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            }
+        </div>
+
+    </div>
+</div>
+
+<style>
+    .bg-gradient-header {
+        background-image: linear-gradient(135deg, #0e6aba 0%, #023e68 100%);
+    }
+</style>
+
+@code {
+    DevExpress.Blazor.IGrid Grid { get; set; }
+    
+    private string repUserId = "";
+    private List<RepMonitoringAccountDto> Accounts { get; set; }
+    private bool ShowMissingCommentsOnly { get; set; } = false;
+
+    // Selected Account State
+    private string selectedUserId = "";
+    private string selectedPName = "";
+    private string selectedRole = "";
+    private string selectedRepName = "";
+    private string selectedDealerName = "";
+    private List<RepCommentDto> Comments { get; set; }
+
+    // Comment Input State
+    private string newCommentText = "";
+    private bool submittingComment = false;
+
+    protected async override void OnInitialized()
+    {
+        StateHasChanged();
+    }
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                cls_Globals _cls = new cls_Globals();
+                repUserId = await _cls.getLogedinClaim(authStateProvider, "UserID");
+
+                if (string.IsNullOrEmpty(repUserId))
+                {
+                    navigationManager.NavigateTo("/", true);
+                    return;
+                }
+
+                var role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+                if (role == "Support" || (role != "Admin" && role != "Rep"))
+                {
+                    navigationManager.NavigateTo("/", true);
+                    return;
+                }
+
+                await LoadAccounts();
+                StateHasChanged();
+            }
+            catch (Exception)
+            {
+                // Graceful error logging
+            }
+        }
+    }
+
+    private async Task LoadAccounts()
+    {
+        try
+        {
+            var request = new RestRequest($"RepMonitoring/accounts/{repUserId}?missingCommentsOnly={ShowMissingCommentsOnly}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                Accounts = JsonConvert.DeserializeObject<List<RepMonitoringAccountDto>>(response.Content);
+            }
+            else
+            {
+                Accounts = new List<RepMonitoringAccountDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Failed to load accounts: {ex.Message}");
+            Accounts = new List<RepMonitoringAccountDto>();
+        }
+    }
+
+    private async Task OnFilterToggle()
+    {
+        Accounts = null; // show loader
+        StateHasChanged();
+        await LoadAccounts();
+        
+        // If the selected user is no longer in the list after filter change, deselect them
+        if (!string.IsNullOrEmpty(selectedUserId) && Accounts != null && !Accounts.Any(a => a.UserID == selectedUserId))
+        {
+            DeselectAccount();
+        }
+        
+        StateHasChanged();
+    }
+
+    private void DeselectAccount()
+    {
+        selectedUserId = "";
+        selectedPName = "";
+        selectedRole = "";
+        selectedRepName = "";
+        selectedDealerName = "";
+        Comments = null;
+    }
+
+    private async Task OnRowClick(GridRowClickEventArgs e)
+    {
+        var userId = e.Grid.GetRowValue(e.VisibleIndex, "UserID")?.ToString();
+        var pName = e.Grid.GetRowValue(e.VisibleIndex, "PName")?.ToString();
+        var role = e.Grid.GetRowValue(e.VisibleIndex, "Role")?.ToString();
+        var repName = e.Grid.GetRowValue(e.VisibleIndex, "RepName")?.ToString();
+        var dealerName = e.Grid.GetRowValue(e.VisibleIndex, "DealerName")?.ToString();
+
+        if (!string.IsNullOrEmpty(userId))
+        {
+            selectedUserId = userId;
+            selectedPName = pName ?? "";
+            selectedRole = role ?? "";
+            selectedRepName = repName ?? "";
+            selectedDealerName = dealerName ?? "";
+            Comments = null; // show loader
+            StateHasChanged();
+            
+            await LoadComments();
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadComments()
+    {
+        if (string.IsNullOrEmpty(selectedUserId)) return;
+
+        try
+        {
+            var request = new RestRequest($"RepMonitoring/comments/{selectedUserId}", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                Comments = JsonConvert.DeserializeObject<List<RepCommentDto>>(response.Content);
+            }
+            else
+            {
+                Comments = new List<RepCommentDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Failed to load comments: {ex.Message}");
+            Comments = new List<RepCommentDto>();
+        }
+    }
+
+    private async Task SubmitComment()
+    {
+        if (string.IsNullOrWhiteSpace(newCommentText) || string.IsNullOrEmpty(selectedUserId)) return;
+
+        submittingComment = true;
+        StateHasChanged();
+
+        try
+        {
+            var newComment = new RepCommentDto
+            {
+                RepUserId = repUserId,
+                AccountUserId = selectedUserId,
+                CommentText = newCommentText.Trim()
+            };
+
+            var request = new RestRequest("RepMonitoring/comments", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddJsonBody(newComment);
+
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                newCommentText = "";
+                await LoadComments();
+                await LoadAccounts(); // Updates checkmark status column in grid!
+                
+                // If filter is active and this user now has a comment, they will disappear from the list. Deselect if so.
+                if (ShowMissingCommentsOnly && Accounts != null && !Accounts.Any(a => a.UserID == selectedUserId))
+                {
+                    DeselectAccount();
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to submit comment. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"An error occurred submitting comment: {ex.Message}");
+        }
+        finally
+        {
+            submittingComment = false;
+            StateHasChanged();
+        }
+    }
+}

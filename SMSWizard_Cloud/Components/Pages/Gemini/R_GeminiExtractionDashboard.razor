@@ -1,0 +1,370 @@
+@page "/gemini-extraction-dashboard"
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+@implements IDisposable
+
+<style>
+    :root {
+        --color-primary-wizard: #004685;
+        --color-accent-wizard: #FFD900;
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .dashboard-container {
+        min-height: 100vh;
+        background-color: #f3f4f6; /* Gray-100 */
+    }
+
+    .stat-card {
+        background: white;
+        border-left: 4px solid var(--color-primary-wizard);
+        transition: transform 0.3s ease;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-5px) scale(1.02);
+    }
+
+    .grid-container {
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    }
+</style>
+
+<div class="dashboard-container p-6 font-sans">
+    <!-- Header -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300 max-w-7xl mx-auto relative overflow-hidden">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Gemini Extraction Dashboard</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Real-time bank statement processing monitoring.
+        </p>
+        <div class="absolute top-4 right-4">
+             <button @onclick="RefreshData" class="bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-4 py-2 rounded-lg text-sm font-semibold transition-all">
+                Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Queue Selector Tabs -->
+    <div class="flex border-b border-gray-200 mb-8 max-w-7xl mx-auto">
+        <button @onclick='() => SetActiveTab("Pro")' class="py-4 px-6 block hover:text-blue-500 focus:outline-none @(activeTab == "Pro" ? "text-blue-600 border-b-2 font-semibold border-blue-600" : "text-gray-500")">
+            Pro Model Queue
+        </button>
+        <button @onclick='() => SetActiveTab("Flash")' class="py-4 px-6 block hover:text-blue-500 focus:outline-none @(activeTab == "Flash" ? "text-blue-600 border-b-2 font-semibold border-blue-600" : "text-gray-500")">
+            Flash Model Queue
+        </button>
+    </div>
+
+    <!-- Stats Section -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        <div class="stat-card p-6 rounded-xl shadow-sm">
+            <h3 class="text-gray-500 text-sm font-medium uppercase tracking-wider mb-2">Processed Today</h3>
+            <div class="flex items-baseline gap-2">
+                <span class="text-3xl font-bold text-gray-900">@(activeTab == "Pro" ? dashboardData.Stats.ProProcessedToday : dashboardData.Stats.FlashProcessedToday)</span>
+                <span class="text-green-600 text-sm font-semibold">Documents</span>
+            </div>
+        </div>
+        <div class="stat-card p-6 rounded-xl shadow-sm" style="border-left-color: var(--color-accent-wizard);">
+            <h3 class="text-gray-500 text-sm font-medium uppercase tracking-wider mb-2">Processed (Last Hour)</h3>
+            <div class="flex items-baseline gap-2">
+                <span class="text-3xl font-bold text-gray-900">@(activeTab == "Pro" ? dashboardData.Stats.ProProcessedLastHour : dashboardData.Stats.FlashProcessedLastHour)</span>
+                <span class="text-blue-600 text-sm font-semibold">Documents</span>
+            </div>
+        </div>
+        <div class="stat-card p-6 rounded-xl shadow-sm" style="border-left-color: #ef4444;">
+             <h3 class="text-gray-500 text-sm font-medium uppercase tracking-wider mb-2">Currently Processing</h3>
+            <div class="flex items-baseline gap-2">
+                <span class="text-3xl font-bold text-gray-900">@(activeTab == "Pro" ? dashboardData.Stats.ProActiveCount : dashboardData.Stats.FlashActiveCount)</span>
+                <span class="text-red-500 text-sm font-semibold flex items-center gap-1">
+                    <span class="w-2 h-2 bg-red-500 rounded-full animate-ping"></span> Active
+                </span>
+            </div>
+        </div>
+        <div class="stat-card p-6 rounded-xl shadow-sm" style="border-left-color: #f59e0b;">
+             <h3 class="text-gray-500 text-sm font-medium uppercase tracking-wider mb-2">Pending in Queue</h3>
+            <div class="flex items-baseline gap-2">
+                <span class="text-3xl font-bold text-gray-900">@(activeTab == "Pro" ? dashboardData.Stats.ProPendingCount : dashboardData.Stats.FlashPendingCount)</span>
+                <span class="text-amber-500 text-sm font-semibold flex items-center gap-1">
+                    <span class="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></span> Queued
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Extractions Grid -->
+    <div class="grid-container overflow-hidden mb-8 max-w-7xl mx-auto">
+        <div class="p-4 border-b bg-gray-50 flex justify-between items-center">
+            <h2 class="text-xl font-bold text-gray-800">@(activeTab == "Pro" ? "Pro Model Queue" : "Flash Model Queue")</h2>
+            @if(GetFilteredExtractions().Any())
+            {
+                <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded-full">@GetFilteredExtractions().Count(e => e.IsProcessing) ACTIVE / @GetFilteredExtractions().Count(e => !e.IsProcessing) PENDING</span>
+            }
+        </div>
+        <DxGrid Data="@GetFilteredExtractions()" 
+                PageSize="10" 
+                KeyFieldName="ID" 
+                SelectionMode="GridSelectionMode.Single" 
+                SelectedDataItemChanged="OnSelectedExtractionChanged"
+                AllowSelectRowByClick="true">
+            <Columns>
+                <DxGridDataColumn FieldName="ID" Width="80px" />
+                <DxGridDataColumn FieldName="ApplicationID" Caption="App ID" />
+                <DxGridDataColumn FieldName="DocumentType" Caption="Type" />
+                <DxGridDataColumn FieldName="Pro_Flash" Caption="Model" Width="100px" />
+                <DxGridDataColumn FieldName="IsProcessing" Caption="Status" Width="120px">
+                    <CellDisplayTemplate Context="cellContext">
+                        @if ((bool)cellContext.Value)
+                        {
+                            <span class="text-orange-500 font-bold flex items-center gap-1">
+                                <span class="w-2 h-2 bg-orange-500 rounded-full animate-ping"></span> Processing
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="text-gray-500 italic">Pending</span>
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn FieldName="ProcessingStarted" Caption="Started At">
+                    <CellDisplayTemplate Context="cellContext">
+                        @(((DateTime?)cellContext.Value)?.ToString("yyyy-MM-dd HH:mm:ss"))
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+                <DxGridDataColumn Caption="Duration">
+                    <CellDisplayTemplate Context="cellContext">
+                        @{
+                            var dataItem = (ActiveExtractionDto)cellContext.DataItem;
+                            var started = (DateTime?)dataItem.ProcessingStarted;
+                            if (started.HasValue && dataItem.IsProcessing)
+                            {
+                                var duration = DateTime.Now - started.Value;
+                                <span>@($"{(int)duration.TotalMinutes}m {duration.Seconds}s")</span>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        }
+                    </CellDisplayTemplate>
+                </DxGridDataColumn>
+            </Columns>
+        </DxGrid>
+    </div>
+
+    @if (selectedExtraction != null)
+    {
+        <div class="max-w-7xl mx-auto mt-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div class="p-4 bg-gray-50 border-l-4 border-blue-500 rounded-r-lg shadow-sm mb-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xs font-black uppercase tracking-widest text-orange-600">Processing Details: @selectedExtraction.ApplicationID</h3>
+                    <button @onclick="() => selectedExtraction = null" class="text-gray-400 hover:text-gray-600">✕ Close</button>
+                </div>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <!-- Application Processing Status -->
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-black uppercase tracking-widest text-blue-600">Related Files Status</h4>
+                        <div class="bg-white rounded-xl shadow-sm overflow-hidden border">
+                            <DxGrid Data="@appProcessingData" PageSize="5">
+                                <Columns>
+                                    <DxGridDataColumn FieldName="FileName" />
+                                    <DxGridDataColumn FieldName="IsProcessing" Caption="Busy" Width="80px">
+                                        <CellDisplayTemplate Context="fileContext">
+                                            <span class="@((bool)fileContext.Value ? "text-orange-500 font-bold" : "text-green-500 font-medium")">
+                                                @((bool)fileContext.Value ? "YES" : "NO")
+                                            </span>
+                                        </CellDisplayTemplate>
+                                    </DxGridDataColumn>
+                                    <DxGridDataColumn FieldName="totalPages" Caption="Pages" Width="70px" />
+                                    <DxGridDataColumn FieldName="totalTransactions" Caption="Txns" Width="70px" />
+                                </Columns>
+                            </DxGrid>
+                        </div>
+                    </div>
+
+                    <!-- Page Progress -->
+                    <div class="space-y-3">
+                         <h4 class="text-xs font-black uppercase tracking-widest text-blue-600">Per-Page Processing (File: @selectedExtraction.ID)</h4>
+                         <div class="bg-white rounded-xl shadow-sm overflow-hidden border">
+                            <DxGrid Data="@pageProgressData" PageSize="10">
+                                <Columns>
+                                    <DxGridDataColumn FieldName="pageNo" Caption="Page" Width="60px" />
+                                    <DxGridDataColumn FieldName="IsProcessingPage" Caption="Processing Status">
+                                        <CellDisplayTemplate Context="pageContext">
+                                             @{
+                                                 var page = pageContext.DataItem as PageProgressDto;
+                                                 if (page.IsProcessingPage)
+                                                 {
+                                                     <div class="flex items-center gap-2">
+                                                         <div class="w-2 h-2 bg-blue-400 rounded-full animate-ping"></div>
+                                                         <span class="text-blue-600 font-medium text-xs">Processing...</span>
+                                                     </div>
+                                                 }
+                                                 else if (page.PageProcessingFinished.HasValue)
+                                                 {
+                                                     <span class="text-green-500 text-xs font-semibold"><i class="oi oi-check"></i> Done</span>
+                                                 }
+                                                 else if (page.PageProcessingStarted.HasValue)
+                                                 {
+                                                      <span class="text-orange-400 text-xs italic">Finalizing...</span>
+                                                 }
+                                                 else
+                                                 {
+                                                     <span class="text-gray-400 text-xs"><i class="oi oi-clock"></i> Waiting</span>
+                                                 }
+                                             }
+                                        </CellDisplayTemplate>
+                                    </DxGridDataColumn>
+                                    <DxGridDataColumn FieldName="OCRError" Caption="Status/Error" />
+                                </Columns>
+                            </DxGrid>
+                         </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+</div>
+
+@code {
+    private GeminiDashboardData dashboardData = new GeminiDashboardData();
+    private List<ApplicationProcessingDto> appProcessingData = new List<ApplicationProcessingDto>();
+    private List<PageProgressDto> pageProgressData = new List<PageProgressDto>();
+    private ActiveExtractionDto? selectedExtraction;
+    private RestClient _restClient;
+    private System.Threading.Timer? _timer;
+    private string activeTab = "Pro";
+
+    private void SetActiveTab(string tab)
+    {
+        activeTab = tab;
+        selectedExtraction = null;
+        StateHasChanged();
+    }
+
+    private IEnumerable<ActiveExtractionDto> GetFilteredExtractions()
+    {
+        if (dashboardData == null || dashboardData.ActiveExtractions == null) return new List<ActiveExtractionDto>();
+        if (activeTab == "Flash")
+        {
+            return dashboardData.ActiveExtractions.Where(e => e.Pro_Flash != null && e.Pro_Flash.Equals("Flash", StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        else
+        {
+            return dashboardData.ActiveExtractions.Where(e => string.IsNullOrEmpty(e.Pro_Flash) || e.Pro_Flash.Equals("Pro", StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!sessionState.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options = new RestClientOptions(serverUrl + "");
+        _restClient = new RestClient(options);
+        _restClient.AddDefaultHeader("Authorization", "Bearer " + sessionState.Value.Token);
+        _restClient.AddDefaultHeader("accept", "application/json");
+
+        await RefreshData();
+
+        // Auto-refresh every 10 seconds
+        _timer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await RefreshData();
+                StateHasChanged();
+            });
+        }, null, 10000, 10000);
+    }
+
+    private async Task RefreshData()
+    {
+        try
+        {
+            var request = new RestRequest("/GetGeminiDashboardData", Method.Get);
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                dashboardData = JsonConvert.DeserializeObject<GeminiDashboardData>(response.Content) ?? new GeminiDashboardData();
+            }
+
+            if (selectedExtraction != null)
+            {
+                await LoadDetails(selectedExtraction);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error Refreshing Data: {ex.Message}");
+        }
+    }
+
+    private async Task OnSelectedExtractionChanged(object dataItem)
+    {
+        selectedExtraction = dataItem as ActiveExtractionDto;
+        if (selectedExtraction != null)
+        {
+            await LoadDetails(selectedExtraction);
+        }
+    }
+
+    private async Task LoadDetails(ActiveExtractionDto extraction)
+    {
+        try
+        {
+            // Load Application Processing Status
+            var appRequest = new RestRequest($"/GetGeminiApplicationProcessingStatus/{extraction.ApplicationID}", Method.Get);
+            var appResponse = await _restClient.ExecuteAsync(appRequest);
+            if (appResponse.IsSuccessful)
+            {
+                appProcessingData = JsonConvert.DeserializeObject<List<ApplicationProcessingDto>>(appResponse.Content) ?? new List<ApplicationProcessingDto>();
+            }
+
+            // Load Page Progress
+            var pageRequest = new RestRequest($"/GetGeminiPageProgress/{extraction.ID}", Method.Get);
+            var pageResponse = await _restClient.ExecuteAsync(pageRequest);
+            if (pageResponse.IsSuccessful)
+            {
+                pageProgressData = JsonConvert.DeserializeObject<List<PageProgressDto>>(pageResponse.Content) ?? new List<PageProgressDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error Loading Details: {ex.Message}");
+        }
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+    }
+}

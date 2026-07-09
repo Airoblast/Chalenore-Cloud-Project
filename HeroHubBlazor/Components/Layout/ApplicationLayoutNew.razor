@@ -1,0 +1,183 @@
+@using HeroHubBlazor.Components.Authentication
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using RestSharp
+@using SharedModels.DTO
+
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject NavigationManager navigationManager
+@inject ICookie cookie
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+
+
+
+<div class="min-h-screen flex flex-col bg-gray-100 text-gray-700">
+
+    <header class="flex items-center px-4 py-2 shadow-sm w-full" style="@HeaderStyle">
+        <button @onclick="DrawerToggle" class="text-white p-2 rounded-full hover:bg-white/10 transition-colors focus:outline-none">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+        </button>
+
+        <h1 class="text-white text-xl font-bold ml-3 font-Montserrat">
+            @Configuration["SiteConfiguration:SiteName"]
+        </h1>
+
+        <div class="flex-grow"></div>
+    </header>
+
+    <main class="flex-1 w-full max-w-7xl mx-auto">
+        @Body
+    </main>
+
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _isDarkMode = false;
+    private string HeaderStyle = "background-image: linear-gradient( 109.6deg,  rgba(16,36,228,1) 5.2%, rgba(16,36,228,1) 91.1% )";
+    private string CurrentUserID;
+    private List<NotificationItemDto> Notifications { get; set; } = new();
+
+
+
+    protected override void OnInitialized()
+    {
+        navigationManager.LocationChanged += OnLocationChanged;
+        ApplyHeaderGradient();
+    }
+
+    private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        await InvokeAsync(async () =>
+        {
+            await CheckAuthAndRefresh();
+        });
+    }
+
+    private async Task CheckAuthAndRefresh()
+    {
+        try
+        {
+            cls_Auth _Auth = new cls_Auth(localStorage, authStateProvider, Configuration, _restClient);
+            await _Auth.SetAuthorizeHeader();
+        }
+        catch
+        {
+        }
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            cls_Auth _Auth = new cls_Auth(localStorage, authStateProvider, Configuration, _restClient);
+            await _Auth.SetAuthorizeHeader();
+            _isDarkMode = false;
+            ApplyHeaderGradient();
+            StateHasChanged();
+        }
+    }
+
+    private void ApplyHeaderGradient()
+    {
+        string BlueL = Configuration["SiteConfiguration:BlueL"];
+        string GreenL = Configuration["SiteConfiguration:GreenL"];
+        string RedL = Configuration["SiteConfiguration:RedL"];
+        string BlueR = Configuration["SiteConfiguration:BlueR"];
+        string GreenR = Configuration["SiteConfiguration:GreenR"];
+        string RedR = Configuration["SiteConfiguration:RedR"];
+
+        if (_isDarkMode)
+        {
+            HeaderStyle = $"background-image: linear-gradient(109.6deg, rgba({RedL},{GreenL},{BlueL},1) 5.2%, rgba({RedR},{GreenR},{BlueR},1) 91.1%)";
+        }
+        else
+        {
+            HeaderStyle = $"background-image: linear-gradient(109.6deg, rgba({RedR},{GreenR},{BlueR},1) 5.2%, rgba({RedL},{GreenL},{BlueL},1) 91.1%)";
+        }
+    }
+
+    private void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    // --- NOTIFICATION API METHODS ---
+    private async Task LoadNotifications()
+    {
+        if (string.IsNullOrEmpty(CurrentUserID)) return;
+        try
+        {
+            var request = new RestRequest($"Notifications/unread/{CurrentUserID}", Method.Get);
+            var response = await _restClient.ExecuteAsync<List<NotificationItemDto>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                Notifications = response.Data;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error loading notifications: " + ex.Message);
+        }
+    }
+
+    private async Task NavigateToNotification(NotificationItemDto notification)
+    {
+        try
+        {
+            var request = new RestRequest($"Notifications/read/{notification.NotificationId}", Method.Put);
+            await _restClient.ExecuteAsync(request);
+            notification.IsRead = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error marking read: " + ex.Message);
+        }
+
+        if (!string.IsNullOrEmpty(notification.TargetUrl))
+        {
+            navigationManager.NavigateTo(notification.TargetUrl);
+        }
+    }
+
+    private async Task MarkAllAsRead()
+    {
+        if (CurrentUserID == null) return;
+        try
+        {
+            var request = new RestRequest($"Notifications/read-all/{CurrentUserID}", Method.Put);
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                Notifications.ForEach(n => n.IsRead = true);
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error marking all read: " + ex.Message);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        navigationManager.LocationChanged -= OnLocationChanged;
+        await Task.CompletedTask;
+    }
+}

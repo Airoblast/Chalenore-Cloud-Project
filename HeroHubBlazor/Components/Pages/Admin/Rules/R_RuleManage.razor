@@ -1,0 +1,377 @@
+@page "/rule-manage/{RuleID:int}"
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Forms
+@using RestSharp
+@using Newtonsoft.Json
+@using SharedModels.DTO 
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SharedModels.DTO.Rules
+
+@inject NavigationManager navigationManager
+@inject RestClient _restClient
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@using Microsoft.AspNetCore.Components.Authorization
+@using HeroHubBlazor.Components.Scripts
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+
+
+    <style>
+        /* Global fixes for DevExpress mobile appearance */
+        .w-full p-1.5 rounded-lg border border-gray-300 {
+            width: 100% !important;
+            border-radius: 0.75rem !important;
+        }
+
+            .w-full p-1.5 rounded-lg border border-gray-300 .dxbl-input {
+                padding: 0.75rem 1rem !important; /* Larger touch area */
+                font-size: 16px !important; /* Prevent iOS zoom  */
+                background-color: transparent !important;
+            }
+
+        /* Remove Spin Buttons  */
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        /* Fix radio group alignment */
+        .dxbl-radio-group {
+            display: flex;
+            gap: 2rem;
+        }
+        /* Local Button Styles for Older Browsers */
+        .btn-primary {
+            background-color: #2563eb;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-primary:hover {
+                background-color: #1d4ed8;
+            }
+
+        .btn-secondary {
+            background-color: #eab308;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-secondary:hover {
+                background-color: #ca8a04;
+            }
+
+        .btn-success {
+            background-color: #16a34a;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-success:hover {
+                background-color: #15803d;
+            }
+
+        .btn-danger {
+            background-color: #dc2626;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-danger:hover {
+                background-color: #b91c1c;
+            }
+
+        .btn-gray {
+            background-color: #6b7280;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-gray:hover {
+                background-color: #4b5563;
+            }
+
+        .btn-light {
+            background-color: #f3f4f6;
+            color: #1f2937;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: all 0.2s;
+        }
+
+            .btn-light:hover {
+                background-color: #e5e7eb;
+            }
+    </style>
+
+    <div class="bg-gradient-header text-white rounded-xl shadow-lg p-8 mb-12 transform hover:scale-105 transition-transform duration-300">
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center text-shadow-md mb-2">@(IsNewRule ? "Add New Rule" : $"Edit Rule (ID: {RuleID})")</h1>
+        <p class="text-center text-lg sm:text-xl font-light">
+            Configure the specific parameters and conditions for this processing rule.
+        </p>
+    </div>
+
+    <div class="w-full bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 p-6 my-8">
+
+        <EditForm Model="@ruleData" OnValidSubmit="@HandleValidSubmit" class="space-y-6">
+            <DataAnnotationsValidator />
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mb-4">Rule Core Definition</h2>
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="rule-name">Rule Name</label>
+                    <DxTextBox id="rule-name" @bind-Text="ruleData.RuleName"
+                               BindValueMode="BindValueMode.OnDelayedInput" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => ruleData.RuleName)" class="text-red-500 text-sm mt-1" />
+                </div>
+               
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="category-id">Rule Category</label>
+                    <DxComboBox Data="@Categories" @bind-Value="ruleData.CategoryID"
+                                TextFieldName="@nameof(RuleCategoryDto.CategoryName)"
+                                ValueFieldName="@nameof(RuleCategoryDto.CategoryID)"
+                                CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => ruleData.CategoryID)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="md:col-span-3">
+                    <h2 class="text-xl font-semibold text-gray-700 pb-2 border-b-2 border-gray-200 mt-6 mb-4">Condition and Action</h2>
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="rule-type">Rule Type</label>
+                    <DxComboBox Data="@RuleTypes" @bind-Value="ruleData.RuleType" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => ruleData.RuleType)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="rule-field">Comparison Field</label>
+                    <DxTextBox id="rule-field" @bind-Text="ruleData.ComparisonField" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="operator">Operator</label>
+                    <DxComboBox Data="@Operators" @bind-Value="ruleData.ComparisonOperator" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="value">Value / Formula</label>
+                    <DxTextBox id="value" @bind-Text="ruleData.ComparisonValue" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="action">Action</label>
+                    <DxComboBox Data="@Actions" @bind-Value="ruleData.FailureAction" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => ruleData.FailureAction)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="reason">Reason / Notes</label>
+                    <DxTextBox id="reason" @bind-Text="ruleData.FailureReason" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                </div>
+
+                <div class="relative md:col-span-3">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="is-active">Rule Is Active</label>
+                    <DxCheckBox @bind-Checked="ruleData.IsActive" />
+                </div>
+
+                <div class="relative md:col-span-3">
+                    <label class="block text-gray-700 text-sm font-medium mb-1" for="skip-repeat-cust">Skip for Repeat Customers</label>
+                    <DxCheckBox id="skip-repeat-cust" @bind-Checked="ruleData.SkipRepeatCust" />
+                </div>
+
+            </div>
+
+            <div class="pt-6">
+                <button type="submit" class="btn-primary w-full">
+                    @(IsNewRule ? "Create Rule" : "Update Rule")
+                </button>
+            </div>
+        </EditForm>
+    </div>
+
+    <div class="mb-8">
+        <button @onclick="GoBack" class="btn-gray items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back to Rules List
+        </button>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public int RuleID { get; set; }
+    private bool IsNewRule => RuleID == 0;
+
+    private RuleDto ruleData = new RuleDto { IsActive = true };
+    private List<RuleCategoryDto> Categories { get; set; } = new List<RuleCategoryDto>();
+
+    private IEnumerable<string> RuleTypes = new[] { "Comparison", "BooleanCheck", "Formula", "MultiCondition", "Limit" };
+    private IEnumerable<string> Operators = new[] { "<", ">", "=", "<=", ">=", "is", "is not", "contains", "Range" };
+    private IEnumerable<string> Actions = new[] { "Decline", "Refer", "Allow", "Calculate", "SetFlag" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        cls_Globals _cls = new cls_Globals();
+        string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (role != "Admin")
+        {
+            navigationManager.NavigateTo($"/", true);
+            return;
+        }
+
+        await LoadCategories();
+        if (!IsNewRule)
+        {
+            await LoadRuleDetails(RuleID);
+        }
+    }
+
+    // Simulates fetching categories from a separate API endpoint (e.g., RuleCategories)
+    private async Task LoadCategories()
+    {
+        // Conceptual: Replace with actual RestClient call to GET RuleCategories
+        Categories = new List<RuleCategoryDto>
+        {
+            new RuleCategoryDto { CategoryID = 1, CategoryName = "Pre-Credit Check", SequenceOrder = 10 },
+            new RuleCategoryDto { CategoryID = 2, CategoryName = "Scorecard Lookup", SequenceOrder = 20 },
+            new RuleCategoryDto { CategoryID = 3, CategoryName = "Credit Bureau (Full)", SequenceOrder = 30 },
+            new RuleCategoryDto { CategoryID = 4, CategoryName = "Affordability", SequenceOrder = 40 },
+            new RuleCategoryDto { CategoryID = 5, CategoryName = "Checksheet/Authorisation", SequenceOrder = 50 },
+            new RuleCategoryDto { CategoryID = 6, CategoryName = "Surplus Calculation", SequenceOrder = 60 }
+        };
+        await Task.CompletedTask;
+    }
+
+    private async Task  NameChanged(string newName)
+    {
+        if (!string.IsNullOrWhiteSpace(newName))
+        {
+            ruleData.RuleName = newName.Trim();
+            ruleData.RuleKey = newName.Trim().ToUpper().Replace(" ", "_");
+        }
+        else
+        {
+            ruleData.RuleKey = string.Empty;
+        }
+    }
+
+    private async Task LoadRuleDetails(int id)
+    {
+        var request = new RestRequest($"GetRule/{id}", Method.Get);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (sessionState.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            }
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                ruleData = JsonConvert.DeserializeObject<RuleDto>(response.Content);
+                if (ruleData == null)
+                {
+                    await js.InvokeVoidAsync("alert", $"Rule ID {id} not found.");
+                    navigationManager.NavigateTo("/rules-engine");
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Failed to load rule: {response.ErrorMessage}");
+                navigationManager.NavigateTo("/rules-engine");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"An error occurred while loading: {ex.Message}");
+            navigationManager.NavigateTo("/rules-engine");
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        var method = IsNewRule ? Method.Post : Method.Put;
+        var endpoint = IsNewRule ? "CreateRule" : $"UpdateRule/{RuleID}";
+        ruleData.CategoryName = "NewRule";
+        var request = new RestRequest(endpoint, method);
+        ruleData.RuleKey = ruleData.RuleName.ToUpper().Replace(" ", "_");
+        request.AddJsonBody(ruleData);
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (sessionState.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            }
+
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                var message = IsNewRule ? "Rule created successfully!" : "Rule updated successfully!";
+                await js.InvokeVoidAsync("alert", message);
+                navigationManager.NavigateTo("/rules-engine", true);
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Operation failed. Status: {response.StatusCode}. Error: {response.Content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"An error occurred: {ex.Message}");
+        }
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+
+    // Placeholder DTOs - ensure these are defined in your SharedModels.DTO namespace
+    // public class RuleDto { ... }
+    // public class RuleCategoryDto { ... }
+    // public class LoginResponceModel { public string Token { get; set; } }
+}

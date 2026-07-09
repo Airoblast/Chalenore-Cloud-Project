@@ -1,0 +1,851 @@
+﻿@page "/ManageGroups"
+@using Microsoft.AspNetCore.SignalR.Client
+@using SMSWizard_Cloud.Components.Data
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using Syncfusion.Blazor.Lists
+@using Syncfusion.Blazor.Navigations
+@using Syncfusion.Blazor.Inputs
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+
+@inject NavigationManager navigationManager
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject IJSRuntime js
+@inject CloudService cloudService
+
+<title>Manage Groups</title>
+<MudText Align="Align.Center" Typo="Typo.h3">Manage Groups</MudText>
+<p>
+
+</p>
+
+<MudGrid Justify="Justify.FlexStart" Class="pa-3">
+    <MudItem xs="12" lg="4">
+        <MudGrid>
+            <MudItem xs="12" lg="12">
+                <MudText Align="Align.Center" Typo="Typo.h4">Groups</MudText>
+
+            </MudItem>
+            <MudItem xs="2" lg="2">
+                <MudText Typo="Typo.h6">Search</MudText>
+            </MudItem>
+            <MudItem xs="6" lg="6">
+                <MudSpacer />
+                <MudTextField @bind-Value="searchString" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="pl-5 mt-0"></MudTextField>
+            </MudItem>
+            <MudItem xs="2" lg="2" md="4">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" Class="mt-0" StartIcon="@Icons.Material.Filled.Search" OnClick="Search"></MudButton>
+            </MudItem>
+        </MudGrid>
+
+
+        <SfListView ID="listConv"
+        DataSource="@ListData"
+        ShowHeader="false"
+        Height="420px"
+        HeaderTitle="Conversations">
+            <ListViewFieldSettings TValue="mod_Group" Id="Id" Text="Text" GroupBy="Category"></ListViewFieldSettings>
+            <ListViewTemplates TValue="mod_Group">
+
+                <Template>
+                    @{
+                        mod_Group currentData = context as mod_Group;
+                        <MudGrid>
+                            <MudItem>
+                            </MudItem>
+                        </MudGrid>
+
+
+                        <div class="flex item__container e-list-wrappere-list-badge" @onclick="(e => OnSelect(currentData))">
+                            <div class="flex flex__1 vertical__center flex__center padding">
+
+                                <span class="e-avatar e-avatar-small e-avatar-circle" style="background-image: url(@currentData.Avatar)"></span>
+
+
+                            </div>
+                            @if (currentData.Chat_ID == selectedThing)
+                            {
+                                <div class="flex content__containerConv flex__8 vertical padding" Style="background-image: linear-gradient( 109.6deg,  rgba(31,118,211,1) 5.2%, rgba(31,118,211,1) 91.1% );color:white; font-size:medium">
+
+
+
+                                    <div class="bold">@currentData.Name</div>
+                                    <div class="bold">Hide: @currentData.Delete</div>
+
+
+
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="flex content__containerConv flex__8 vertical padding">
+
+
+                                    <div class="bold">@currentData.Name</div>
+                                    <div class="bold">Hide: @currentData.Delete</div>
+
+
+
+
+
+                                </div>
+                            }
+                        </div>
+                    }
+                </Template>
+                <GroupTemplate>
+                    <div>
+                        <span>Category: @context.Text</span>
+                    </div>
+                </GroupTemplate>
+
+            </ListViewTemplates>
+        </SfListView>
+        <SfPager @ref="@Page" PageSize=@_requestDto.PageSize NumericItemsCount=4 TotalItemsCount=@_requestDto.TotalRecords ItemClick="Click">
+        </SfPager>
+        <MudTextField Label="New group" Class="mt-3" Variant="Variant.Outlined"
+        @bind-Value="NewGroup" />
+        <MudButton @onclick="AddNewGroup" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Add New Group</MudButton>
+        <MudButton @onclick="DelGroup" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Delete Selected Group</MudButton>
+
+
+    </MudItem>
+    <MudItem xs="12" lg="4">
+        <MudGrid>
+            <MudItem xs="12" lg="12">
+                <MudText Align="Align.Center" Typo="Typo.h4">Participants</MudText>
+            </MudItem>
+            <MudItem xs="2" lg="2">
+                <MudText Typo="Typo.h6">Search</MudText>
+            </MudItem>
+            <MudItem xs="6" lg="6">
+                <MudSpacer />
+                <MudTextField @bind-Value="searchStringPart" Placeholder="Search" Adornment="Adornment.Start" Immediate="true"
+                AdornmentIcon="@Icons.Material.Filled.Search" IconSize="Size.Medium" Class="pl-5 mt-0"></MudTextField>
+            </MudItem>
+            <MudItem xs="2" lg="2" md="4">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" Class="mt-0" StartIcon="@Icons.Material.Filled.Search" OnClick="Search"></MudButton>
+            </MudItem>
+        </MudGrid>
+
+
+
+        <SfListView ID="listConv"
+        DataSource="@ListDataParticipants"
+        ShowHeader="false"
+        Height="420px"
+        HeaderTitle="Conversations">
+            <ListViewFieldSettings TValue="mod_GroupsParticipant" Id="Id" Text="Text"></ListViewFieldSettings>
+            <ListViewTemplates TValue="mod_GroupsParticipant">
+
+                <Template>
+                    @{
+                        mod_GroupsParticipant currentData = context as mod_GroupsParticipant;
+                        <MudGrid>
+                            <MudItem>
+                            </MudItem>
+                        </MudGrid>
+
+
+                        <div class="flex item__container e-list-wrappere-list-badge" @onclick="(e => OnSelect(currentData))">
+                            <div class="flex flex__1 vertical__center flex__center padding">
+
+                                <span class="e-avatar e-avatar-small e-avatar-circle" style="background-image: url(@currentData.Avatar)"></span>
+
+
+                            </div>
+                            <div>
+                            </div>
+                            @if (currentData.ID == selectedThing)
+                            {
+                                <div class="flex content__containerConv flex__8 vertical padding" Style="background-image: linear-gradient( 109.6deg,  rgba(31,118,211,1) 5.2%, rgba(31,118,211,1) 91.1% );color:white; font-size:medium">
+
+
+
+                                    @if (currentData.Rank == "admin" || currentData.Rank == "creator")
+                                    {
+                                        <MudBadge Content="@currentData.Rank" Color="Color.Success" Overlap="false" Class="mr-5 mx-1 my-4">
+                                            <div class="bold">@currentData.ID</div>
+                                            <div class="bold">@currentData.Name</div>
+                                            <div class="bold">@currentData.About</div>
+                                        </MudBadge>
+                                    }
+                                    else
+                                    {
+                                        <MudBadge Content="@currentData.Rank" Color="Color.Warning" Overlap="false" Class="mx-1 my-4">
+                                            <div class="bold">@currentData.ID</div>
+                                            <div class="bold">@currentData.Name</div>
+                                            <div class="bold">@currentData.About</div>
+                                        </MudBadge>
+                                    }
+
+
+
+
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="flex content__containerConv flex__8 vertical padding">
+
+
+                                    @if (currentData.Rank == "admin" || currentData.Rank == "creator")
+                                    {
+                                        <MudBadge Content="@currentData.Rank" Color="Color.Success" Overlap="false" Class="pl-3 mr-15 my-4">
+                                            <div class="bold">@currentData.ID</div>
+                                            <div class="bold">@currentData.Name</div>
+                                            <div class="bold">@currentData.About</div>
+                                        </MudBadge>
+                                    }
+                                    else
+                                    {
+                                        <MudBadge Content="@currentData.Rank" Color="Color.Warning" Overlap="false" Class="pl-3 mr-15 my-4">
+                                            <div class="bold">@currentData.ID</div>
+                                            <div class="bold">@currentData.Name</div>
+                                            <div class="bold">@currentData.About</div>
+                                        </MudBadge>
+                                    }
+
+
+
+
+
+                                </div>
+                            }
+                        </div>
+                    }
+                </Template>
+
+
+            </ListViewTemplates>
+        </SfListView>
+        <SfPager @ref="@Page" PageSize=@_requestDtoPrt.PageSize NumericItemsCount=4 TotalItemsCount=@_requestDtoPrt.TotalRecords ItemClick="ClickPar">
+        </SfPager>
+        <MudTextField Label="Add New Participant" Class="mt-3" Variant="Variant.Outlined"
+        @bind-Value="NewParticipants" />
+        <MudButton @onclick="AddNewPart" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Add New Participant</MudButton>
+        <MudButton @onclick="DelGroup" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Delete Selected Participant</MudButton>
+        @* <MudGrid>
+            <MudItem lg="6">
+                <MudButton @onclick="AddNewGroup" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Promote Selected</MudButton>
+
+            </MudItem>
+            <MudItem lg="6">
+                <MudButton @onclick="AddNewGroup" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Demote Selected</MudButton>
+
+            </MudItem>
+        </MudGrid> *@
+
+
+    </MudItem>
+    <MudItem xs="12" lg="4">
+        <MudGrid>
+            <MudItem xs="12" lg="12">
+                <MudText Align="Align.Center" Typo="Typo.h4">Group Settings</MudText>
+            </MudItem>
+
+        </MudGrid>
+
+        <MudTextField Label="Change Group Name" Class="mt-3" Variant="Variant.Outlined"
+        @bind-Value="GroupNameText" />
+        <MudButton @onclick="UpdateGroupName" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Save</MudButton>
+        <MudTextField Label="Change Category" Class="mt-3" Variant="Variant.Outlined"
+        @bind-Value="CategoryText" />
+        <MudItem lg="12">
+            <MudText Typo="Typo.h6">Hide Group</MudText>
+
+            <MudSwitch @bind-Value="GroupStatus" Color="Color.Primary" />
+        </MudItem>
+        <MudButton @onclick="UpdateGroupDetails" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-2">Save</MudButton>
+
+        <MudItem lg="12">
+            <MudText Typo="Typo.h6">Update Group Icon</MudText>
+            <SfUploader AutoUpload="false" AllowMultiple=true>
+                <UploaderEvents ValueChange="OnChange"></UploaderEvents>
+            </SfUploader>
+        </MudItem>
+    </MudItem>
+
+</MudGrid>
+
+@code {
+
+    List<mod_Group> ListData = new List<mod_Group>();
+    List<mod_GroupsParticipant> ListDataParticipants = new List<mod_GroupsParticipant>();
+
+    private string Msgtext;
+    mod_Group Selected;
+    string NewGroup;
+    public bool GroupStatus { get; set; } = true;
+    string NewParticipants;
+    string CategoryText;
+    string GroupNameText;
+    mod_GroupsParticipant SelectedPar;
+    string selectedThing;
+    private string searchString;
+    private string searchStringPart;
+    string _message;
+    private HubConnection? _hubConnection;
+    SfPager Page;
+    private GridDataRequestDto _requestDto = new();
+    private GridDataRequestDto _requestDtoPrt = new();
+
+
+    public class GridDataRequestDto
+    {
+
+        public int Page { get; set; } = 0; // The page number for the data we're requesting
+        public int PageSize { get; set; } = 20; // The number of items per page
+        public int TotalRecords { get; set; } = 0;
+
+    }
+
+
+    private async Task GetGroups()
+    {
+
+        RestClientOptions options;
+
+        clsGlobals _clG = new clsGlobals();
+        if (searchString == null)
+        {
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetGroupsManage?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetGroupsManage?Page=" + _requestDto.Page + "&perPage=" + _requestDto.PageSize + "&Username=" + await _clG.getLogedinUserEmail(authStateProvider) + "&Search=" + searchString + "");
+
+        }
+
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            //DataSourceConvers = JsonConvert.DeserializeObject<ObservableCollection<mod_Groups>>(response.Content);
+            var DataSourceConversList = JsonConvert.DeserializeObject<List<mod_Groups>>(response.Content);
+            ListData.Clear();
+            foreach (var msg in DataSourceConversList[0].Group)
+            {
+                ListData.Add(msg);
+            }
+            _requestDto.TotalRecords = DataSourceConversList[0].TotalCount;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
+
+    private async Task GetGroupsParticipants()
+    {
+
+        RestClientOptions options;
+
+        clsGlobals _clG = new clsGlobals();
+        if (searchString == null)
+        {
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetGroupsParticipations?Page=" + _requestDtoPrt.Page + "&perPage=" + _requestDtoPrt.PageSize + "&GroupID=" + selectedThing + "");
+
+        }
+        else
+        {
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            options = new RestClientOptions(serverUrl + "GetGroupsParticipations?Page=" + _requestDtoPrt.Page + "&perPage=" + _requestDtoPrt.PageSize + "&GroupID=" + selectedThing + "&Search=" + searchString + "");
+
+        }
+
+
+
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.GetAsync(request);
+            //DataSourceConvers = JsonConvert.DeserializeObject<ObservableCollection<mod_Groups>>(response.Content);
+            var DataSourceConversList = JsonConvert.DeserializeObject<List<mod_GroupsParticipants>>(response.Content);
+            ListDataParticipants.Clear();
+            foreach (var msg in DataSourceConversList[0].Group)
+            {
+                ListDataParticipants.Add(msg);
+            }
+            _requestDtoPrt.TotalRecords = DataSourceConversList[0].TotalCount;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+
+        }
+    }
+
+    private async Task UpdateGroupDetails()
+    {
+        clsGlobals _clG = new clsGlobals();
+        mod_UpdateGroup _group = new mod_UpdateGroup();
+        _group.Chat_ID = selectedThing;
+        _group.Category = CategoryText;
+        _group.Delete = GroupStatus.ToString();
+        MessagePut _Success = await SendGroupUpdate(_group);
+        if (_Success.success == true)
+        {
+            await GetGroups();
+        }
+    }
+
+    private async Task<MessagePut> SendGroupUpdate(mod_UpdateGroup _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                              var options = new RestClientOptions(serverUrl + "PostUpdateCategory");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private async Task UpdateGroupName()
+    {
+        var options = new RestClientOptions("https://gate.whapi.cloud/groups/" + selectedThing);
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("authorization", "Bearer " + Configuration["SiteConfiguration:WHToken"]);
+        request.AddJsonBody("{\"subject\":\"" + GroupNameText + "\"}", false);
+        var response = await client.PutAsync(request);
+        var _responce = new MessagePut();
+        _responce = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+
+        if (_responce.success == true)
+        {
+            GetGroups();
+            // navigationManager.NavigateTo("/ManageGroups", true);
+        }
+    }
+
+    public async Task AddNewGroup()
+    {
+        var options = new RestClientOptions("https://gate.whapi.cloud/groups");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("authorization", "Bearer " + Configuration["SiteConfiguration:WHToken"]);
+        request.AddJsonBody("{\"subject\":\"" + NewGroup + "\",\"participants\":[\"" + Configuration["SiteConfiguration:CellNo"] + "\"]}", false);
+        var response = await client.PostAsync(request);
+        var _responce = new List<MessagePut>();
+        _responce = JsonConvert.DeserializeObject<List<MessagePut>>(response.Content);
+
+        if (_responce[0].success == true)
+        {
+            GetGroups();
+        }
+    }
+
+    public async Task DelGroup()
+    {
+        try{
+            var options = new RestClientOptions("https://gate.whapi.cloud/groups/" + selectedThing);
+            var client = new RestClient(options);
+
+            var request = new RestRequest("");
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddHeader("accept", "application/json");
+            var response = await client.DeleteAsync(request);
+            var _responce = new MessagePut();
+            _responce = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+
+            if (_responce.success == true)
+            {
+                GetGroups();
+            }
+        }
+        catch{
+
+        }
+       
+
+    }
+
+    private async Task AddNewPart()
+    {
+        var options = new RestClientOptions("https://gate.whapi.cloud/groups/" + selectedThing + "/participants");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("authorization", "Bearer " + Configuration["SiteConfiguration:WHToken"]);
+        request.AddJsonBody("{\"participants\":[\"" + NewParticipants + "\"]}", false);
+        var response = await client.PostAsync(request);
+        NewParticipants = "";
+        await GetGroupsParticipants();
+
+    }
+
+    protected async override void OnInitialized()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        base.OnInitialized();
+        await GetGroups();
+        _hubConnection = new HubConnectionBuilder()
+       
+        .WithUrl(serverUrl + "notifications")
+       .Build();
+
+        _hubConnection.On<string>("ReceiveNotification", async message =>
+        {
+            _message = message;
+            if (message == "Group Update")
+            {
+                await GetGroups();
+            }
+
+
+
+            await InvokeAsync(StateHasChanged);
+        });
+        await _hubConnection.StartAsync();
+
+    }
+
+    async void OnSelect(mod_Group listData)
+    {
+        try
+        {
+            Selected = listData;
+            selectedThing = Selected.Chat_ID;
+            CategoryText = Selected.Category;
+            GroupNameText = Selected.Name;
+            GroupStatus = Convert.ToBoolean(Selected.Delete);
+            await GetGroupsParticipants();
+            StateHasChanged();
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+
+    }
+
+    async void OnSelect(mod_GroupsParticipant listData)
+    {
+        try
+        {
+            SelectedPar = listData;
+
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+
+    }
+
+    public async void Search()
+    {
+        await GetGroups();
+        StateHasChanged();
+    }
+
+    public void Click(PagerItemClickEventArgs args)
+    {
+        _requestDto.Page = args.CurrentPage - 1;
+        _requestDto.PageSize = Page.PageSize;
+    }
+    public void ClickPar(PagerItemClickEventArgs args)
+    {
+        _requestDtoPrt.Page = args.CurrentPage - 1;
+        _requestDtoPrt.PageSize = Page.PageSize;
+    }
+
+    private async void OnChange(UploadChangeEventArgs args)
+    {
+
+        await Send_File(args);
+
+
+
+    }
+
+    private async Task Send_File(UploadChangeEventArgs args)
+    {
+
+
+
+        foreach (var file in args.Files)
+        {
+            DateTime d = DateTime.Now;
+            Guid g = Guid.NewGuid();
+
+
+            var path = (@Configuration["SiteConfiguration:UploadFolder"]) + g + file.FileInfo.Name;
+
+            //get local wwwroot path of application
+
+            var check = cloudService.GetPath(path);
+            //create new filestream into above path
+            FileStream openFileStream = new FileStream(check, FileMode.OpenOrCreate, FileAccess.Write);
+            //write the uploaded memorystream to file stream
+            //file.Stream.WriteTo(openFileStream);
+            await file.File.OpenReadStream(long.MaxValue).CopyToAsync(openFileStream);
+            openFileStream.Close();
+            //again open the filstream from that path
+            FileStream fileStream = new FileStream(check, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            //access the workbook from that filtestream
+            Byte[] bytes = File.ReadAllBytes(check);
+            String filebase64 = Convert.ToBase64String(bytes);
+
+            clsGlobals _clG = new clsGlobals();
+            Mod_GroupIcon _msg = new Mod_GroupIcon();
+
+            _msg.media = "data:image/" + file.FileInfo.Type + ";name=" + file.FileInfo.Name + ";base64," + filebase64;
+            MessagePut _Success = await SendFile(_msg);
+            if (_Success.success == true)
+            {
+
+            }
+            await InvokeAsync(StateHasChanged);
+        }
+
+    }
+
+    private async Task<MessagePut> SendFile(Mod_GroupIcon _Msg)
+    {
+        string output = JsonConvert.SerializeObject(_Msg,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions("https://gate.whapi.cloud/groups/" + selectedThing + "/icon");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        request.AddHeader("authorization", "Bearer " + Configuration["SiteConfiguration:WHToken"]);
+        request.AddJsonBody(output, false);
+        var response = await client.PutAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+}
+
+
+<style>
+
+
+
+    #listChat {
+        box-shadow: 0 1px 4px #ddd;
+        border-bottom: 1px solid #ddd;
+    }
+
+    #sample {
+        height: 220px;
+        margin: 0 auto;
+        display: block;
+        max-width: 350px;
+    }
+
+    #list {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #listConv {
+        margin: 0 auto;
+        border: 1px solid #ccc;
+    }
+
+    #listChat .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 22px;
+        padding: 8px;
+    }
+
+    #listConv .e-list-item {
+        height: auto;
+        cursor: pointer;
+        line-height: 15px;
+        padding: 3px;
+    }
+
+    #listChat.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #listConv.e-listview .e-list-header {
+        background-color: #0278d7;
+        color: white;
+    }
+
+    #list .e-list-item.e-active {
+        background-color: transparent;
+    }
+
+    #list .e-list-item.e-hover {
+        background-color: transparent;
+    }
+
+    .padding {
+        padding: 4px;
+    }
+
+    .wordwrap {
+        word-wrap: break-word;
+    }
+
+    .right__align {
+        text-align: right;
+        margin-right: 8px;
+        padding-right: 8px;
+        justify-content: flex-end;
+    }
+
+    .left__align {
+        margin-left: 8px;
+        padding-left: 8px;
+    }
+
+    .content__container {
+        background-color: lightgoldenrodyellow;
+    }
+
+    .flex {
+        display: flex;
+    }
+
+    .flex__center {
+        justify-content: center;
+    }
+
+    .vertical__center {
+        align-items: center;
+    }
+
+    .vertical {
+        flex-direction: column;
+    }
+
+    .flex__order__1 {
+        order: 1;
+    }
+
+    .flex__order__2 {
+        order: 2;
+    }
+
+    .flex__1 {
+        flex: 1;
+    }
+
+    .flex__2 {
+        flex: 2;
+    }
+
+    .flex__3 {
+        flex: 3;
+    }
+
+    .flex__5 {
+        flex: 5;
+    }
+
+    .flex__8 {
+        flex: 8;
+    }
+
+    .bold {
+        font-weight: 500;
+    }
+
+    .margin {
+        margin: 10px;
+        width: 350px;
+    }
+
+    .small__font {
+        font-size: 13px;
+        margin: 2px 0;
+    }
+
+    .pic01 {
+        background-image: url("https://smswizard.challenorfinance.co.za/images/site-icon.png");
+    }
+
+    .pic02 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/3.png");
+    }
+
+    .pic03 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/5.png");
+    }
+
+    .pic04 {
+        background-image: url("https://ej2.syncfusion.com/demos/src/grid/images/2.png");
+    }
+
+    .myImage {
+        max-width: 100vw;
+        height: auto;
+        max-height: 100vh;
+        width: auto;
+    }
+</style>

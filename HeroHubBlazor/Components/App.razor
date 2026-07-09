@@ -1,0 +1,97 @@
+@using DevExpress.Blazor
+@using HeroHubBlazor.Services
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+
+@inject DxThemesService ThemesService
+@inject IFileVersionProvider FileVersionProvider
+
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light" style="color-scheme: light !important;">
+
+<head>
+    <meta name="color-scheme" content="light only">
+    <script>
+        (function() {
+            // Force the document to have the 'light' class and remove 'dark' IMMEDIATELY
+            document.documentElement.classList.add('light');
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.colorScheme = 'light';
+
+            // Override any potential dark mode media query detection in JS
+            try {
+                const originalMatchMedia = window.matchMedia;
+                if (originalMatchMedia) {
+                    window.matchMedia = function(query) {
+                        const result = originalMatchMedia(query);
+                        if (query.includes('prefers-color-scheme: dark')) {
+                            return {
+                                matches: false,
+                                media: query,
+                                onchange: null,
+                                addListener: function() {},
+                                removeListener: function() {},
+                                addEventListener: function() {},
+                                removeEventListener: function() {},
+                                dispatchEvent: function() { return false; }
+                            };
+                        }
+                        return result;
+                    };
+                }
+            } catch (e) {
+                console.warn("Could not override matchMedia");
+            }
+        })();
+    </script>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+    <link href="_content/Syncfusion.Blazor.Themes/bootstrap5.css" rel="stylesheet" />
+    <script src="_content/Syncfusion.Blazor.Core/scripts/syncfusion-blazor.min.js" type="text/javascript"></script>
+
+    @DxResourceManager.RegisterTheme(Themes.Fluent.Clone(properties => {
+        properties.Name = "Fluent Cool Blue";
+    properties.Mode = ThemeMode.Light;
+    properties.SetCustomAccentColor("#023e68");
+        }))
+    <link rel="stylesheet" href="_content/DevExpress.Blazor.Reporting.Viewer/css/dx-blazor-reporting-components.bs5.css">
+    <link href=@Assets["_content/MudBlazor/MudBlazor.min.css"] rel="stylesheet" />
+    <link rel="icon" type="image/svg" href="/favicon.png">
+    <link rel="manifest" href="/manifest.json" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    @* <link href="_content/Syncfusion.Blazor.Themes/bootstrap5.css" rel="stylesheet" />
+    <script src="_content/Syncfusion.Blazor.Core/scripts/syncfusion-blazor.min.js" type="text/javascript"></script> *@
+    @* <script src="https://cdn.tailwindcss.com"></script> *@
+    @* <script src="https://cdn.tailwindcss.com"></script> *@
+    <link href="css/output.css" rel="stylesheet" />
+    @* <link href="css/app.css" rel="stylesheet" /> *@
+
+    <link rel="stylesheet" href="css/Dialog.css" />
+    <link rel="stylesheet" href="css/site.css" />
+@*     <link rel="stylesheet" href="css/fonts.css" /> *@
+    <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
+    <script src="js/signature.js"></script>
+    <link rel="stylesheet" href="@Assets["HeroHubBlazor.styles.css"]" />
+    <ImportMap />
+
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+</head>
+
+<body class="@(ThemesService.IsFluentActive ? "dxbl-theme-fluent" : null)">
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+
+    <script src="_framework/blazor.web.js"></script>
+    <script src=@Assets["_content/MudBlazor/MudBlazor.min.js"]></script>
+
+    <script>navigator.serviceWorker.register('/service-worker.js');</script>
+
+</body>
+
+</html>
+
+@code {
+    private string AppendVersion(string path) => FileVersionProvider.AddFileVersionToPath("/", path);
+}

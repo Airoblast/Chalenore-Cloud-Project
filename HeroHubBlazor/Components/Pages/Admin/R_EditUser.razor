@@ -1,0 +1,1027 @@
+@page "/Admin/EditUser/{UserId}"
+
+@using System.ComponentModel.DataAnnotations
+@using System.Reflection
+@using System.Linq
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject RestClient _restClient
+@inject ICookie cookie
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Edit User</title>
+
+<div class="edit-user-container">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header Section with Title -->
+        <div class="page-header">
+            <h1 class="page-title">Edit User Profile</h1>
+            <p class="page-subtitle">Update user information and hierarchy assignments.</p>
+        </div>
+
+        <div class="form-card">
+            <EditForm Model="@UserProfile" OnValidSubmit="HandleValidSubmit" OnInvalidSubmit="HandleInvalidSubmit">
+                <DataAnnotationsValidator />
+
+                <h2 class="section-title">Personal Information</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="col-span-1">
+                        <label class="field-label">Full Name <span class="text-red-500">*</span></label>
+                        <input type="text" @bind-value="@UserProfile.PName" class="form-input-custom" />
+                        <ValidationMessage For="@(() => UserProfile.PName)" class="validation-message-custom" />
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="field-label">Email Address</label>
+                        <input type="email" @bind-value="@UserProfile.Email" class="form-input-custom" />
+                        <ValidationMessage For="@(() => UserProfile.Email)" class="validation-message-custom" />
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="field-label">Cell No</label>
+                        <input type="tel" @bind-value="@UserProfile.CellNo" class="form-input-custom" />
+                        <ValidationMessage For="@(() => UserProfile.CellNo)" class="validation-message-custom" />
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="field-label">Telephone</label>
+                        <input type="tel" @bind-value="@UserProfile.Tel" class="form-input-custom" />
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="field-label">Fax</label>
+                        <input type="tel" @bind-value="@UserProfile.Fax" class="form-input-custom" />
+                    </div>
+                </div>
+
+                <h2 class="section-title">Contact Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="col-span-1">
+                        <label class="field-label">Contact Person</label>
+                        <input type="text" @bind-value="@UserProfile.Contact" class="form-input-custom" />
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="field-label">Contact Number</label>
+                        <input type="tel" @bind-value="@UserProfile.ContactNo" class="form-input-custom" />
+                    </div>
+                </div>
+
+                <h2 class="section-title">Ownership</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="col-span-1">
+                        <label class="field-label">Owner Name</label>
+                        <input type="text" @bind-value="@UserProfile.Owner" class="form-input-custom" />
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="field-label">Owner SA ID</label>
+                        <input type="text" @bind-value="@UserProfile.Owner_SA_ID" class="form-input-custom" />
+                    </div>
+
+                    <div class="col-span-1">
+                        <label class="field-label">Owner Cell</label>
+                        <input type="tel" @bind-value="@UserProfile.OwnerCell" class="form-input-custom" />
+                    </div>
+                </div>
+
+                <h2 class="section-title">Address</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="col-span-1 lg:col-span-2">
+                        <label class="field-label">Address Line 1</label>
+                        <input type="text" @bind-value="@UserProfile.Address" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1 lg:col-span-2">
+                        <label class="field-label">Address Line 2</label>
+                        <input type="text" @bind-value="@UserProfile.Address1" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1 lg:col-span-2">
+                        <label class="field-label">Address Line 3</label>
+                        <input type="text" @bind-value="@UserProfile.Address2" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1 lg:col-span-2">
+                        <label class="field-label">Address Line 4</label>
+                        <input type="text" @bind-value="@UserProfile.Address3" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1">
+                        <label class="field-label">City</label>
+                        <input type="text" @bind-value="@UserProfile.City" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1">
+                        <label class="field-label">Postal Code</label>
+                        <input type="text" @bind-value="@UserProfile.PostalCode" class="form-input-custom" />
+                    </div>
+                </div>
+
+                <h2 class="section-title">Other Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="col-span-1">
+                        <label class="field-label">Dealer Type HFO</label>
+                        <DxComboBox Data="@HFOOptions" @bind-Value="UserProfile.Dlr_Type_HFO" CssClass="dx-select-custom" NullText="Select Type..." ValidationEnabled="false" />
+                    </div>
+                    <div class="col-span-1">
+                        <label class="field-label">Min Score</label>
+                        <input type="number" step="0.01" @bind-value="@UserProfile.Min_Score" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1 flex items-center p-4 bg-slate-50 rounded-xl border border-slate-100 shadow-sm transition-all hover:border-blue-300 cursor-pointer">
+                        <input type="checkbox" @bind="@UserProfile.ReceiveWebApplications" id="receiveWebApps"
+                            class="h-5 w-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500 transition-all cursor-pointer" />
+                        <label for="receiveWebApps" class="ml-3 block text-xs text-slate-700 font-Montserrat font-extrabold uppercase tracking-wider cursor-pointer">
+                            Receive Web Applications
+                        </label>
+                    </div>
+                </div>
+
+                <h2 class="section-title">Banking Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                    <div class="col-span-1">
+                        <label class="field-label">Bank Name</label>
+                        <input type="text" @bind-value="@UserProfile.BankName" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1">
+                        <label class="field-label">Account Name</label>
+                        <input type="text" @bind-value="@UserProfile.AccountName" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1">
+                        <label class="field-label">Bank Account No</label>
+                        <input type="number" @bind-value="@UserProfile.BankAccNo" class="form-input-custom" />
+                    </div>
+                    <div class="col-span-1">
+                        <label class="field-label">Branch Code</label>
+                        <input type="number" @bind-value="@UserProfile.BranchCode" class="form-input-custom" />
+                    </div>
+                </div>
+
+                <h2 class="section-title">Role & Hierarchy</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="col-span-1 border border-slate-100 rounded-2xl p-5 bg-slate-50/50 shadow-sm">
+                        <label class="field-label border-b border-slate-100 pb-3 mb-4 text-slate-800">1. Select User Role</label>
+                        <DxComboBox Data="@Roles" @bind-Value="SelectedRole" CssClass="dx-select-custom" NullText="Select a Role..." ValidationEnabled="false" />
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(SelectedRole) && SelectedRole != "Admin")
+                    {
+                        <div class="col-span-2 border border-slate-100 rounded-2xl p-5 bg-slate-50/50 shadow-sm">
+                            <label class="field-label border-b border-slate-100 pb-3 mb-4 text-slate-800">2. Assign Specific IDs & Hierarchy</label>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+                                 @if (SelectedRole == "Rep")
+                                 {
+                                     <div class="col-span-1 md:col-span-2">
+                                         <label class="field-label">New Rep ID <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required)</span></label>
+                                         <input type="text" @bind-value="@UserProfile.RepID" placeholder="Enter custom Rep ID..." class="form-input-custom bg-white" />
+                                     </div>
+                                     <div class="col-span-1 md:col-span-2">
+                                         <label class="field-label">Area Code <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required for Targets)</span></label>
+                                         <input type="text" @bind-value="@UserProfile.RepCode" placeholder="Enter custom Area Code..." class="form-input-custom bg-white" />
+                                     </div>
+                                     <div class="col-span-1 md:col-span-2 flex items-center p-3 bg-white rounded-xl border border-slate-150 shadow-sm transition-all hover:border-blue-300">
+                                         <input type="checkbox" @bind="@UserProfile.IsSubRep" id="isSubRep"
+                                             class="h-5 w-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500 transition-all cursor-pointer" />
+                                         <label for="isSubRep" class="ml-3 block text-xs text-slate-700 font-Montserrat font-extrabold uppercase tracking-wider cursor-pointer">
+                                             Is Sub Rep.
+                                         </label>
+                                     </div>
+                                      @if (!isSupport)
+                                      {
+                                          <div class="col-span-1 md:col-span-2 mt-4">
+                                              <button type="button" @onclick="ManageTargets" class="btn-secondary-action w-full">
+                                                  Manage Targets
+                                              </button>
+                                          </div>
+                                      }
+                                 }
+
+                                @if (SelectedRole == "Dealer")
+                                {
+                                    <div class="col-span-1 md:col-span-2">
+                                        <label class="field-label">New Dealer ID <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required)</span></label>
+                                        <input type="text" @bind-value="@UserProfile.DealerID" placeholder="Enter custom Dealer Code..." class="form-input-custom bg-white" />
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label class="field-label">Assign Parent Rep <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required)</span></label>
+                                        <DxComboBox Data="@AvailableRepsMapped"
+                                                    @bind-Value="ParentRepID"
+                                                    TextFieldName="DisplayName"
+                                                    ValueFieldName="UserID"
+                                                    FilteringMode="DataGridFilteringMode.Contains"
+                                                    CssClass="dx-select-custom"
+                                                    NullText="Select Rep..."
+                                                    ValidationEnabled="false" />
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label class="field-label">Assign Sub Rep <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Optional)</span></label>
+                                        <DxComboBox Data="@AvailableSubRepsMapped"
+                                                    @bind-Value="SubRepID"
+                                                    TextFieldName="DisplayName"
+                                                    ValueFieldName="UserID"
+                                                    FilteringMode="DataGridFilteringMode.Contains"
+                                                    CssClass="dx-select-custom"
+                                                    NullText="Select Sub Rep..."
+                                                    ValidationEnabled="false" />
+                                    </div>
+                                    @if (!isSupport)
+                                    {
+                                        <div class="col-span-1 md:col-span-2 mt-4">
+                                            <button type="button" @onclick="OpenCommissionModal" class="btn-secondary-action w-full">
+                                                Manage Commissions
+                                            </button>
+                                        </div>
+                                    }
+                                }
+
+                                @if (SelectedRole == "Consultant" || SelectedRole == "Referrer")
+                                {
+                                    <div class="col-span-1 md:col-span-2">
+                                        <label class="field-label">New @SelectedRole ID <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required)</span></label>
+                                        <input type="text" @bind-value="@UserProfile.ConsultentID" placeholder="Enter custom @SelectedRole Code..." class="form-input-custom bg-white" />
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label class="field-label">Filter Parent Rep <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Optional)</span></label>
+                                        <DxComboBox Data="@AvailableRepsMapped"
+                                                    Value="ParentRepID"
+                                                    ValueChanged="(string val) => OnParentRepFilterChanged(val)"
+                                                    TextFieldName="DisplayName"
+                                                    ValueFieldName="UserID"
+                                                    FilteringMode="DataGridFilteringMode.Contains"
+                                                    CssClass="dx-select-custom"
+                                                    NullText="Select Rep..."
+                                                    ValidationEnabled="false" />
+                                    </div>
+                                    <div class="col-span-1">
+                                        <label class="field-label">Assign Parent Dealer <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required)</span></label>
+                                        <DxComboBox Data="@AvailableDealersMapped"
+                                                    @bind-Value="ParentDealerID"
+                                                    TextFieldName="DisplayName"
+                                                    ValueFieldName="UserID"
+                                                    FilteringMode="DataGridFilteringMode.Contains"
+                                                    CssClass="dx-select-custom"
+                                                    NullText="Select Dealer..."
+                                                    ValidationEnabled="false" />
+                                    </div>
+                                    @if (!isSupport)
+                                    {
+                                        <div class="col-span-1 md:col-span-2 mt-4">
+                                            <button type="button" @onclick="OpenCommissionModal" class="btn-secondary-action w-full">
+                                                Manage Commissions
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <div class="flex justify-end mt-8">
+                    <button type="button" @onclick="GoBack" class="btn-light mr-4">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn-primary-action">
+                        Save Changes
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrEmpty(validationMessage))
+                {
+                    <div class="mt-6 text-center alert-red">
+                        @validationMessage
+                    </div>
+                }
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+<style>
+    .edit-user-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 3rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .form-card {
+        background-color: #ffffff !important;
+        border: 1px solid #f1f5f9 !important;
+        border-radius: 1.25rem !important;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02) !important;
+        padding: 2rem !important;
+    }
+
+    .section-title {
+        font-size: 1.2rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        border-bottom: 2px solid #facc15;
+        padding-bottom: 0.5rem;
+        margin-bottom: 1.5rem !important;
+        margin-top: 2rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        display: inline-block;
+    }
+
+    .field-label {
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 700 !important;
+        font-size: 0.75rem !important;
+        color: #475569 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        margin-bottom: 0.35rem !important;
+        display: block;
+    }
+
+    .form-input-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+
+    .form-input-custom:focus {
+        outline: none !important;
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .form-select-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        background-color: #ffffff !important;
+        transition: all 0.2s ease-in-out !important;
+    }
+
+    .form-select-custom:focus {
+        outline: none !important;
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .validation-message-custom {
+        color: #ef4444 !important;
+        font-size: 0.75rem !important;
+        font-weight: 600 !important;
+        margin-top: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .alert-red {
+        background-color: #fef2f2 !important;
+        border-left: 4px solid #ef4444 !important;
+        border-radius: 0.75rem !important;
+        padding: 1rem !important;
+        color: #991b1b !important;
+        font-weight: 600 !important;
+        font-size: 0.825rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    /* Branded Buttons */
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        padding: 0.75rem 1.75rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-primary-action:hover {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-secondary-action {
+        background-color: #0e6aba !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(14, 106, 186, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-secondary-action:hover {
+        background-color: #0b4e8c !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-light {
+        background-color: #f1f5f9 !important;
+        color: #334155 !important;
+        padding: 0.75rem 1.5rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        transition: all 0.2s !important;
+        border: 1px solid #e2e8f0 !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-light:hover {
+        background-color: #e2e8f0 !important;
+    }
+
+    .dx-select-custom {
+        width: 100% !important;
+        border-radius: 0.75rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+        border: 1px solid #cbd5e1 !important;
+        transition: all 0.2s ease-in-out !important;
+        background-color: #ffffff !important;
+    }
+
+    .dx-select-custom:focus-within {
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+    }
+
+    .dx-select-custom .dxbl-input {
+        padding: 0.625rem 0.875rem !important;
+        font-size: 0.825rem !important;
+        background-color: transparent !important;
+        color: #334155 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 600 !important;
+    }
+</style>
+
+<HeroHubBlazor.Components.Pages.Admin.Commissions.R_VanillaCommissionModal 
+    RecipientID="@CommissionModalRecipientID" 
+    RecipientName="@CommissionModalRecipientName" 
+    RecipientType="@CommissionModalRecipientType" 
+    IsOpen="@ShowCommissionModal" 
+    OnClose="@OnCommissionModalClose" />
+
+@code {
+    [Parameter]
+    public string UserId { get; set; }
+
+    private UserProfileDto UserProfile = new UserProfileDto();
+    private string validationMessage = "";
+    private bool isSupport = false;
+
+    private string _selectedRole = "";
+    private string SelectedRole
+    {
+        get => _selectedRole;
+        set
+        {
+            _selectedRole = value;
+            UserProfile.Role = value;
+            // Clear selections and custom IDs when role changes
+            ParentRepID = "";
+            ParentDealerID = "";
+            SubRepID = "";
+            UserProfile.RepID = "";
+            UserProfile.DealerID = "";
+            UserProfile.ConsultentID = "";
+            AvailableDealers.Clear();
+            UpdateAvailableDealersMapped();
+
+            if (value == "Rep")
+            {
+                // A Rep will need a unique RepID
+            }
+        }
+    }
+
+    private string ParentRepID { get; set; } = "";
+    private string ParentDealerID { get; set; } = "";
+    private string SubRepID { get; set; } = "";
+
+    private List<dto_AllUsers> AvailableReps = new List<dto_AllUsers>();
+    private List<dto_AllUsers> AvailableDealers = new List<dto_AllUsers>();
+
+    private List<UserSelectorItem> AvailableRepsMapped = new List<UserSelectorItem>();
+    private List<UserSelectorItem> AvailableDealersMapped = new List<UserSelectorItem>();
+    private IEnumerable<UserSelectorItem> AvailableSubRepsMapped => AvailableRepsMapped.Where(r => r.UserID != ParentRepID);
+
+    private IEnumerable<string> Roles = new[] { "Admin", "Rep", "Dealer", "Consultant", "Referrer" };
+    private IEnumerable<string> HFOOptions = new[] { "H", "F", "O" };
+
+    private void UpdateAvailableRepsMapped()
+    {
+        AvailableRepsMapped = AvailableReps.Select(r => new UserSelectorItem
+        {
+            UserID = r.UserID,
+            PName = r.PName
+        }).ToList();
+    }
+
+    private void UpdateAvailableDealersMapped()
+    {
+        AvailableDealersMapped = AvailableDealers.Select(d => new UserSelectorItem
+        {
+            UserID = d.UserID,
+            PName = d.PName
+        }).ToList();
+    }
+
+    private async Task OnParentRepFilterChanged(string val)
+    {
+        ParentRepID = val;
+        await LoadDealersForRep();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        cls_Globals _cls = new cls_Globals();
+        string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        if (role != "Admin" && role != "Support")
+        {
+            navigationManager.NavigateTo($"/", true);
+            return;
+        }
+        isSupport = (role == "Support");
+
+        await LoadReps();
+        await LoadAllDealers();
+        await LoadUserProfile();
+    }
+
+    private async Task LoadUserProfile()
+    {
+        try
+        {
+            var request = new RestRequest($"GetUserAsync?UserID={UserId}", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync<UserProfileDto>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                UserProfile = response.Data;
+
+                // Set the backing property first so it avoids triggering the SelectedRole wipeout
+                _selectedRole = UserProfile.Role ?? "";
+
+                // Need to extract the Hierarchy manually since the endpoint only returns DTO columns directly from PWords
+                // or we assign the Parent Rep logic. We will fetch Hierarchy to select Parent ID.
+                await LoadUserParents(UserId);
+            }
+            else
+            {
+                validationMessage = "Failed to load user profile.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading profile: {ex.Message}");
+            validationMessage = "Error loading profile.";
+        }
+    }
+
+    private async Task LoadUserParents(string uid)
+    {
+        var request = new RestRequest($"GetUserHierarchy?userId={uid}&getChildren=false", Method.Get);
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success && session.Value != null)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            request.AddHeader("accept", "application/json");
+            var response = await _restClient.ExecuteAsync<List<HierarchyNodeDto>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                // The endpoint `GetUserHierarchy?userId={uid}&getChildren=false` returns the lineage upwards.
+                // The first item (excluding the user themselves) should be their immediate parent.
+                var parents = response.Data.Where(p => p.UserID != uid).ToList();
+
+                if (parents.Any())
+                {
+                    // Map the lineage dynamically checking RelationType since Role might be blank historically
+                    var parentConsultant = parents.FirstOrDefault(p =>
+                    p.Role?.Trim().Equals("Consultant", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.Role?.Trim().Equals("Referrer", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.RelationType?.Trim().Equals("Consultant_User", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.RelationType?.Trim().Equals("Consultant-User", StringComparison.OrdinalIgnoreCase) == true);
+
+                    if (parentConsultant != null && _selectedRole == "User") UserProfile.ConsultentID = parentConsultant.UserID?.Trim() ??
+                    "";
+
+                    var parentDealer = parents.FirstOrDefault(p =>
+                    p.Role?.Trim().Equals("Dealer", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.RelationType?.Trim().Equals("Dealer_Consultant", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.RelationType?.Trim().Equals("Dealer-Consultant", StringComparison.OrdinalIgnoreCase) == true);
+
+                    if (parentDealer != null) ParentDealerID = parentDealer.UserID?.Trim() ?? "";
+
+                    var reps = parents.Where(p =>
+                    p.Role?.Trim().Equals("Rep", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.RelationType?.Trim().Equals("Rep_Dealer", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.RelationType?.Trim().Equals("Rep-Dealer", StringComparison.OrdinalIgnoreCase) == true ||
+                    p.RelationType?.Trim().Equals("SubRep-Dealer", StringComparison.OrdinalIgnoreCase) == true).ToList();
+
+                    if (reps.Count > 0) ParentRepID = reps[0].UserID?.Trim() ?? "";
+                    if (reps.Count > 1) SubRepID = reps[1].UserID?.Trim() ?? "";
+
+                    // After setting the ParentRepID, we should load its dealers if the current role is Consultant
+                    // so the Parent Dealer dropdown has options!
+                    if ((_selectedRole == "Consultant" || _selectedRole == "Referrer") && !string.IsNullOrEmpty(ParentRepID))
+                    {
+                        await LoadDealersForRep();
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+
+    private async Task LoadReps()
+    {
+        try
+        {
+            var request = new RestRequest($"GetUsersAsync", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync<List<dto_AllUsers>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                AvailableReps = response.Data.Where(x => x.AccountType == "Rep").ToList();
+                foreach (var rep in AvailableReps)
+                {
+                    rep.UserID = rep.UserID?.Trim() ?? "";
+                }
+                UpdateAvailableRepsMapped();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading reps: {ex.Message}");
+        }
+    }
+
+    private async Task LoadAllDealers()
+    {
+        try
+        {
+            var request = new RestRequest($"GetUsersAsync", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync<List<dto_AllUsers>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                AvailableDealers = response.Data.Where(x => x.AccountType == "Dealer").ToList();
+                foreach (var dealer in AvailableDealers)
+                {
+                    dealer.UserID = dealer.UserID?.Trim() ?? "";
+                }
+                UpdateAvailableDealersMapped();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading ALL dealers: {ex.Message}");
+        }
+    }
+
+    private async Task LoadDealersForRep()
+    {
+        if (string.IsNullOrEmpty(ParentRepID))
+        {
+            await LoadAllDealers(); // If no filter is applied, show all dealers
+            return;
+        }
+
+        try
+        {
+            // Clear current dealers while loading
+            AvailableDealers.Clear();
+            UpdateAvailableDealersMapped();
+
+            var request = new RestRequest($"GetUserHierarchy?userId={ParentRepID}&getChildren=true", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            request.AddHeader("accept", "application/json");
+
+            var response = await _restClient.ExecuteAsync<List<HierarchyNodeDto>>(request);
+            if (response.IsSuccessful && response.Data != null)
+            {
+                // Map HierarchyNodeDto back to dto_AllUsers format for the UI dropdown
+                AvailableDealers = response.Data.Select(x => new dto_AllUsers
+                    {
+                        UserID = x.UserID?.Trim() ?? "",
+                        PName = x.PName
+                    }).ToList();
+                UpdateAvailableDealersMapped();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading dealers for rep: {ex.Message}");
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        // Set the parent ID property for backend insertion
+        UserProfile.ParentUserID = "";
+
+        if (SelectedRole == "Dealer")
+        {
+            if (string.IsNullOrEmpty(UserProfile.DealerID))
+            {
+                validationMessage = "You must specify a New Dealer ID code for a Dealer.";
+                return;
+            }
+            if (string.IsNullOrEmpty(ParentRepID))
+            {
+                validationMessage = "You must select a Parent Rep for a Dealer.";
+                return;
+            }
+            if (SubRepID == ParentRepID)
+            {
+                validationMessage = "Sub Rep cannot be the same as the Parent Rep.";
+                return;
+            }
+            UserProfile.ParentUserID = ParentRepID; // Store primary parent mapping
+            UserProfile.SubRepID = SubRepID; // Store optional secondary rep mapping
+            UserProfile.RepID = ""; // Only save RepID on the Rep's profile itself, not the Dealer's
+            UserProfile.ConsultentID = "";
+        }
+        else if (SelectedRole == "Consultant" || SelectedRole == "Referrer")
+        {
+            if (string.IsNullOrEmpty(UserProfile.ConsultentID))
+            {
+                validationMessage = $"You must specify a New {SelectedRole} ID code for a {SelectedRole}.";
+                return;
+            }
+            if (string.IsNullOrEmpty(ParentDealerID))
+            {
+                validationMessage = $"You must select a Parent Dealer for a {SelectedRole}.";
+                return;
+            }
+            UserProfile.ParentUserID = ParentDealerID; // Store parent mapping
+            UserProfile.DealerID = ""; // Only save DealerID on actual Dealer profile
+            UserProfile.RepID = "";
+        }
+        else if (SelectedRole == "Rep")
+        {
+            if (string.IsNullOrEmpty(UserProfile.RepID))
+            {
+                validationMessage = "You must specify a New Rep ID code for a Rep.";
+                return;
+            }
+            UserProfile.DealerID = "";
+            UserProfile.ConsultentID = "";
+        }
+
+        // Check if the representative code already exists on another user
+        string codeToCheck = "";
+        if (SelectedRole == "Rep")
+        {
+            codeToCheck = UserProfile.RepID;
+        }
+        else if (SelectedRole == "Dealer")
+        {
+            codeToCheck = UserProfile.DealerID;
+        }
+        else if (SelectedRole == "Consultant" || SelectedRole == "Referrer")
+        {
+            codeToCheck = UserProfile.ConsultentID;
+        }
+
+        if (!string.IsNullOrEmpty(codeToCheck))
+        {
+            try
+            {
+                var checkRequest = new RestRequest($"CheckCodeExists?code={codeToCheck}&excludeUserId={UserId}", Method.Get);
+                var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+                if (session.Success && session.Value != null)
+                {
+                    checkRequest.AddHeader("Authorization", "Bearer " + session.Value.Token);
+                }
+                checkRequest.AddHeader("accept", "application/json");
+
+                var checkResponse = await _restClient.ExecuteAsync<List<dto_AllUsers>>(checkRequest);
+                if (checkResponse.IsSuccessful && checkResponse.Data != null && checkResponse.Data.Any())
+                {
+                    var existingUser = checkResponse.Data.First();
+                    string contactInfo = "";
+                    if (!string.IsNullOrEmpty(existingUser.Email)) contactInfo += $"Email: {existingUser.Email}";
+                    if (!string.IsNullOrEmpty(existingUser.CellNo)) contactInfo += (contactInfo == "" ? "" : ", ") + $"Cell: {existingUser.CellNo}";
+                    contactInfo = contactInfo == "" ? "" : $" ({contactInfo})";
+                    
+                    validationMessage = $"The Code '{codeToCheck}' is already assigned to user '{existingUser.PName}'{contactInfo}. Save cancelled.";
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error checking code existence: {ex.Message}");
+                validationMessage = "Error performing code validation. Please try again.";
+                return;
+            }
+        }
+
+        if (UserProfile.IsValid() || SelectedRole == "Admin") // bypass IsValid if Admin since they might have 0 fields filled
+        {
+            UserProfile.ID = UserId; // Send the correct ID
+
+            var request = new RestRequest($"UpdateUserAsync", Method.Put);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            request.AddHeader("accept", "application/json");
+            request.AddJsonBody(UserProfile);
+            string output = JsonConvert.SerializeObject(UserProfile,
+             Newtonsoft.Json.Formatting.None,
+                             new JsonSerializerSettings
+                             {
+                                 NullValueHandling = NullValueHandling.Ignore
+                             });
+            try
+            {
+                var response = await _restClient.ExecuteAsync<bool>(request);
+                if (response.IsSuccessful && response.Data == true)
+                {
+                    await js.InvokeVoidAsync("alert", $"User {UserProfile.PName} updated successfully!");
+                    navigationManager.NavigateTo("/Admin/Users");
+                }
+                else
+                {
+                    validationMessage = "Failed to update profile. " + response.Content;
+                }
+            }
+            catch (Exception ex)
+            {
+                validationMessage = "Error connecting to service.";
+            }
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(UserProfile.Email) && string.IsNullOrWhiteSpace(UserProfile.CellNo))
+            {
+                validationMessage = "You must provide either an Email address or a Cell number.";
+            }
+            else if (!string.IsNullOrWhiteSpace(UserProfile.Email))
+            {
+                try
+                {
+                    var addr = new System.Net.Mail.MailAddress(UserProfile.Email);
+                    if (addr.Address != UserProfile.Email) validationMessage = "The provided Email address format is invalid.";
+                    else validationMessage = "Please ensure you have only selected one parent relation correctly.";
+                }
+                catch
+                {
+                    validationMessage = "The provided Email address format is invalid.";
+                }
+            }
+            else
+            {
+                validationMessage = "Please ensure you have only selected one parent relation correctly.";
+            }
+        }
+    }
+
+    private void HandleInvalidSubmit() => validationMessage = "Please correct form errors.";
+
+    private async Task ManageTargets()
+    {
+        if (isSupport) return;
+        if (string.IsNullOrEmpty(UserProfile.RepCode))
+        {
+            await js.InvokeVoidAsync("alert", "Please save a Rep Code first before managing targets.");
+            return;
+        }
+        navigationManager.NavigateTo($"/Admin/RepTargets/View/{UserProfile.RepCode}");
+    }
+
+    private bool ShowCommissionModal { get; set; } = false;
+
+    private string CommissionModalRecipientID => SelectedRole == "Consultant" ? ParentDealerID : (UserProfile.ID ?? UserId);
+    private string CommissionModalRecipientName => SelectedRole == "Consultant" ? (AvailableDealersMapped.FirstOrDefault(x => x.UserID == ParentDealerID)?.DisplayName ?? "Parent Dealer") : UserProfile.PName;
+    private string CommissionModalRecipientType => SelectedRole == "Consultant" ? "Dealer" : SelectedRole;
+
+    private async Task OpenCommissionModal()
+    {
+        if (isSupport) return;
+        if (SelectedRole == "Consultant" && string.IsNullOrEmpty(ParentDealerID))
+        {
+            await js.InvokeVoidAsync("alert", "Please assign and save a Parent Dealer first before configuring commissions.");
+            return;
+        }
+        if (string.IsNullOrEmpty(UserProfile.ID) && string.IsNullOrEmpty(UserId))
+        {
+            await js.InvokeVoidAsync("alert", "Please save the user profile first before configuring commissions.");
+            return;
+        }
+        ShowCommissionModal = true;
+    }
+
+    private void OnCommissionModalClose(bool saved)
+    {
+        ShowCommissionModal = false;
+    }
+
+    public class UserSelectorItem
+    {
+        public string UserID { get; set; } = string.Empty;
+        public string PName { get; set; } = string.Empty;
+        public string DisplayName => $"{PName} ({UserID})";
+    }
+}

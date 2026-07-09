@@ -1,0 +1,1696 @@
+@page "/wizard/application-steps/{ApplicationId:long}"
+
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components
+@using DevExpress.Blazor
+@using System.Collections.Generic
+@using System.Threading.Tasks
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+@using SharedModels.DTO
+
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<script>
+    window.downloadFileFromStream = async (fileName, contentStreamReference) => {
+        const arrayBuffer = await contentStreamReference.arrayBuffer();
+        const blob = new Blob([arrayBuffer]);
+        const url = URL.createObjectURL(blob);
+        const anchorElement = document.createElement('a');
+        anchorElement.href = url;
+        anchorElement.download = fileName ?? '';
+        anchorElement.click();
+        anchorElement.remove();
+        URL.revokeObjectURL(url);
+    }
+</script>
+
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        /* Status Colors */
+        --status-complete: #10b981; /* Emerald 500 (Green) */
+        --status-pending: #f59e0b; /* Amber 500 (Yellow) */
+        --status-incomplete: #ef4444; /* Red 500 (Red) */
+        --status-inprogress: #3b82f6; /* Blue 500 (Blue) */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .status-card {
+        background-color: white;
+        border-radius: 0.75rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        padding: 1.5rem;
+        border-left-width: 5px; /* Border to indicate status */
+        transition: border-color 0.3s, transform 0.2s;
+        cursor: default;
+    }
+
+    .status-card-complete {
+        border-left-color: var(--status-complete);
+    }
+
+    .status-card-inprogress {
+        border-left-color: var(--status-inprogress);
+    }
+
+    .status-card-pending {
+        border-left-color: var(--status-pending);
+    }
+
+    .status-card-incomplete {
+        border-left-color: var(--status-incomplete);
+    }
+
+    .status-pill {
+        display: inline-block;
+        padding: 0.25rem 0.75rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        margin-top: 0.5rem;
+    }
+
+    .status-pill-complete {
+        background-color: #d1fae5;
+        color: var(--status-complete);
+    }
+
+    .status-pill-pending {
+        background-color: #fffbe6;
+        color: var(--status-pending);
+    }
+
+    .status-pill-inprogress {
+        background-color: #bfdbfe;
+        color: var(--status-inprogress);
+    }
+
+    .status-pill-incomplete {
+        background-color: #fee2e2;
+        color: var(--status-incomplete);
+    }
+
+    .btn-action {
+        padding: 0.5rem 1rem;
+        font-size: 0.875rem;
+        background-color: var(--color-primary-wizard);
+        color: white;
+        border-radius: 0.375rem;
+        transition: background-color 0.2s;
+    }
+
+        .btn-action:hover {
+            background-color: #00376b;
+        }
+
+    .chat-container-embedded {
+        height: 350px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column-reverse;
+        padding-right: 1rem;
+    }
+
+    .message-bubble-embedded {
+        max-width: 75%;
+        padding: 0.75rem 1rem;
+        border-radius: 1.5rem;
+        margin-bottom: 0.5rem;
+        word-wrap: break-word;
+    }
+
+    .message-right-embedded {
+        background-color: var(--color-primary-wizard);
+        color: white;
+        align-self: flex-end;
+        border-bottom-right-radius: 0.5rem;
+    }
+
+    .message-left-embedded {
+        background-color: #e5e7eb;
+        color: #1f2937;
+        align-self: flex-start;
+        border-bottom-left-radius: 0.5rem;
+    }
+
+    .message-timestamp-embedded {
+        font-size: 0.65rem;
+        color: #6b7280;
+        margin-top: 0.25rem;
+    }
+
+    .message-right-embedded .message-timestamp-embedded {
+        align-self: flex-end;
+        color: #d1d5db;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+    @if (isLoading)
+    {
+        <div class="flex justify-center items-center h-64">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
+        </div>
+    }
+    else
+    {
+        @if (isCancelDialogOpen)
+        {
+            <div class="fixed inset-0 z-50 flex items-center justify-center overflow-x-hidden overflow-y-auto outline-none focus:outline-none">
+                @* Dark Backdrop *@
+                <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity"></div>
+
+                @* Modal Content Box *@
+                <div class="relative w-full max-w-lg mx-auto my-6 z-50">
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col w-full outline-none focus:outline-none p-8">
+
+                        <div class="text-center">
+                            <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-red-100 mb-4">
+                                <svg class="h-8 w-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                </svg>
+                            </div>
+                            <h3 class="text-2xl font-bold text-slate-800 dark:text-white mb-2">Cancel Application?</h3>
+                            <p class="text-slate-500 dark:text-slate-400 mb-6">This action is permanent. Please provide a reason for the office records.</p>
+                        </div>
+
+                        <div class="space-y-4">
+                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Reason for Cancellation</label>
+                            <textarea @bind="cancelReason"
+                                      class="w-full p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-red-500 outline-none transition-all"
+                                      rows="4"
+                                      placeholder="e.g., Client changed their mind, incorrect data entered..."></textarea>
+                        </div>
+
+                        <div class="mt-8 flex gap-4">
+                            <button @onclick="() => isCancelDialogOpen = false"
+                                    class="flex-1 px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors">
+                                Keep Application
+                            </button>
+                            <button @onclick="ConfirmCancel"
+                                    disabled="@(string.IsNullOrWhiteSpace(cancelReason))"
+                                    class="flex-1 px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg shadow-red-200 dark:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                                Confirm Cancellation
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 max-w-7xl mx-auto relative">
+
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+
+                <div class="flex items-center gap-4">
+                    <button @onclick="GoBack"
+                            class="text-white hover:text-yellow-400 flex items-center gap-2 transition-colors focus:outline-none">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                        </svg>
+                        <span class="font-semibold text-lg hidden sm:inline">Back to Dashboard</span>
+                        <span class="font-semibold text-lg sm:hidden">Back</span>
+                    </button>
+                    
+                    <button @onclick="ShowCancelDialog"
+                            class="inline-flex items-center px-4 py-2 border border-red-300 text-sm font-medium rounded-md text-red-700 bg-white hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 shadow-sm transition-all duration-200">
+                        <svg class="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        Cancel Application
+                    </button>
+                </div>
+
+                <div class="text-white/80 text-sm font-mono bg-black/20 px-3 py-1 rounded">
+                    ID: @ApplicationId
+                </div>
+            </div>
+
+            <div class="mt-4">
+                <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">
+                    APPLICATION STATUS & ACTION POINTS
+                </h1>
+
+                <p class="text-center text-lg sm:text-xl font-light text-white mb-8">
+                    Quickly navigate to all verification and completion steps
+                </p>
+            </div>
+            <div class="mt-1">
+            <p class="text-center text-lg sm:text-xl font-light text-white">
+                @additionalInfo.Firstname1 @additionalInfo.Surname - @additionalInfo.Id_number
+            </p>
+                <h3 class="header-title text-2xl sm:text-3xl lg:text-4xl font-extrabold text-center mb-2">
+                    Employment: @additionalInfo.Permanent_contract
+                </h3>
+            </div>
+            @if (isRepeatCustomer)
+            {
+                <div class="flex items-center gap-3 px-4 py-2 bg-yellow-400 text-blue-900 rounded-full font-extrabold text-sm uppercase tracking-widest animate-pulse border-2 border-white shadow-md mb-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z" />
+                        <path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd" />
+                    </svg>
+                    <span>Repeat Customer</span>
+                </div>
+            }
+            <div class="flex flex-row justify-between items-center w-full px-4 mb-6">
+    
+    @* --- Left: Credit Report Button --- *@
+    <div class="flex-1 flex justify-start">
+        <button @onclick="OpenCreditReport"
+                class="bg-blue-600 text-white hover:bg-blue-700 font-bold py-3 px-6 rounded-full shadow-lg transform hover:scale-105 transition-all flex items-center gap-2 border-2 border-transparent">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>Credit Report</span>
+        </button>
+    </div>
+
+    @* --- Middle: Download Application Pack Button --- *@
+    <div class="flex-1 flex justify-center">
+        <button @onclick="DownloadApplicationPack"
+                class="bg-white text-blue-900 hover:bg-gray-100 hover:text-blue-800 font-bold py-3 px-8 rounded-full shadow-lg transform hover:scale-105 transition-all flex items-center gap-3 border-2 border-transparent hover:border-yellow-400">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span>Download Application Pack</span>
+        </button>
+    </div>
+
+    @* --- Right: Created By Information --- *@
+    <div class="flex-1 flex justify-end">
+        <div class="bg-black/20 backdrop-blur-sm p-3 rounded-xl border border-white/40 text-white min-w-[180px] text-right">
+            <div class="text-[10px] uppercase tracking-widest text-yellow-400 font-bold mb-1">Created By</div>
+            <div class="flex flex-col">
+                <span class="text-sm font-bold">@_Applications.CreatorName</span>
+                            <span class="text-xs opacity-90">@_Applications.CreatorPhone</span>
+            </div>
+        </div>
+    </div>
+</div>
+          
+        </div>
+
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 max-w-7xl mx-auto">
+            @foreach (var step in Steps)
+            {
+                <div class="@GetCardClass(step.CurrentStatus) h-full flex flex-col justify-between">
+                    <div>
+                        <div class="text-xl font-bold text-gray-900 mb-1">
+                            @step.Name
+                        </div>
+                        <p class="text-sm text-gray-500 mb-3">@step.Description</p>
+                        <span class="@GetStatusPillClass(step.CurrentStatus)">
+                            @step.CurrentStatus
+                        </span>
+                        @if (step.CurrentStatus == "Complete" && step.CompletedDate.HasValue)
+                        {
+                            @* Check if the current step is one of the four required categories *@
+                            @if (step.Name == "Affordability" ||
+                                            step.Name == "Employment Confirmation" ||
+                                            step.Name == "Client Confirmation" ||
+                                            step.Name == "Debi Check")
+                            {
+                                <div class="mt-2 text-xs text-gray-600 italic">
+                                    <div class="flex items-center gap-1">
+                                        @* *@
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                        </svg>
+                                        <span>@step.CompletedBy</span>
+                                    </div>
+                                    <div class="flex items-center gap-1">
+                                        @* *@
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        </svg>
+                                        <span>@step.CompletedDate.Value.ToString("yyyy-MM-dd HH:mm")</span>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <div class="mt-4">
+                        @if (step.Name == "Quick Check") { }
+                        else
+                        {
+                            <button @onclick="() => NavigateToStep(step.Url)"
+                                    class="btn-action w-full mt-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                                @GetButtonText(step.Name)
+                            </button>
+
+                            @if (step.Name == "Full Details" && isAdminOrManager)
+                            {
+                                <button @onclick="SendSigningNotification"
+                                        class="w-full mt-2 px-4 py-2 text-sm font-semibold rounded-md text-blue-900 bg-yellow-400 hover:bg-yellow-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 transition-colors shadow-sm flex justify-center items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                    </svg>
+                                    Send Signature Link
+                                </button>
+
+                                <button @onclick="AddSpouse"
+                                        class="w-full mt-2 px-4 py-2 text-sm font-semibold rounded-md text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors shadow-sm flex justify-center items-center gap-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                                    </svg>
+                                    Add Spouse
+                                </button>
+                            }
+                        }
+                    </div>
+                </div>
+            }
+
+        </div>
+        <div class="bg-white p-4 rounded-lg border-2 border-yellow-300 shadow-sm mt-6 max-w-7xl mx-auto">
+            <h2 class="text-sm font-bold text-gray-700 mb-2">Internal Vetting Notes Log</h2>
+            <div class="flex flex-col sm:flex-row gap-2 mb-4">
+                <input type="text" @bind="_newInternalNote" class="flex-1 p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="Type a new vetting note here..." />
+                <button @onclick="AddInternalNote" type="button" class="px-4 py-2 bg-green-600 text-white font-semibold rounded hover:bg-green-700 transition-colors shadow-sm whitespace-nowrap">
+                    Add & Save Note
+                </button>
+            </div>
+            <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Note History</label>
+            <textarea @bind="additionalInfo.EmploymentNotes" class="w-full p-2 border border-gray-300 rounded bg-gray-50 text-sm font-mono text-gray-700 focus:outline-none" rows="6" readonly></textarea>
+        </div>
+
+        <div class="bg-white p-4 rounded-lg border-2 border-blue-300 shadow-sm mt-6 max-w-7xl mx-auto">
+            <h2 class="text-sm font-bold text-gray-700 mb-2">Chats between Consultant & Office Staff (Application Notes)</h2>
+            <div class="chat-container-embedded border border-gray-200 rounded-lg p-4 bg-gray-50">
+                @if (Notes == null || !Notes.Any())
+                {
+                    <div class="text-center text-gray-400 py-8">No chats or notes found.</div>
+                }
+                else
+                {
+                    @foreach (var note in Notes)
+                    {
+                        var isVetting = note.Sender == "Vetting";
+                        <div class="flex flex-col @(isVetting ? "items-end" : "items-start")">
+                            <div class="message-bubble-embedded @(isVetting ? "message-right-embedded" : "message-left-embedded")">
+                                @note.Message
+                                <div class="message-timestamp-embedded">
+                                    <span class="font-semibold mr-1">@note.UserID</span> • @note.Timestamp.ToString("g")
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        @if (AllStepsComplete)
+        {
+            <div class="max-w-7xl mx-auto mt-8 bg-white rounded-xl shadow-lg p-6 border border-gray-200">
+                <div class="flex flex-col items-center gap-4">
+                    <h2 class="text-2xl font-bold text-gray-800">Final Approval Status</h2>
+                    <div class="max-w-7xl mx-auto mt-8 bg-blue-50 border border-blue-200 rounded-xl shadow-sm p-6 w-full">
+                        <h2 class="text-xl font-bold text-blue-900 mb-4 flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                            </svg>
+                            Application Summary
+                        </h2>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                            <div class="col-span-1 md:col-span-2 bg-white p-4 rounded-lg shadow-sm border border-blue-100">
+                                <div class="text-sm text-gray-500 uppercase tracking-wide font-semibold mb-1">Client & Employment</div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <span class="block text-xs text-gray-400">Client Name</span>
+                                        <span class="text-lg font-bold text-gray-800">@additionalInfo.Firstname1 @additionalInfo.Surname</span>
+                                    </div>
+                                    <div>
+                                        <span class="block text-xs text-gray-400">ID Number</span>
+                                        <span class="text-lg font-bold text-gray-800">@additionalInfo.Id_number</span>
+                                    </div>
+                                    <div>
+                                        <span class="block text-xs text-gray-400">Employer</span>
+                                        <span class="text-lg font-bold text-gray-800">@additionalInfo.EmployerName</span>
+                                    </div>
+                                    <div>
+                                        <span class="block text-xs text-gray-400">Occupation</span>
+                                        <span class="text-lg font-bold text-gray-800">@additionalInfo.EmployerOcupation</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-white p-4 rounded-lg shadow-sm border border-blue-100">
+                                <div class="text-sm text-gray-500 uppercase tracking-wide font-semibold mb-1">Loan Details</div>
+                                <span class="block text-xs text-gray-400">Agreed Loan Amount</span>
+                                <span class="text-xl font-extrabold text-blue-700">
+                                    @string.Format("{0:C}", additionalInfo.FinalLoanAmount)
+                                </span>
+                            </div>
+
+                            <div class="bg-white p-4 rounded-lg shadow-sm border border-blue-100">
+                                <div class="text-sm text-gray-500 uppercase tracking-wide font-semibold mb-1">Repayment</div>
+                                <div class="flex justify-between items-end">
+                                    <div>
+                                        <span class="block text-xs text-gray-400">Monthly Installment</span>
+                                        <span class="text-xl font-extrabold text-blue-700">
+                                            @string.Format("{0:C}", additionalInfo.FinalInstallment)
+                                        </span>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="block text-xs text-gray-400">Term</span>
+                                        <span class="text-lg font-bold text-blue-700">@((int)(additionalInfo.FinalTerm ?? 0)) Months</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-span-1 md:col-span-2 lg:col-span-4 grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
+                                <div class="bg-green-50 p-3 rounded border border-green-100">
+                                    <span class="block text-xs text-green-700 font-bold">Total Income</span>
+                                    <span class="text-lg font-bold text-green-900">@string.Format("{0:C}", affordabilityReportDto.VettedFinalSalary + affordabilityReportDto.VettedFinalAdditionalIncome)</span>
+                                </div>
+                                @if (vettingData?.Report != null)
+                                {
+                                    <div class="bg-red-50 p-3 rounded border border-red-100">
+                                    <span class="block text-xs text-red-700 font-bold">Total Expenses</span>
+                                   
+                                    <span class="text-lg font-bold text-red-900">@string.Format("{0:C}", vettingData.Report.VettedFinalExpenses + vettingData.Report.VettedFinalDebitOrders + vettingData.Report.LivingExpenses + additionalInfo.RentAmount)</span>
+                                   
+                                </div>
+                                <div class="bg-gray-50 p-3 rounded border border-gray-200">
+                                    <span class="block text-xs text-gray-500 font-bold">Surplus (Before)</span>
+                                    <span class="text-lg font-bold text-gray-700">
+                                        @string.Format("{0:C}", ((vettingData.Report.SurplusBefore)))
+                                    </span>
+                                </div>
+                                <div class="bg-blue-100 p-3 rounded border border-blue-200">
+                                    <span class="block text-xs text-blue-800 font-bold">Surplus (After Loan)</span>
+                                    <span class="text-lg font-extrabold text-blue-900">
+                                        @string.Format("{0:C}", (((vettingData.Report.SurplusBefore) - additionalInfo.FinalInstallment)))
+                                    </span>
+                                </div>
+                                }
+                                else
+                                {
+                                    <div class="p-4 bg-gray-50 rounded-lg text-center text-gray-500 italic">
+                                        Cant load vetting summary data...
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-lg font-medium text-gray-600 text-center">
+                        @approvalStatus.Message
+                    </div>
+
+                    @if (isMandateMismatch)
+                    {
+                        <div class="mt-4 px-6 py-3 bg-red-100 border-2 border-red-500 rounded-xl text-red-700 text-base font-bold flex items-center justify-center gap-2 animate-pulse shadow-md max-w-xl text-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-600 animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                            ALERT at final approval - when DEBICHECK MANDATE deal doesn’t match the approved final deal 
+                        </div>
+                    }
+
+                    @if (approvalStatus.ApprovalHistory != null && approvalStatus.ApprovalHistory.Any())
+                    {
+                        <div class="w-full max-w-2xl mt-4 bg-gray-50 rounded-xl p-6 border border-gray-200 shadow-sm">
+                            <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wider mb-4 flex items-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                Approval History
+                            </h3>
+                            <div class="divide-y divide-gray-200">
+                                @foreach (var approval in approvalStatus.ApprovalHistory)
+                                {
+                                    <div class="flex justify-between items-center py-3">
+                                        <div class="flex flex-col">
+                                            <span class="font-bold text-gray-800">@approval.UserName</span>
+                                            <span class="text-xs text-gray-500">@approval.ApprovalType</span>
+                                        </div>
+                                        <div class="text-right">
+                                            <div class="text-xs font-semibold text-gray-600">@approval.DateApproved.ToString("dd MMM yyyy")</div>
+                                            <div class="text-[10px] text-gray-400">@approval.DateApproved.ToString("HH:mm")</div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (approvalStatus.IsFullyApproved)
+                    {
+                        <div class="mt-6 px-10 py-4 bg-green-100 text-green-800 text-xl font-black rounded-full flex items-center gap-3 border-2 border-green-400 shadow-md animate-bounce">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                            </svg>
+                            APPLICATION FULLY APPROVED
+                        </div>
+                    }
+                    else
+                    {
+                        @if (HasApprovePermission && !approvalStatus.HasCurrentUserApproved)
+                        {
+                            <div class="flex flex-col items-center gap-4 mt-6">
+                                <div class="px-4 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-full border border-blue-200 uppercase tracking-widest">
+                                    Authorization: @CurrentUserApprovalType
+                                </div>
+                                <button @onclick="SubmitApproval" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-full shadow-md transform hover:scale-105 active:scale-95 transition-all flex items-center gap-2 border-2 border-white">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    SUBMIT MY APPROVAL
+                                </button>
+                            </div>
+                        }
+                        else if (approvalStatus.HasCurrentUserApproved)
+                        {
+                            <div class="mt-6 px-6 py-3 bg-blue-50 text-blue-600 rounded-full border border-blue-100 flex items-center gap-2 font-semibold italic">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                You have submitted your approval. Waiting for final verification.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mt-6 text-sm text-red-500 font-bold bg-red-50 px-4 py-2 rounded-lg border border-red-100">
+                                You do not have permission to approve this deal.
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Int64 ApplicationId { get; set; }
+
+    // --- NEW VARIABLE ---
+    private bool isAdminOrManager = false;
+    private bool isMandateMismatch = false;
+    // --------------------
+
+    private List<UploadedFileDto> _uploadedFiles = new List<UploadedFileDto>();
+    private RestClient clientHero;
+    private RestClient clientWizard;
+    private bool isLoading = true;
+    private LoginResponceModel sessionState;
+    private AdditionalInfoFormDtoWizard additionalInfo = new();
+    private AffordabilityReportDto affordabilityReportDto = new AffordabilityReportDto();
+    private bool isCancelDialogOpen = false;
+    private string cancelReason = "";
+    private AffordabilityVettingDto vettingData;
+    private string _newInternalNote = string.Empty;
+    private bool isRepeatCustomer = false;
+    private List<ApplicationNoteDto> Notes { get; set; } = new();
+    private List<HeroHubApplicationGridDto> AllApplications { get; set; } = new List<HeroHubApplicationGridDto>();
+    private HeroHubApplicationGridDto _Applications { get; set; } = new HeroHubApplicationGridDto();
+    // Authorization Flags
+    private bool HasApprovePermission { get; set; } = false;
+    private string CurrentUserApprovalType { get; set; } = "None";
+    private string CurrentUserId { get; set; } = "";
+    private string CurrentUserName { get; set; } = "";
+
+    // Approval Status Tracking
+    private ApprovalStatusDto approvalStatus = new ApprovalStatusDto();
+    private bool AllStepsComplete => Steps.All(s => s.CurrentStatus == "Complete");
+
+    private List<ApplicationStep> Steps = new List<ApplicationStep>
+    {
+        new ApplicationStep { Name = "Quick Check", Description = "Client verified identity and passed preliminary checks.", Url = "/quick-check", CurrentStatus = "Incomplete" },
+        new ApplicationStep { Name = "Application Preapproval", Description = "Application Preapproval Details", Url = "/pre-approval-view/{ApplicationId}", CurrentStatus = "Incomplete" },
+        new ApplicationStep { Name = "Files", Description = "ID, Payslips, and Bank Statements uploaded.", Url = "upload-files/{ApplicationId}", CurrentStatus = "Incomplete" },
+        new ApplicationStep { Name = "Affordability", Description = "Final affordability calculation and offer generation.", Url = "/affordabilityvetting/{ApplicationId}", CurrentStatus = "Incomplete" },
+        new ApplicationStep { Name = "Full Details", Description = "Full personal, contact, and employer details captured.", Url = "/view-additional-info/{ApplicationId}", CurrentStatus = "Incomplete" },
+        new ApplicationStep { Name = "Employment Confirmation", Description = "Awaiting verification of employment and income from HR.", Url = "/employment-confirmation/{ApplicationId}", CurrentStatus = "Incomplete" },
+        new ApplicationStep { Name = "Client Confirmation", Description = "Client must review and accept loan offer and terms.", Url = "/wizard/customer-confirmation/{ApplicationId}", CurrentStatus = "Incomplete" },
+        new ApplicationStep { Name = "Debi Check", Description = "Final payment method and debit order verification.", Url = "/wizard/debicheck-manager/{ApplicationId}", CurrentStatus = "Incomplete" }
+    };
+
+    private void ShowCancelDialog()
+    {
+        cancelReason = "";
+        isCancelDialogOpen = true;
+    }
+
+    private async Task AddInternalNote()
+    {
+        if (string.IsNullOrWhiteSpace(_newInternalNote)) return;
+        try
+        {
+            clsGlobals _clG = new clsGlobals();
+            string userEmail = await _clG.getLogedinUserEmail(authStateProvider);
+            string formattedNote = $"{DateTime.Now:yyyy-MM-dd HH:mm} - {userEmail} - {_newInternalNote}";
+            if (string.IsNullOrEmpty(additionalInfo.EmploymentNotes))
+            {
+                additionalInfo.EmploymentNotes = formattedNote;
+            }
+            else
+            {
+                additionalInfo.EmploymentNotes += Environment.NewLine + formattedNote;
+            }
+
+            _newInternalNote = string.Empty;
+            await SaveChangesOnly();
+        }
+        catch (Exception ex)
+        {
+            // Snackbar.Add($"Error adding note: {ex.Message}", Severity.Error);
+        }
+    }
+    private async Task OpenCreditReport()
+    {
+        // Construct the URL for your Credit Report view (using your HeroHub or Wizard pattern)
+        // Adjust the path "/view-credit-report/" to match your actual route
+        string url = $"/creditreporthistory/{ApplicationId}";
+        navigationManager.NavigateTo(url);
+    }
+
+    private async Task LoadApplications()
+    {
+        // CALL NEW ENDPOINT
+        var request = new RestRequest($"GetHeroHubApplicationsbyApplication?ApplicationID={ApplicationId}", Method.Get);
+
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                AllApplications = JsonConvert.DeserializeObject<List<HeroHubApplicationGridDto>>(response.Content) ?? new List<HeroHubApplicationGridDto>();
+                _Applications = AllApplications.FirstOrDefault() ?? new HeroHubApplicationGridDto();
+            }
+        }
+        catch
+        {
+            AllApplications = new List<HeroHubApplicationGridDto>();
+        }
+    }
+
+    private async Task SaveChangesOnly()
+    {
+        clsGlobals _clG = new clsGlobals();
+        string userEmail = await _clG.getLogedinUserEmail(authStateProvider);
+        additionalInfo.LastUserID = userEmail;
+        var request = new RestRequest($"UpdateApplicationDetails?userId={userEmail}", Method.Post);
+        request.AddJsonBody(additionalInfo);
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                // Snackbar.Add("details saved successfully.", Severity.Success);
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                // Snackbar.Add("Failed to save details.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+            // Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task GetNotes()
+    {
+        var request = new RestRequest($"GetNotes?applicationId={ApplicationId}", Method.Get);
+        try
+        {
+            var response = await clientWizard.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<List<ApplicationNoteDto>>>(response.Content);
+                Notes = result?.Data ?? new List<ApplicationNoteDto>();
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error loading notes: " + ex.Message);
+        }
+    }
+
+    private async Task MarkReadNote()
+    {
+        var request = new RestRequest($"Notifications/read-all-Platform/{ApplicationId}/HeroHub", Method.Put);
+        try
+        {
+            await clientHero.ExecuteAsync(request);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error marking notes read: " + ex.Message);
+        }
+    }
+
+    private async Task LoadVettingData()
+    {
+        isLoading = true;
+        try
+        {
+            var request = new RestRequest($"/GetAffordabilityVetting/{ApplicationId}", Method.Get);
+            var response = await clientWizard.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                vettingData = JsonConvert.DeserializeObject<AffordabilityVettingDto>(response.Content);
+                // Ensure the report object is not null for the EditForm
+                if (vettingData.Report == null)
+                {
+                    vettingData.Report = new AffordabilityReportDto { ApplicationId = Convert.ToInt32(ApplicationId) };
+                }
+
+
+            }
+            else
+            {
+                //Snackbar.Add($"Error: {response.StatusCode}. Could not load report.", Severity.Error);
+                vettingData = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Snackbar.Add($"Load failed: {ex.Message}", Severity.Error);
+            vettingData = null;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void RecalculateSurplus()
+    {
+        if (vettingData?.Report != null)
+        {
+            // Calculate Surplus Before Loan
+            // Income - (Expenses + Debits + Living + RENT)
+            vettingData.Report.SurplusBefore =
+                (vettingData.Report.VettedFinalSalary + vettingData.Report.VettedFinalAdditionalIncome) -
+                (vettingData.Report.VettedFinalExpenses +
+                 vettingData.Report.VettedFinalDebitOrders +
+                 vettingData.Report.LivingExpenses +
+                 vettingData.Report.RentAmount); // <--- Added RentAmount
+
+            // Calculate Final Surplus (After Loan Installment)
+            vettingData.Report.FinalSurplus =
+                (vettingData.Report.VettedFinalSalary + vettingData.Report.VettedFinalAdditionalIncome) -
+                (vettingData.Report.VettedFinalExpenses +
+                 vettingData.Report.VettedFinalDebitOrders +
+                 vettingData.Report.LivingExpenses +
+                 vettingData.Report.RentAmount + // <--- Added RentAmount
+                 Convert.ToDecimal(additionalInfo.FinalInstallment));
+        }
+    }
+
+    private void OpeningingDebit()
+    {
+        decimal experianDebits = 0;
+        if (vettingData.ExperianAccountItems != null)
+        {
+            experianDebits = vettingData.ExperianAccountItems.Sum(x => x.Amount);
+        }
+
+        decimal DebitOrderDebits = 0;
+        if (vettingData.DebitOrderItems != null)
+        {
+            DebitOrderDebits = vettingData.DebitOrderItems
+                                .Where(x => x.isDebit)
+                                .Sum(x => x.Amount);
+        }
+
+        // 3. Set VettedFinalDebitOrders to the sum of both
+        vettingData.Report.VettedFinalDebitOrders = DebitOrderDebits + experianDebits;
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!session.Success)
+            {
+                navigationManager.NavigateTo("/account/login");
+                return;
+            }
+            sessionState = session.Value;
+
+            RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+            clientHero = new RestClient(optionsHero);
+            clientHero.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            clientHero.AddDefaultHeader("accept", "application/json");
+
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            RestClientOptions optionsWizard = new RestClientOptions(serverUrl + "");
+            clientWizard = new RestClient(optionsWizard);
+            clientWizard.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            clientWizard.AddDefaultHeader("accept", "application/json");
+
+            var authState = await authStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            // --- SET ADMIN/MANAGER ROLE FLAG ---
+            isAdminOrManager = user.IsInRole("Admin") || user.IsInRole("Vetting Manager");
+            // -----------------------------------
+
+            // Get User Details from Claims
+            var approveTypeClaim = authState.User.FindFirst("ApproverType")?.Value;
+            CurrentUserId = authState.User.FindFirst("UserID")?.Value; // Fallback to email if ID missing
+            CurrentUserName = authState.User.FindFirst("Name")?.Value;
+
+            await LoadVettingData(); 
+            if (isAdminOrManager || (!string.IsNullOrEmpty(approveTypeClaim) && (approveTypeClaim == "Below10" || approveTypeClaim == "Above10")))
+            {
+                HasApprovePermission = true;
+                CurrentUserApprovalType = user.IsInRole("Admin") ? "Admin" : approveTypeClaim;
+            }
+
+            var step = Steps.FirstOrDefault(s => s.Name == "Quick Check");
+            if (step != null)
+            {
+                step.CurrentStatus = "Complete";
+            }
+
+            await Task.WhenAll(LoadData(), CheckApplicationFiles());
+
+            if (additionalInfo != null && additionalInfo.isStaffLoan)
+            {
+                var allowedUsers = new List<string> { "Debbie", "Vera", "Carel", "Seema" };
+                bool isStaffLoanAuthorized = allowedUsers.Any(u => 
+                    string.Equals(u, CurrentUserId, StringComparison.OrdinalIgnoreCase) || 
+                    string.Equals(u, CurrentUserName, StringComparison.OrdinalIgnoreCase));
+                
+                if (!isStaffLoanAuthorized)
+                {
+                    navigationManager.NavigateTo("/", true);
+                    return;
+                }
+
+                var preappStep = Steps.FirstOrDefault(s => s.Name == "Application Preapproval");
+                if (preappStep != null)
+                {
+                    preappStep.Url = "/wizard/staff-loan-accept-installment/{ApplicationId}";
+                }
+
+                // Mark optional steps as Complete by default for staff loans so they are non-blocking
+                UpdateStepStatus("Files", "Complete");
+                UpdateStepStatus("Employment Confirmation", "Complete");
+                UpdateStepStatus("Client Confirmation", "Complete");
+            }
+
+            await Task.WhenAll(CheckVettingDetasils(), CheckDebiCheckDetasils(), LoadApplications());
+            await GetNotes();
+            await MarkReadNote();
+            var repeatRequest = new RestRequest($"/IsRepeatCustomer/{ApplicationId}", Method.Get); 
+            var repeatResponse = await clientHero.ExecuteAsync(repeatRequest); 
+            if (repeatResponse.IsSuccessful && repeatResponse.Content != null)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(repeatResponse.Content); 
+                if (result != null && result.Success)
+                {
+                    isRepeatCustomer = result.Data; 
+                }
+            }
+
+            // After loading main data, load approval status
+            if (AllStepsComplete || isAdminOrManager)
+            {
+                if (vettingData?.Report != null)
+                {
+                    vettingData.Report.RentAmount = Convert.ToDecimal(additionalInfo.RentAmount);
+                    OpeningingDebit();
+                    // Calculate surplus on load
+                    RecalculateSurplus();
+                }
+                await LoadApprovalStatus();
+                await ValidateMandate();
+            }
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Initialization failed: {ex.Message}");
+        }
+    }
+
+    private async Task ConfirmCancel()
+    {
+        try
+        {
+            // Using the endpoint pattern you requested: UpdateApplicationStatusAndReasonAsync
+            var authState = await authStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+            string UserID = authState.User.FindFirst("UserID")?.Value;
+            var request = new RestRequest($"/CancelApplication", Method.Post);
+            request.AddQueryParameter("applicationId", ApplicationId);
+            request.AddQueryParameter("reason", cancelReason);
+            request.AddQueryParameter("userId", UserID);
+
+            // Standard token injection from your existing pattern
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                isCancelDialogOpen = false;
+                navigationManager.NavigateTo($"/applications/Inprogress");
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Error: Could not cancel at this time.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Cancellation failed: {ex.Message}");
+        }
+    }
+
+    private async Task LoadApprovalStatus()
+    {
+        try
+        {
+            var request = new RestRequest($"GetApprovalStatus/{ApplicationId}/{CurrentUserId}", Method.Get);
+            var response = await clientWizard.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<ApprovalStatusDto>>(response.Content);
+                if (result != null && result.Success)
+                {
+                    approvalStatus = result.Data;
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (Exception ex) { Console.WriteLine("Error loading approval status: " + ex.Message); }
+    }
+
+    private async Task DownloadApplicationPack()
+    {
+        try
+        {
+            var request = new RestRequest($"Document/DownloadApplicationPack/{ApplicationId}", Method.Get);
+            // 1. Download the file bytes from your API
+            var fileBytes = await clientHero.DownloadDataAsync(request);
+            if (fileBytes != null)
+            {
+                // 2. Wrap the bytes in a stream
+                using var stream = new MemoryStream(fileBytes);
+                // Use 'new' instead of '.Create()'
+                using var streamRef = new DotNetStreamReference(stream);
+                // 3. Trigger the JavaScript download
+                await js.InvokeVoidAsync("downloadFileFromStream", $"AppPack_{ApplicationId}.pdf", streamRef);
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Could not generate pack. Ensure all files are present.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error downloading pack: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "Error downloading pack.");
+        }
+    }
+
+    // --- NEW METHODS FOR SIGNATURE NOTIFICATION ---
+    private async Task SendSigningNotification()
+    {
+        await ResetSignature();
+        
+        string mainCell = string.IsNullOrWhiteSpace(additionalInfo?.Phone_cell) ? "123" : additionalInfo.Phone_cell;
+        await SubmitNotification(ApplicationId.ToString(), "HUB APP remote sign", mainCell);
+
+        if (additionalInfo?.includeSpouse == true && !string.IsNullOrWhiteSpace(additionalInfo?.SpouseCell))
+        {
+            await SubmitNotification(ApplicationId.ToString(), "HUB APP remote sign", additionalInfo.SpouseCell);
+        }
+
+        await js.InvokeVoidAsync("alert", "Signing link sent to customer.");
+    }
+
+    private async Task AddSpouse()
+    {
+        var request = new RestRequest($"IncludeSpouse?applicationId={ApplicationId}", Method.Post);
+
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Spouse included successfully. Cleared capture date.");
+                await LoadData();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Failed to include spouse.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error adding spouse: {ex.Message}");
+            await js.InvokeVoidAsync("alert", "Error adding spouse.");
+        }
+    }
+
+    private async Task ResetSignature()
+    {
+        var request = new RestRequest($"ResetSignatures?applicationId={ApplicationId.ToString()}", Method.Post);
+
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Signature has been reset.");
+                // Optional: Log success
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Notification Error: {ex.Message}");
+        }
+    }
+
+    private async Task SubmitNotification(string appId, string NotificationName, string cellNo)
+    {
+        var request = new RestRequest($"PostApplicationNotification?ApplicationID={appId}&TemplateName={NotificationName}&CellNo={cellNo}&Button={true}&Par1={"1234"}", Method.Post);
+
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            // Using clientHero for notifications based on previous files' architecture
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                // Optional: Log success
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Notification Error: {ex.Message}");
+        }
+    }
+    // ----------------------------------------------
+
+    private async Task SubmitApproval()
+    {
+        try
+        {
+            var dcRequest = new RestRequest($"/Amplifin/GetDebiCheckStatus/{ApplicationId}", Method.Get);
+            var dcResponse = await clientHero.ExecuteAsync(dcRequest);
+            if (dcResponse.IsSuccessful && dcResponse.Content != null)
+            {
+                var list = JsonConvert.DeserializeObject<ServiceResponse<string>>(dcResponse.Content);
+                if (list != null && list.Success && !string.IsNullOrEmpty(list.Data))
+                {
+                    var parts = list.Data.Split('|');
+                    int collectionDay = additionalInfo.DoM ?? 0;
+                    bool enableDual = false;
+                    bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
+                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+
+                    if (isQualifying)
+                    {
+                        if (parts.Length < 8)
+                        {
+                            await js.InvokeVoidAsync("alert", "Approval blocked: Both DebiCheck Mandates (A and B) must be created and authenticated.");
+                            return;
+                        }
+
+                        string statusA = parts[0];
+                        string statusB = parts[4];
+                        bool authA = statusA.Contains("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                     statusA.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                                     statusA.Contains("Success", StringComparison.OrdinalIgnoreCase);
+                        bool authB = statusB.Contains("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                     statusB.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                                     statusB.Contains("Success", StringComparison.OrdinalIgnoreCase);
+
+                        if (!authA || !authB)
+                        {
+                            await js.InvokeVoidAsync("alert", "Approval blocked: Both DebiCheck Mandates (A and B) must be authenticated.");
+                            return;
+                        }
+
+                        decimal instAmtA = decimal.TryParse(parts[2], out decimal instA) ? instA : 0;
+                        decimal instAmtB = decimal.TryParse(parts[6], out decimal instB) ? instB : 0;
+                        decimal approvedInstallment = additionalInfo.FinalInstallment ?? 0;
+
+                        if (Math.Abs(instAmtA - approvedInstallment) >= 0.01m || Math.Abs(instAmtB - approvedInstallment) >= 0.01m)
+                        {
+                            await js.InvokeVoidAsync("alert", "ALERT at final approval - when DEBICHECK MANDATE deal doesn’t match the approved final deal ");
+                        }
+                    }
+                    else
+                    {
+                        if (parts.Length >= 4)
+                        {
+                            string status = parts[0];
+                            decimal mandateInstallment = decimal.TryParse(parts[2], out decimal inst) ? inst : 0;
+                            decimal approvedInstallment = additionalInfo.FinalInstallment ?? 0;
+
+                            // Adjust mandate installment based on frequency to match the monthly approved installment
+                            decimal adjustedMandateInstallment = mandateInstallment;
+                            if (additionalInfo.MandateFequincy == "0") // Weekly
+                            {
+                                adjustedMandateInstallment = mandateInstallment * 4;
+                            }
+                            else if (additionalInfo.MandateFequincy == "1") // Bi-Weekly
+                            {
+                                adjustedMandateInstallment = mandateInstallment * 2;
+                            }
+
+                            bool isStatusValid = status.Equals("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                                 status.Equals("Active", StringComparison.OrdinalIgnoreCase) ||
+                                                 status.Equals("Success", StringComparison.OrdinalIgnoreCase);
+
+                            if (!isStatusValid || Math.Abs(adjustedMandateInstallment - approvedInstallment) >= 0.01m)
+                            {
+                                await js.InvokeVoidAsync("alert", "ALERT at final approval - when DEBICHECK MANDATE deal doesn’t match the approved final deal ");
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    int collectionDay = additionalInfo.DoM ?? 0;
+                    bool enableDual = false;
+                    bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
+                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                    if (isQualifying)
+                    {
+                        await js.InvokeVoidAsync("alert", "Approval blocked: Both DebiCheck Mandates (A and B) must be created and authenticated.");
+                        return;
+                    }
+                }
+            }
+            else
+            {
+                int collectionDay = additionalInfo.DoM ?? 0;
+                bool enableDual = false;
+                bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
+                bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                if (isQualifying)
+                {
+                    await js.InvokeVoidAsync("alert", "Approval blocked: Failed to fetch DebiCheck status.");
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error verifying mandate matches: " + ex.Message);
+        }
+
+        if (!await js.InvokeAsync<bool>("confirm", "Are you sure you want to submit your approval for this deal?"))
+        {
+            return;
+        }
+
+        try
+        {
+            var request = new RestRequest("SubmitApproval", Method.Post);
+            var payload = new ApprovalRequestDto
+            {
+                ApplicationID = (int)ApplicationId,
+                UserID = CurrentUserId,
+                UserName = CurrentUserId,
+                ApprovalType = CurrentUserApprovalType
+            };
+            request.AddJsonBody(payload);
+            string output = JsonConvert.SerializeObject(payload,
+               Newtonsoft.Json.Formatting.None,
+                       new JsonSerializerSettings
+                       {
+                           NullValueHandling = NullValueHandling.Ignore
+                       });
+            var response = await clientWizard.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<ApprovalStatusDto>>(response.Content);
+                if (result != null && result.Success)
+                {
+                    approvalStatus = result.Data;
+                    // Update UI with new status
+                    await js.InvokeVoidAsync("alert", "Approval Submitted Successfully!");
+                    // If fully approved, maybe refresh or show success message
+                    if (approvalStatus.IsFullyApproved)
+                    {
+                        string affordabilityPrintUrl = $"/affordabilityvetting/{ApplicationId}/Print";
+                        await js.InvokeVoidAsync("open", affordabilityPrintUrl, "_blank");
+                        await js.InvokeVoidAsync("alert", "Congratulations! The deal is now FULLY APPROVED.");
+                        navigationManager.NavigateTo("/wizard/applications");
+                    }
+                }
+                else
+                {
+                    await js.InvokeVoidAsync("alert", "Failed to submit approval: " + (result?.Message ?? "Unknown Error"));
+                }
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", "Network or Server Error while approving.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error: " + ex.Message);
+        }
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success) return;
+
+            var request = new RestRequest("GetApplicationDetailsWizard?applicationId=" + ApplicationId, Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDtoWizard>(response.Content);
+                // Step Check Logic (Existing)
+                if (additionalInfo.AgreedInstallment > 0) UpdateStepStatus("Application Preapproval", "Complete");
+                if (IsDtoValid(additionalInfo)) UpdateStepStatus("Full Details", "Complete");
+                if (Convert.ToBoolean(additionalInfo.EmploymentConfirmed)) UpdateStepStatus("Employment Confirmation", "Complete", additionalInfo.EmplymentConfirmationUserID, Convert.ToDateTime( additionalInfo.EmplymentconfirmedDateTime));
+                else if (!string.IsNullOrEmpty(additionalInfo.EmployerName)) UpdateStepStatus("Employment Confirmation", "Pending");
+                if (Convert.ToBoolean(additionalInfo.ClientConfirmed)) UpdateStepStatus("Client Confirmation", "Complete", additionalInfo.ClientConfirmedUserID, Convert.ToDateTime(additionalInfo.ClientconfirmedDateTime));
+                else if (!string.IsNullOrEmpty(additionalInfo.Firstname1)) UpdateStepStatus("Client Confirmation", "Pending");
+                if (additionalInfo.RentAmount == null)
+                {
+                    additionalInfo.RentAmount = 0;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading application: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void UpdateStepStatus(string stepName, string status, string? userName = null, DateTime? completionDate = null)
+    {
+        var step = Steps.FirstOrDefault(s => s.Name == stepName);
+        if (step != null)
+        {
+            if (additionalInfo != null && additionalInfo.isStaffLoan && 
+                (stepName == "Files" || stepName == "Employment Confirmation" || stepName == "Client Confirmation"))
+            {
+                step.CurrentStatus = "Complete";
+                if (step.CompletedDate == null)
+                {
+                    step.CompletedBy = "Not Required";
+                    step.CompletedDate = DateTime.Now;
+                }
+                return;
+            }
+            step.CurrentStatus = status;
+            if (status == "Complete")
+            {
+                // Use CurrentUserName from session if not explicitly passed
+                step.CompletedBy = userName ?? CurrentUserName;
+                step.CompletedDate = completionDate ?? DateTime.Now;
+            }
+        }
+        
+        // --- ADDITION: Refresh Approval Status if all steps are complete ---
+        if (AllStepsComplete || isAdminOrManager)
+        {
+            _ = LoadApprovalStatus();
+            _ = ValidateMandate();
+        }
+    }
+
+    private void UpdateStepStatus_Old(string stepName, string status)
+    {
+        var step = Steps.FirstOrDefault(s => s.Name == stepName);
+        if (step != null) step.CurrentStatus = status;
+    }
+
+    public bool IsDtoValid(AdditionalInfoFormDtoWizard dto)
+    {
+        // ... existing logic ...
+        if (dto.CustomerSig == null) return false;
+        return true; // Keeping it brief, use your actual logic
+    }
+
+    private class ApplicationStep
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Url { get; set; } = string.Empty;
+        public string CurrentStatus { get; set; } = "Incomplete";
+        public string? CompletedBy { get; set; }
+        public DateTime? CompletedDate { get; set; }
+    }
+
+    // ... existing styling methods (GetCardClass, etc.) ...
+    private string GetCardClass(string status)
+    {
+        string baseClass = "status-card transform hover:scale-[1.02] ";
+        return status switch
+        {
+            "Complete" => baseClass + "status-card-complete",
+            "In Progress" => baseClass + "status-card-inprogress",
+            "Pending" => baseClass + "status-card-pending",
+            _ => baseClass + "status-card-incomplete",
+        };
+    }
+
+    private string GetStatusPillClass(string status)
+    {
+        return status switch
+        {
+            "Complete" => "status-pill status-pill-complete",
+            "In Progress" => "status-pill status-pill-inprogress",
+            "Pending" => "status-pill status-pill-pending",
+            _ => "status-pill status-pill-incomplete",
+        };
+    }
+
+    private string GetButtonText(string stepName)
+    {
+        if (stepName == "Application Preapproval" && additionalInfo != null && additionalInfo.isStaffLoan)
+        {
+            return "Accept PreApproval";
+        }
+        return stepName switch
+        {
+            "Employment Confirmation" => "Verify Employment",
+            "Affordability" => "View Affordability",
+            "Files" => "View Files",
+            "Debi Check" => "Finalize DebiCheck",
+            _ => "View Details"
+        };
+    }
+
+    private void NavigateToStep(string url)
+    {
+        navigationManager.NavigateTo(url.Replace("{ApplicationId}", ApplicationId.ToString()));
+    }
+
+    private async Task CheckApplicationFiles()
+    {
+        try
+        {
+            var request = CreateRequest($"/GetApplicationFiles/{ApplicationId}/files");
+            var response = await clientHero.ExecuteAsync(request);
+            var fileResponse = JsonConvert.DeserializeObject<ServiceResponse<List<UploadedFileDto>>>(response.Content);
+            _uploadedFiles = (fileResponse != null && fileResponse.Success) ?
+            fileResponse.Data : new List<UploadedFileDto>();
+
+            var requiredDocs = new List<string> { "Bank Statements", "ID Document" };
+            if (HasRequiredDocuments(requiredDocs, _uploadedFiles)) UpdateStepStatus("Files", "Complete");
+        }
+        catch { }
+    }
+
+    private async Task CheckVettingDetasils_Old()
+    {
+        try
+        {
+            var request = CreateRequest($"/GetVettingReport?applicationId={ApplicationId}");
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var list = JsonConvert.DeserializeObject<List<AffordabilityReportDto>>(response.Content);
+                if (list != null && list.FirstOrDefault()?.Status == "Completed")
+                    UpdateStepStatus("Affordability", "Complete");
+            }
+        }
+        catch { }
+    }
+
+    private async Task CheckVettingDetasils()
+    {
+        try
+        {
+            var request = CreateRequest($"/GetVettingReport?applicationId={ApplicationId}");
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var list = JsonConvert.DeserializeObject<List<AffordabilityReportDto>>(response.Content);
+                // CHANGE: Store the data in the class variable so we can display it
+                if (list != null && list.Any())
+                {
+                    affordabilityReportDto = list.First();
+                    if (affordabilityReportDto.Status == "Completed")
+                        UpdateStepStatus("Affordability", "Complete", additionalInfo.VettedByUserId, Convert.ToDateTime(additionalInfo.VettingDateTime));
+                }
+            }
+        }
+        catch { }
+    }
+
+    private async Task CheckDebiCheckDetasils()
+    {
+        try
+        {
+            var request = CreateRequest($"/Amplifin/GetDebiCheckStatus/{ApplicationId}");
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                var list = JsonConvert.DeserializeObject<ServiceResponse<string>>(response.Content);
+                if (list != null && list.Success && !string.IsNullOrEmpty(list.Data))
+                {
+                    var parts = list.Data.Split('|');
+                    int collectionDay = additionalInfo.DoM ?? 0;
+                    bool enableDual = false;
+                    bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
+                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+
+                    if (isQualifying && parts.Length >= 8)
+                    {
+                        string statusA = parts[0];
+                        string statusB = parts[4];
+                        bool authA = statusA.Contains("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                     statusA.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                                     statusA.Contains("Success", StringComparison.OrdinalIgnoreCase);
+                        bool authB = statusB.Contains("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                     statusB.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                                     statusB.Contains("Success", StringComparison.OrdinalIgnoreCase);
+                        
+                        if (authA && authB)
+                        {
+                            UpdateStepStatus("Debi Check", "Complete", additionalInfo.CreatedUserID, Convert.ToDateTime(additionalInfo.DateCreated));
+                        }
+                    }
+                    else if (parts.Length >= 1)
+                    {
+                        string status = parts[0];
+                        if (status.Contains("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                            status.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                            status.Contains("Success", StringComparison.OrdinalIgnoreCase))
+                        {
+                            UpdateStepStatus("Debi Check", "Complete", additionalInfo.CreatedUserID, Convert.ToDateTime(additionalInfo.DateCreated));
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
+    }
+
+    // Helper methods
+    private RestRequest CreateRequest(string resource) => new RestRequest(resource, Method.Get);
+    private static bool HasRequiredDocuments(List<string> requiredDocs, List<UploadedFileDto> uploadedFiles)
+    {
+        if (uploadedFiles == null || !uploadedFiles.Any()) return false;
+        var documentTypes = uploadedFiles
+            .Where(file => !string.IsNullOrEmpty(file.DocumentType) && (string.IsNullOrWhiteSpace(file.Error) || file.Error.Equals("False", StringComparison.OrdinalIgnoreCase)))
+            .Select(file => file.DocumentType!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return requiredDocs.All(doc => documentTypes.Contains(doc));
+    }
+
+    private async Task ValidateMandate()
+    {
+        try
+        {
+            var dcRequest = new RestRequest($"/Amplifin/GetDebiCheckStatus/{ApplicationId}", Method.Get);
+            var dcResponse = await clientHero.ExecuteAsync(dcRequest);
+            if (dcResponse.IsSuccessful && dcResponse.Content != null)
+            {
+                var list = JsonConvert.DeserializeObject<ServiceResponse<string>>(dcResponse.Content);
+                if (list != null && list.Success && !string.IsNullOrEmpty(list.Data))
+                {
+                    var parts = list.Data.Split('|');
+                    int collectionDay = additionalInfo.DoM ?? 0;
+                    bool enableDual = false;
+                    bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
+                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+
+                    if (isQualifying)
+                    {
+                        if (parts.Length < 8)
+                        {
+                            isMandateMismatch = true;
+                            StateHasChanged();
+                            return;
+                        }
+
+                        string statusA = parts[0];
+                        string statusB = parts[4];
+                        bool authA = statusA.Contains("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                     statusA.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                                     statusA.Contains("Success", StringComparison.OrdinalIgnoreCase);
+                        bool authB = statusB.Contains("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                     statusB.Contains("Active", StringComparison.OrdinalIgnoreCase) ||
+                                     statusB.Contains("Success", StringComparison.OrdinalIgnoreCase);
+
+                        if (!authA || !authB)
+                        {
+                            isMandateMismatch = true;
+                            StateHasChanged();
+                            return;
+                        }
+
+                        decimal instAmtA = decimal.TryParse(parts[2], out decimal instA) ? instA : 0;
+                        decimal instAmtB = decimal.TryParse(parts[6], out decimal instB) ? instB : 0;
+                        decimal approvedInstallment = additionalInfo.FinalInstallment ?? 0;
+
+                        if (Math.Abs(instAmtA - approvedInstallment) >= 0.01m || Math.Abs(instAmtB - approvedInstallment) >= 0.01m)
+                        {
+                            isMandateMismatch = true;
+                            StateHasChanged();
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        if (parts.Length >= 4)
+                        {
+                            string status = parts[0];
+                            decimal mandateInstallment = decimal.TryParse(parts[2], out decimal inst) ? inst : 0;
+                            decimal approvedInstallment = additionalInfo.FinalInstallment ?? 0;
+
+                            // Adjust mandate installment based on frequency to match the monthly approved installment
+                            decimal adjustedMandateInstallment = mandateInstallment;
+                            if (additionalInfo.MandateFequincy == "0") // Weekly
+                            {
+                                adjustedMandateInstallment = mandateInstallment * 4;
+                            }
+                            else if (additionalInfo.MandateFequincy == "1") // Bi-Weekly
+                            {
+                                adjustedMandateInstallment = mandateInstallment * 2;
+                            }
+
+                            bool isStatusValid = status.Equals("Authenticated", StringComparison.OrdinalIgnoreCase) || 
+                                                 status.Equals("Active", StringComparison.OrdinalIgnoreCase) ||
+                                                 status.Equals("Success", StringComparison.OrdinalIgnoreCase);
+
+                            if (!isStatusValid || Math.Abs(adjustedMandateInstallment - approvedInstallment) >= 0.01m)
+                            {
+                                isMandateMismatch = true;
+                                StateHasChanged();
+                                return;
+                            }
+                        }
+                        else
+                        {
+                            isMandateMismatch = true;
+                            StateHasChanged();
+                            return;
+                        }
+                    }
+                }
+                else
+                {
+                    isMandateMismatch = true;
+                    StateHasChanged();
+                    return;
+                }
+            }
+            else
+            {
+                isMandateMismatch = true;
+                StateHasChanged();
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error verifying mandate matches: " + ex.Message);
+            isMandateMismatch = true;
+            StateHasChanged();
+            return;
+        }
+
+        isMandateMismatch = false;
+        StateHasChanged();
+    }
+}

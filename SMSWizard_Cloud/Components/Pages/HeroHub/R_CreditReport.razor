@@ -1,0 +1,1103 @@
+@page "/creditreport/{CC_ENQUIRY_ID:int}"
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Dto
+@using DevExpress.Blazor
+@using System.Globalization
+
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject ISnackbar Snackbar
+@inject IConfiguration Configuration
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+    window.generatePdfBase64 = async (elementId, dataPulled, reportId, requestedBy) => {
+        const element = document.getElementById(elementId);
+        if (!element) return null;
+
+        const experianLogoPath = "/images/logo-experian.svg";
+
+        try {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const pageWidth = pdf.internal.pageSize.getWidth();
+            const pageHeight = pdf.internal.pageSize.getHeight();
+            
+            // Settings
+            const margin = 10;
+            const footerHeight = 25;
+            const contentWidth = pageWidth - (margin * 2);
+            const contentHeightPerPage = pageHeight - (margin * 2) - footerHeight;
+            
+            // 1. Capture Header image (high quality)
+            const dataUrl = await htmlToImage.toJpeg(element, {
+                quality: 0.95,
+                backgroundColor: '#ffffff'
+            });
+
+            const img = new Image();
+            img.src = dataUrl;
+            await new Promise(r => img.onload = r);
+
+            // Fetch Experian Logo for footer (convert to PNG via canvas to avoid SVG issues in jsPDF)
+            const getLogo = async (url) => {
+                return new Promise((resolve) => {
+                    const lImg = new Image();
+                    lImg.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        canvas.width = lImg.width;
+                        canvas.height = lImg.height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(lImg, 0, 0);
+                        resolve(canvas.toDataURL('image/png'));
+                    };
+                    lImg.onerror = () => resolve(null);
+                    lImg.src = url;
+                });
+            };
+            const experianLogoDataUrl = await getLogo(experianLogoPath);
+
+            // Calculate scaling
+            const imgScale = contentWidth / img.width;
+            const totalImgHeight = img.height * imgScale;
+            const totalPages = Math.ceil(totalImgHeight / contentHeightPerPage);
+
+            for (let i = 0; i < totalPages; i++) {
+                if (i > 0) pdf.addPage();
+
+                // Calculate the slice
+                const sourceY = (i * contentHeightPerPage) / imgScale;
+                let sourceHeight = contentHeightPerPage / imgScale;
+                
+                // Adjust last page height
+                if (sourceY + sourceHeight > img.height) {
+                    sourceHeight = img.height - sourceY;
+                }
+
+                const canvas = document.createElement('canvas');
+                canvas.width = img.width;
+                canvas.height = sourceHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, sourceY, img.width, sourceHeight, 0, 0, img.width, sourceHeight);
+                
+                const sliceDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+                pdf.addImage(sliceDataUrl, 'JPEG', margin, margin, contentWidth, sourceHeight * imgScale);
+
+                // --- FOOTER ---
+                const footerY = pageHeight - footerHeight;
+                pdf.setDrawColor(200);
+                pdf.line(margin, footerY, pageWidth - margin, footerY); // Separator line
+
+                // Footer Left
+                pdf.setFontSize(8);
+                pdf.setTextColor(100);
+                const pdfCreated = new Date().toLocaleString();
+                
+                pdf.text(`Page ${i + 1} of ${totalPages}`, margin, footerY + 8);
+                pdf.text(`Pull Date/Time: ${dataPulled || 'N/A'}`, margin, footerY + 12);
+                pdf.text(`PDF Created: ${pdfCreated}`, margin, footerY + 16);
+                pdf.text(`Report ID: ${reportId || 'N/A'}`, margin, footerY + 20);
+                pdf.text(`Requested by: ${requestedBy || 'System'}`, margin, footerY + 24);
+
+                // Footer Right Logo
+                if (experianLogoDataUrl) {
+                    pdf.addImage(experianLogoDataUrl, 'PNG', pageWidth - margin - 35, footerY + 5, 35, 10);
+                } else {
+                    pdf.text("Data Provided by Experian", pageWidth - margin - 35, footerY + 10);
+                }
+            }
+
+            return pdf.output('datauristring');
+
+        } catch (error) {
+            console.error("PDF Generation Error:", error);
+            return null;
+        }
+    };
+</script>
+
+
+<title>Wizard - Full Credit Report</title>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        /* ... (Keep your existing styles) ... */
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .btn-wizard-primary {
+            background-color: var(--color-primary-wizard);
+            color: white;
+        }
+
+            .btn-wizard-primary:hover {
+                background-color: #00376b;
+            }
+    </style>
+    @if (!isLoading && fullReportData != null)
+    {
+        <div class="max-w-7xl mx-auto mb-6 flex flex-col sm:flex-row justify-between items-center gap-4 animate-fade-in-down">
+            <button @onclick="GoBackToVetting" class="btn-wizard-primary px-6 py-2.5 rounded-lg text-lg font-semibold shadow-lg transform hover:scale-105 transition-all flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd" />
+                </svg>
+                Back to Vetting
+            </button>
+
+            <button @onclick="SaveAndUploadPdf" disabled="@isUploading" class="@(isUploading ? "bg-gray-400 cursor-not-allowed" : "bg-green-600 hover:bg-green-700") text-white px-6 py-2.5 rounded-lg text-lg font-semibold shadow-lg transform hover:scale-105 transition-all flex items-center gap-2">
+                @if (isUploading)
+                {
+                    <svg class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>Processing...</span>
+                }
+                else
+                {
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                    <span>Save & Upload PDF</span>
+                }
+            </button>
+        </div>
+    }
+    @* --- PRINTABLE CONTENT START --- *@
+    @* Note: 'report-content' now strictly contains ONLY what you want in the PDF *@
+    <div id="report-content" class="bg-white p-4">
+        @* Experian Branding *@
+        <div class="max-w-7xl mx-auto flex justify-between items-center mb-6 border-b-2 border-gray-100 pb-4">
+            <div class="flex items-center gap-4">
+                <img src="/images/logo-experian.svg" alt="Experian" class="h-10" />
+                <div>
+                    <h3 class="text-lg font-bold text-gray-800 leading-tight">Expert Information Services</h3>
+                    <p class="text-xs font-semibold text-gray-500 uppercase tracking-widest">Data Provided by Experian</p>
+                </div>
+            </div>
+            <div class="text-right">
+                <div class="text-[10px] font-bold text-gray-400 uppercase">Enquiry Reference</div>
+                <div class="text-sm font-black text-gray-700">#@CC_ENQUIRY_ID</div>
+            </div>
+        </div>
+
+
+
+        <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 transform transition-transform duration-300 max-w-7xl mx-auto">
+            <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">Full Credit Report</h1>
+            <p class="text-center text-lg sm:text-xl font-light text-white">
+                Credit Information for Application ID: <strong>@ApplicationId</strong>
+            </p>
+            @if (fullReportData != null && !string.IsNullOrEmpty(fullReportData.DatePulled))
+            {
+                <p class="text-center text-sm sm:text-base font-light text-white opacity-80 mt-1">
+                    Report Pulled: <strong>@FormatDate(fullReportData.DatePulled, "dd MMM yyyy HH:mm")</strong>
+                </p>
+            }
+            @if (fullReportData != null && !string.IsNullOrEmpty(fullReportData.RequestedBy))
+            {
+                <p class="text-center text-[10px] sm:text-xs font-light text-white opacity-60 mt-1 uppercase tracking-tighter">
+                    Requested By: <strong>@fullReportData.RequestedBy</strong>
+                </p>
+            }
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="flex justify-center items-center py-12">
+                <div class="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-800"></div>
+                <p class="ml-4 text-gray-600 dark:text-gray-400 text-lg">Loading full credit report data...</p>
+            </div>
+        }
+        else if (fullReportData == null)
+        {
+            <p class="text-center text-red-500 bg-white p-8 rounded-lg shadow">No full credit report data found.</p>
+        }
+        else
+        {
+            <div class="max-w-7xl mx-auto bg-white rounded-xl shadow-lg p-6 sm:p-10">
+
+               
+                    @* --- 1. IDENTITY DETAILS --- *@
+                    @if (definiteMatch == null)
+                    {
+                        <div class="mb-8 p-0 sm:p-4 border border-gray-100 rounded-xl">
+                            <h2 class="text-xl font-bold p-3 mb-4 text-white bg-blue-700 rounded-lg shadow-md flex items-center gap-2">
+                                <span>👤</span> Definite Match / Search Criteria
+                            </h2>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">ID/Passport No.</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Surname</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Identification Status</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Deceased Date</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Country</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-900">@definiteMatch.ID_NUMBER</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.NAME</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.SURNAME</td>
+                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.STATUS</td>
+                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@FormatDate(definiteMatch.DECEASED_DATE, "yyyy-MM-dd")</td>
+                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.COUNTRY_CODE</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                else
+                    {
+                        <div class="mb-8 p-0 sm:p-4 border border-gray-100 rounded-xl">
+                            <h2 class="text-xl font-bold p-3 mb-4 text-white bg-blue-700 rounded-lg shadow-md flex items-center gap-2">
+                                <span>👤</span> Definite Match / Search Criteria
+                            </h2>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">ID/Passport No.</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Surname</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Identification Status</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Deceased Date</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Country</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-900">@definiteMatch.ID_NUMBER</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.NAME</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.SURNAME</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.STATUS</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@FormatDate(definiteMatch.DECEASED_DATE, "yyyy-MM-dd")</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.COUNTRY_CODE</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                
+                
+
+                @* ---------------------------------------- *@
+                @* --- 7. PREVIOUS ENQUIRIES --- *@
+                @* ---------------------------------------- *@
+                @if (previousEnquiries?.Any() == true)
+                {
+                    <div class="mb-8 p-4 border border-gray-200 rounded-xl shadow-md">
+                        <h2 class="text-xl font-bold p-2 mb-4 text-white bg-orange-500 rounded-lg">🔍 Previous Enquiries</h2>
+                        <DxGrid Data="@previousEnquiries.OrderByDescending(e => e.ENQUIRY_DATE)"
+                                PageSize="99" ShowSearchBox="true">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(EnqCCPREVENQ.ENQUIRY_DATE)" Caption="Enquiry Date" DisplayFormat="g" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCPREVENQ.BRANCH_NAME)" Caption="Service Provider" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCPREVENQ.CONTACT_PERSON)" Caption="Contact" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCPREVENQ.TELEPHONE_NUMBER)" Caption="Contact No." />
+                            </Columns>
+                        </DxGrid>
+                    </div>
+                }
+                @* --- 2. CREDIT SCORE SUMMARIES --- *@
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8 max-w-7xl mx-auto">
+                    @* Compuscore V3 *@
+                    @if (compuScoreV3 != null)
+                    {
+                        <div class="border border-gray-200 rounded-xl shadow-md overflow-hidden flex flex-col bg-white">
+                            <h2 class="text-lg font-extrabold text-white p-3 bg-yellow-500 text-center shadow-sm">Compuscore V3</h2>
+                            <div class="p-6 text-center flex-grow flex flex-col justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 font-semibold uppercase tracking-wide mb-1">Risk Type</p>
+                                    <p class="text-lg font-bold text-gray-800 mb-4">@compuScoreV3.RISK_TYPE</p>
+
+                                    <div class="inline-block rounded-full p-6 border-4 mb-4" style="border-color: @GetRiskColor(compuScoreV3.RISK_TYPE)">
+                                        <p class="text-5xl font-black" style="color: @GetRiskColor(compuScoreV3.RISK_TYPE);">@compuScoreV3.SCORE</p>
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 text-left text-sm bg-gray-50 p-3 rounded-lg border border-gray-100">
+                                    <p class="font-bold text-gray-700 mb-2 border-b pb-1">Negative Factors:</p>
+                                    @if (!string.IsNullOrEmpty(compuScoreV3.DECLINE_R_1))
+                                    {
+                                        <p class="text-red-500 flex items-start gap-2 mb-1"><span>⚠️</span> @compuScoreV3.DECLINE_R_1</p>
+                                    }
+                                    @if (!string.IsNullOrEmpty(compuScoreV3.DECLINE_R_2))
+                                    {
+                                        <p class="text-red-500 flex items-start gap-2 mb-1"><span>⚠️</span> @compuScoreV3.DECLINE_R_2</p>
+                                    }
+                                    @if (!string.IsNullOrEmpty(compuScoreV3.DECLINE_R_3))
+                                    {
+                                        <p class="text-red-500 flex items-start gap-2"><span>⚠️</span> @compuScoreV3.DECLINE_R_3</p>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @* Sigma Retail Credit *@
+                    @if (sigmaScore != null)
+                    {
+                        <div class="border border-gray-200 rounded-xl shadow-md overflow-hidden flex flex-col bg-white">
+                            <h2 class="text-lg font-extrabold text-white p-3 bg-yellow-500 text-center shadow-sm">Sigma Retail Credit</h2>
+                            <div class="p-6 text-center flex-grow flex flex-col justify-between">
+                                <div>
+                                    <p class="text-sm text-gray-500 font-semibold uppercase tracking-wide mb-1">Risk Type</p>
+                                    <p class="text-lg font-bold text-gray-800 mb-4">@sigmaScore.RISK_TYPE</p>
+
+                                    <div class="inline-block rounded-full p-6 border-4 mb-4" style="border-color: @GetRiskColor(sigmaScore.RISK_TYPE)">
+                                        <p class="text-5xl font-black" style="color: @GetRiskColor(sigmaScore.RISK_TYPE);">@sigmaScore.SCORE</p>
+                                    </div>
+                                </div>
+
+                                <div class="mt-4 text-left text-sm bg-gray-50 p-3 rounded-lg border border-gray-100">
+                                    <p class="font-bold text-gray-700 mb-2 border-b pb-1">Negative Factors:</p>
+                                    @if (!string.IsNullOrEmpty(sigmaScore.DECLINE_R_1))
+                                    {
+                                        <p class="text-red-500 flex items-start gap-2 mb-1"><span>⚠️</span> @sigmaScore.DECLINE_R_1</p>
+                                    }
+                                    @if (!string.IsNullOrEmpty(sigmaScore.DECLINE_R_2))
+                                    {
+                                        <p class="text-red-500 flex items-start gap-2 mb-1"><span>⚠️</span> @sigmaScore.DECLINE_R_2</p>
+                                    }
+                                    @if (!string.IsNullOrEmpty(sigmaScore.DECLINE_R_3))
+                                    {
+                                        <p class="text-red-500 flex items-start gap-2"><span>⚠️</span> @sigmaScore.DECLINE_R_3</p>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                @* ---------------------------------------- *@
+                @* --- NEW: WARNINGS SECTION --- *@
+                @* ---------------------------------------- *@
+                @if (warnings?.Any() == true)
+                {
+                    <div class="mb-8 p-4 border-2 border-red-200 rounded-xl shadow-lg bg-red-50 animate-pulse">
+                        <h2 class="text-xl font-bold p-3 mb-4 text-white bg-red-600 rounded-lg shadow-md flex items-center gap-2">
+                            <span>⚠️</span> System Warnings / Alerts
+                        </h2>
+                        <div class="space-y-3">
+                            @foreach (var warning in warnings)
+                            {
+                                <div class="flex items-start gap-4 p-3 bg-white border border-red-100 rounded-lg shadow-sm">
+                                    <div class="bg-red-100 text-red-700 px-3 py-1 rounded font-bold text-sm">
+                                        Code: @warning.REASON_CODE
+                                    </div>
+                                    <div class="text-gray-800 font-medium">
+                                        @warning.REASON_DESC
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+              @* --- NEW: ADVERSE ACCOUNTS SECTION --- *@
+@if (adverseAccounts?.Any() == true)
+{
+    <div class="mb-8 p-4 border border-red-300 rounded-xl shadow-md bg-white">
+        <h2 class="text-xl font-bold p-2 mb-4 text-white bg-red-700 rounded-lg flex items-center gap-2">
+            <span>🚩</span> Adverse Accounts Detail
+        </h2>
+        <DxGrid Data="@adverseAccounts"
+                PageSize="100"
+                ShowSearchBox="true"
+                FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(EnqCCADVERSE.SUBSCRIBER_NAME)" Caption="Data Provider" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCADVERSE.ACCOUNT_NO)" Caption="Account No." />
+                <DxGridDataColumn FieldName="@nameof(EnqCCADVERSE.ADVERSE_CODE_DESC)" Caption="Adverse Status" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCADVERSE.ADVERSE_DATE)" Caption="Adverse Date" DisplayFormat="d" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCADVERSE.CURRENT_BAL)" Caption="Current Balance" DisplayFormat="C" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCADVERSE.OVERDUE_AMOUNT)" Caption="Overdue Amount" DisplayFormat="C" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCADVERSE.ARREARS_PERIOD)" Caption="Months Arrears" />
+            </Columns>
+            
+            <DetailRowTemplate Context="AdverseContext">
+                @{
+                    var adverse = (EnqCCADVERSE)AdverseContext.DataItem;
+                }
+                <div class="p-4 bg-red-50 border-t border-red-100">
+                    <DxFormLayout ItemLabelAlignment="ItemLabelAlignment.Left">
+                        <DxFormLayoutItem Caption="Subscriber Code:" ColSpanMd="6">
+                            <span class="text-gray-800 font-semibold">@adverse.SUBSCRIBER_CODE</span>
+                        </DxFormLayoutItem>
+                        <DxFormLayoutItem Caption="Account Type:" ColSpanMd="6">
+                            <span class="text-gray-800">@adverse.ACCOUNT_TYPE_DESC</span>
+                        </DxFormLayoutItem>
+                        <DxFormLayoutItem Caption="Last Payment Date:" ColSpanMd="6">
+                            <span class="text-gray-800">@FormatDate(adverse.LAST_PAYMENT_DATE, "dd-MM-yyyy")</span>
+                        </DxFormLayoutItem>
+                        <DxFormLayoutItem Caption="Date Created:" ColSpanMd="6">
+                            <span class="text-gray-800">@FormatDate(adverse.DATE_CREATED, "dd-MM-yyyy")</span>
+                        </DxFormLayoutItem>
+                    </DxFormLayout>
+                </div>
+            </DetailRowTemplate>
+        </DxGrid>
+    </div>
+}
+
+               
+
+                @* --- 3. ACCOUNTS SUMMARY --- *@
+                @if (accountsSummary != null)
+                {
+                    <div class="mb-8 p-0 sm:p-4 border border-gray-100 rounded-xl">
+                        <h2 class="text-xl font-bold p-3 mb-4 text-white bg-green-600 rounded-lg shadow-md flex items-center gap-2">
+                            <span>📊</span> Overall Accounts Summary
+                        </h2>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase">Worst Arrears (36M)</th>
+                                        <th class="px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase">Balance Exposure</th>
+                                        <th class="px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase">Monthly Instalment</th>
+                                        <th class="px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase">Cumulative Arrears</th>
+                                        <th class="px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase">Active</th>
+                                        <th class="px-3 py-2 text-left text-xs font-bold text-gray-500 uppercase">Closed</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200">
+                                    <tr>
+                                        <td class="px-3 py-2 font-bold text-gray-900">@accountsSummary.CCA_WorstMonthsArrears</td>
+                                        <td class="px-3 py-2 text-gray-600">@FormatCurrency(accountsSummary.CCA_BalanceExposure)</td>
+                                        <td class="px-3 py-2 text-gray-600">@FormatCurrency(accountsSummary.CCA_MonthlyInstallment)</td>
+                                        <td class="px-3 py-2 text-red-500 font-medium">@accountsSummary.CCA_CumulativeArrears</td>
+                                        <td class="px-3 py-2 text-gray-600">@accountsSummary.CCA_ActiveAccounts</td>
+                                        <td class="px-3 py-2 text-gray-600">@accountsSummary.CCA_ClosedAccounts</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+
+                @* ---------------------------------------- *@
+                @* --- 8. CPA ACCOUNTS DETAIL (Master-Detail) --- *@
+                @* ---------------------------------------- *@
+                @if (cpaAccounts?.Any() == true)
+                {
+                    <div class="mb-8 p-4 border border-gray-200 rounded-xl shadow-md bg-white">
+                        <h2 class="text-xl font-bold p-2 mb-4 text-white bg-blue-700 rounded-lg">💳 CPA Accounts Detail</h2>
+                        <DxGrid Data="@cpaAccounts"
+                                PageSize="100"
+                                AutoExpandAllGroupRows="true"
+                                FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always"
+                                ShowSearchBox="true">
+
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.SUBSCRIBER_NAME)" Caption="Data Provider" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.ACCOUNT_TYPE_DESC)" Caption="Account Type" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.OPEN_DATE)" Caption="Account Open Date" DisplayFormat="d" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.STATUS_CODE_DESC)" Caption="Status" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.INSTALMENT_AMOUNT)" Caption="Instalment Amount" DisplayFormat="C" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.CURRENT_BAL)" Caption="Current Balance" DisplayFormat="C" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.OPEN_BAL)" Caption="Opening Balance" DisplayFormat="C" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.PAYMENT_HISTORY)" Caption="Payment History" MinWidth="200" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.LAST_PAYMENT_DATE)" Caption="Last Payment" DisplayFormat="d" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCCPAACCOUNT.OVERDUE_AMOUNT)" Caption="Overdue Amount" DisplayFormat="C" />
+                            </Columns>
+
+                            <DetailRowTemplate Context="GridRowContext">
+                                @{
+                                    var account = (EnqCCCPAACCOUNT)GridRowContext.DataItem;
+                                }
+                                <div class="p-4 bg-white border-t border-gray-200">
+                                    <DxFormLayout ItemLabelAlignment="ItemLabelAlignment.Left">
+                                        @* Row 1 *@
+                                        <DxFormLayoutItem Caption="Supplier ID:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.SUBSCRIBER_CODE</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="No. Of Instalments (Terms):" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.TERMS</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 2 *@
+                                        <DxFormLayoutItem Caption="Branch Code:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.BRANCH_CODE) ? "-" : account.BRANCH_CODE)</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Data Provider:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.SUBSCRIBER_NAME</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 3 *@
+                                        <DxFormLayoutItem Caption="Sub. Account No.:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.SUB_ACCOUNT_NO) ? "-" : account.SUB_ACCOUNT_NO)</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Account No.:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.ACCOUNT_NO</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 4 *@
+                                        <DxFormLayoutItem Caption="Months In Arrears:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.ARREARS_PERIOD</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Payment History Status:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.PAYMENT_HISTORY_STATUS</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 5 *@
+                                        <DxFormLayoutItem Caption="Account Open Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatDate(account.OPEN_DATE, "dd-MM-yyyy")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Payment History:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.PAYMENT_HISTORY</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 6 *@
+                                        <DxFormLayoutItem Caption="Last Payment Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatDate(account.LAST_PAYMENT_DATE, "dd-MM-yyyy")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Deferred Payment Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.DEFERRED_PAYMENT_DATE) ? "-" : FormatDate(account.DEFERRED_PAYMENT_DATE, "dd-MM-yyyy"))</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 7 *@
+                                        <DxFormLayoutItem Caption="Date Of Last Update:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatDate(account.DATE_CREATED, "dd-MM-yyyy")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Open Balance:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.OPEN_BAL?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 8 *@
+                                        <DxFormLayoutItem Caption="Overdue Balance:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.OVERDUE_AMOUNT?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Current Balance:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.CURRENT_BAL?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 9 *@
+                                        <DxFormLayoutItem Caption="Instalment Amount:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.INSTALMENT_AMOUNT?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Status Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.STATUS_DATE) ? "-" : FormatDate(account.STATUS_DATE, "dd-MM-yyyy"))</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 10 *@
+                                        <DxFormLayoutItem Caption="Status Code:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.STATUS_CODE_DESC</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Account Type:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.ACCOUNT_TYPE_DESC</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 11 *@
+                                        <DxFormLayoutItem Caption="Loan Reason Code:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.REASON_DESC) ? "-" : account.REASON_DESC)</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Ownership Type:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.OWNERSHIP_TYPE_DESC</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 12 *@
+                                        <DxFormLayoutItem Caption="No Joint Loan Participants:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.JOINT_LOAN_PARTICIPANTS</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Account Sold To Third Party:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.THIRD_PARTY_SOLD_DESC) ? account.THIRD_PARTY_SOLD : account.THIRD_PARTY_SOLD_DESC)</span>
+                                        </DxFormLayoutItem>
+
+                                    </DxFormLayout>
+                                </div>
+                            </DetailRowTemplate>
+                        </DxGrid>
+                    </div>
+                }
+                @if (nlrAccounts?.Any() == true)
+                {
+                    <div class="mb-8 p-4 border border-gray-200 rounded-xl shadow-md bg-white">
+                        <h2 class="text-xl font-bold p-2 mb-4 text-white bg-blue-700 rounded-lg">💳 NLR Accounts Detail</h2>
+                        <DxGrid Data="@nlrAccounts"
+                                PageSize="100"
+                                AutoExpandAllGroupRows="true"
+                                FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always"
+                                ShowSearchBox="true">
+
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.SUBSCRIBER_NAME)" Caption="Data Provider" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.ACCOUNT_TYPE_DESC)" Caption="Account Type" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.OPEN_DATE)" Caption="Account Open Date" DisplayFormat="d" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.STATUS_CODE_DESC)" Caption="Status" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.INSTALMENT_AMOUNT)" Caption="Instalment Amount" DisplayFormat="C" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.CURRENT_BAL)" Caption="Current Balance" DisplayFormat="C" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.OPEN_BAL)" Caption="Opening Balance" DisplayFormat="C" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.PAYMENT_HISTORY)" Caption="Payment History" MinWidth="200" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.LAST_PAYMENT_DATE)" Caption="Last Payment" DisplayFormat="d" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCNLRACCOUNT.OVERDUE_AMOUNT)" Caption="Overdue Amount" DisplayFormat="C" />
+                            </Columns>
+
+                            <DetailRowTemplate Context="GridRowContext">
+                                @{
+                                    var account = (EnqCCNLRACCOUNT)GridRowContext.DataItem;
+                                }
+                                <div class="p-4 bg-white border-t border-gray-200">
+                                    <DxFormLayout ItemLabelAlignment="ItemLabelAlignment.Left">
+                                        @* Row 1 *@
+                                        <DxFormLayoutItem Caption="Supplier ID:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.SUBSCRIBER_CODE</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="No. Of Instalments (Terms):" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.TERMS</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 2 *@
+                                        <DxFormLayoutItem Caption="Branch Code:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.BRANCH_CODE) ? "-" : account.BRANCH_CODE)</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Data Provider:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.SUBSCRIBER_NAME</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 3 *@
+                                        <DxFormLayoutItem Caption="Sub. Account No.:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.SUB_ACCOUNT_NO) ? "-" : account.SUB_ACCOUNT_NO)</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Account No.:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.ACCOUNT_NO</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 4 *@
+                                        <DxFormLayoutItem Caption="Months In Arrears:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.ARREARS_PERIOD</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Payment History Status:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.PAYMENT_HISTORY_STATUS</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 5 *@
+                                        <DxFormLayoutItem Caption="Account Open Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatDate(account.OPEN_DATE, "dd-MM-yyyy")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Payment History:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.PAYMENT_HISTORY</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 6 *@
+                                        <DxFormLayoutItem Caption="Last Payment Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatDate(account.LAST_PAYMENT_DATE, "dd-MM-yyyy")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Deferred Payment Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.DEFERRED_PAYMENT_DATE) ? "-" : FormatDate(account.DEFERRED_PAYMENT_DATE, "dd-MM-yyyy"))</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 7 *@
+                                        <DxFormLayoutItem Caption="Date Of Last Update:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatDate(account.DATE_CREATED, "dd-MM-yyyy")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Open Balance:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.OPEN_BAL?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 8 *@
+                                        <DxFormLayoutItem Caption="Overdue Balance:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.OVERDUE_AMOUNT?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Current Balance:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.CURRENT_BAL?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 9 *@
+                                        <DxFormLayoutItem Caption="Instalment Amount:" ColSpanMd="6">
+                                            <span class="text-gray-800">@FormatCurrency(account.INSTALMENT_AMOUNT?.ToString() ?? "0")</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Status Date:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.STATUS_DATE) ? "-" : FormatDate(account.STATUS_DATE, "dd-MM-yyyy"))</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 10 *@
+                                        <DxFormLayoutItem Caption="Status Code:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.STATUS_CODE_DESC</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Account Type:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.ACCOUNT_TYPE_DESC</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 11 *@
+                                        <DxFormLayoutItem Caption="Loan Reason Code:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.REASON_DESC) ? "-" : account.REASON_DESC)</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Ownership Type:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.OWNERSHIP_TYPE_DESC</span>
+                                        </DxFormLayoutItem>
+
+                                        @* Row 12 *@
+                                        <DxFormLayoutItem Caption="No Joint Loan Participants:" ColSpanMd="6">
+                                            <span class="text-gray-800">@account.JOINT_LOAN_PARTICIPANTS</span>
+                                        </DxFormLayoutItem>
+                                        <DxFormLayoutItem Caption="Account Sold To Third Party:" ColSpanMd="6">
+                                            <span class="text-gray-800">@(string.IsNullOrWhiteSpace(account.THIRD_PARTY_SOLD_DESC) ? account.THIRD_PARTY_SOLD : account.THIRD_PARTY_SOLD_DESC)</span>
+                                        </DxFormLayoutItem>
+
+                                    </DxFormLayout>
+                                </div>
+                            </DetailRowTemplate>
+                        </DxGrid>
+                    </div>
+                }
+
+            @* ---------------------------------------- *@
+            @* --- 5. ADDRESSES --- *@
+            @* ---------------------------------------- *@
+            @if (addresses?.Any() == true)
+            {
+                <div class="mb-8 p-4 border border-gray-200 rounded-xl shadow-md">
+                    <h2 class="text-xl font-bold p-2 mb-4 text-white bg-indigo-600 rounded-lg">🏠 Addresses</h2>
+                    <DxGrid Data="@addresses" PageSize="5">
+                        <Columns>
+                            <DxGridDataColumn FieldName="@nameof(EnqCCADDRESS.ADDRESS_TYPE)" Caption="Type" />
+                            <DxGridDataColumn FieldName="@nameof(EnqCCADDRESS.LINE_1)" Caption="Address Line 1" />
+                            <DxGridDataColumn FieldName="@nameof(EnqCCADDRESS.LINE_2)" Caption="Address Line 2" />
+                            <DxGridDataColumn FieldName="@nameof(EnqCCADDRESS.LINE_3)" Caption="City/Town" />
+                            <DxGridDataColumn FieldName="@nameof(EnqCCADDRESS.POSTAL_CODE)" Caption="Postal Code" />
+                            <DxGridDataColumn FieldName="@nameof(EnqCCADDRESS.ADDR_DATE_CREATED)" Caption="Created Date" DisplayFormat="d" />
+                        </Columns>
+                    </DxGrid>
+                </div>
+            }
+
+                @* ---------------------------------------- *@
+                @* --- 4. TELEPHONE NUMBERS --- *@
+                @* ---------------------------------------- *@
+                @if (telephoneNumbers?.Any() == true)
+                {
+                    <div class="mb-8 p-4 border border-gray-200 rounded-xl shadow-md">
+                        <h2 class="text-xl font-bold p-2 mb-4 text-white bg-teal-600 rounded-lg">📞 Telephone Numbers</h2>
+                        <DxGrid Data="@telephoneNumbers" PageSize="5">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(EnqCCTELEPHONE.TEL_NUMBER)" Caption="Number" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCTELEPHONE.TEL_NUMBER_TYPE)" Caption="Type" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCTELEPHONE.TEL_DATE_CREATED)" Caption="Created Date" DisplayFormat="d" />
+                            </Columns>
+                        </DxGrid>
+                    </div>
+                }
+
+
+
+               
+                @* ---------------------------------------- *@
+                @* --- 6. EMPLOYMENT HISTORY --- *@
+                @* ---------------------------------------- *@
+                @if (employmentHistory?.Any() == true)
+                {
+                    <div class="mb-8 p-4 border border-gray-200 rounded-xl shadow-md">
+                        <h2 class="text-xl font-bold p-2 mb-4 text-white bg-purple-600 rounded-lg">💼 Employment History</h2>
+                        <DxGrid Data="@employmentHistory.OrderByDescending(e => e.EMP_DATE)"
+                                PageSize="5" ShowSearchBox="true">
+                            <Columns>
+                                <DxGridDataColumn FieldName="@nameof(EnqCCEMPLOYER.EMP_NAME)" Caption="Employer Name" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCEMPLOYER.OCCUPATION)" Caption="Occupation" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCEMPLOYER.EMP_TYPE)" Caption="Employer Type" />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCEMPLOYER.SALARY_FREQ)" Caption="Salary Freq." />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCEMPLOYER.PAYSLIP_REF)" Caption="Payslip Ref." />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCEMPLOYER.EMPLOYEE_NO)" Caption="Employee No." />
+                                <DxGridDataColumn FieldName="@nameof(EnqCCEMPLOYER.EMP_DATE)" Caption="Active Date" DisplayFormat="d" />
+                            </Columns>
+                        </DxGrid>
+                    </div>
+                }
+        </div>
+
+          
+    }
+</div>
+
+</div>
+
+@code {
+    [Parameter]
+    public int CC_ENQUIRY_ID { get; set; }
+    private bool isUploading = false;
+    // DTOs from SMSWizardREST.DTO
+    private NS_FullCreditReport fullReportData;
+    private EnqCCCompuSCORE sigmaScore;
+    private EnqCCCompuSCORE compuScoreV3;
+    private EnqCCSRCHCRITERIon definiteMatchOld;
+    private EnqCCDMATCH definiteMatch;
+    private List<EnqCCPREVENQ> previousEnquiries;
+    private List<EnqCCCPAACCOUNT> cpaAccounts;
+    private List<EnqCCNLRACCOUNT> nlrAccounts;
+    private List<EnqCCTELEPHONE> telephoneNumbers;
+    private List<EnqCCADDRESS> addresses;
+    private List<EnqCCEMPLOYER> employmentHistory;
+    private List<EnqCCWarning> warnings;
+    private List<EnqCCADVERSE> adverseAccounts;
+    private Summary accountsSummary;
+
+    private string ApplicationId;
+
+    // Existing DTO/Data
+    private List<CreditReportAccountDto> accounts; // Existing property, kept for compatibility if needed.
+    private bool isLoading = true;
+    private LoginResponceModel sessionState;
+    private RestClient client;
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!session.Success)
+            {
+                navigationManager.NavigateTo("/account/login");
+                return;
+            }
+            sessionState = session.Value;
+            string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            RestClientOptions options = new RestClientOptions(serverUrl + "");
+            client = new RestClient(options);
+            client.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+            client.AddDefaultHeader("accept", "application/json");
+
+            // Load all data
+            await LoadFullCreditReport();
+
+            // Assuming this endpoint loads the CPA accounts detail into the 'accounts' list
+            // If the CPA accounts detail is contained within the FullCreditReport response, you can remove this call.
+            // Keeping it for backward compatibility if the old accounts grid relies on the DTO.
+            await LoadCreditReportAccounts();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Initialization failed: {ex.Message}", Severity.Error);
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadFullCreditReport()
+    {
+        try
+        {
+            // NOTE: Using Method.Get for simplicity on the Blazor client side, though your controller
+            // shows a POST. You may need to adapt this to a POST request if the server requires it.
+            var request = new RestRequest($"/GetFullSavedCreditENQUIRYReport?CC_ENQUIRY_ID={CC_ENQUIRY_ID}", Method.Post);
+
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var report = JsonConvert.DeserializeObject<NS_FullCreditReport>(response.Content);
+                fullReportData = report;
+                ApplicationId = report.ApplicationID;
+                if (report?.CC_RESULTS?.EnqCC_CompuSCORE?.Any() == true)
+                {
+                    compuScoreV3 = report.CC_RESULTS.EnqCC_CompuSCORE.FirstOrDefault(s => s.SCORE_TYPE == "CT");
+                    sigmaScore = report.CC_RESULTS.EnqCC_CompuSCORE.FirstOrDefault(s => s.SCORE_TYPE == "SRC");
+                }
+
+                if (report?.CC_RESULTS?.NLR_SUMMARY?.Summary != null)
+                {
+                    accountsSummary = report.CC_RESULTS.NLR_SUMMARY.Summary;
+                }
+
+                // Assign all new sections directly from the DTO
+                previousEnquiries = report?.CC_RESULTS?.EnqCC_PREVENQ;
+                cpaAccounts = report?.CC_RESULTS?.EnqCC_CPA_ACCOUNTS;
+                nlrAccounts = report?.CC_RESULTS?.EnqCC_NLR_ACCOUNTS;
+                telephoneNumbers = report?.CC_RESULTS?.EnqCC_TELEPHONE;
+                addresses = report?.CC_RESULTS?.EnqCC_ADDRESS;
+                employmentHistory = report?.CC_RESULTS?.EnqCC_EMPLOYER;
+                definiteMatch = report?.CC_RESULTS?.EnqCC_DMATCHES?.FirstOrDefault();
+                definiteMatchOld = report?.CC_RESULTS?.EnqCC_SRCHCRITERIA?.FirstOrDefault();
+                warnings = report?.CC_RESULTS?.EnqCC_Warnings;
+                adverseAccounts = report?.CC_RESULTS?.EnqCC_ADVERSE;
+
+            }
+            else
+            {
+                Snackbar.Add($"Error loading full report: {response.StatusCode}. Could not load full credit report.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Load full report failed: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadCreditReportAccounts()
+    {
+        // This method should be adapted if the original 'accounts' list must be populated
+        // separately or if it uses the old CreditReportAccountDto, not EnqCCCPAACCOUNT.
+        // For now, let's ensure the loading status is updated.
+        try
+        {
+            // Logic to populate the 'accounts' list if it's still needed, e.g.:
+            // accounts = LoadOldAccountsFormat(cpaAccounts);
+        }
+        catch { /* Handle exception for this specific load if necessary */ }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task GoBackToVetting()
+    {
+        await js.InvokeVoidAsync("history.back");
+        // navigationManager.NavigateTo($"/affordabilityvetting/{ApplicationId}");
+    }
+
+    // Helper to format currency values from string
+    private string FormatCurrency(string value)
+    {
+        if (double.TryParse(value, out double amount))
+        {
+            // Format for South African Rand (R) with 2 decimal places.
+            return amount.ToString("C", CultureInfo.GetCultureInfo("en-ZA"));
+        }
+        return value;
+    }
+
+    // Helper to format date strings
+    private string FormatDate(string dateString, string format = "g")
+    {
+        if (DateTime.TryParse(dateString, out DateTime date))
+        {
+            return date.ToString(format);
+        }
+        return dateString; // Return original string if parsing fails
+    }
+
+    // Helper to determine score color based on risk type, for visual cues
+    private string GetRiskColor(string riskType)
+    {
+        if (string.IsNullOrEmpty(riskType)) return "black";
+
+        return riskType.ToUpperInvariant() switch
+        {
+            "VERY HIGH RISK" => "red",
+            "HIGH RISK" => "#EF4444", // Tailwind red-500
+            "AVERAGE RISK" => "#F97316", // Tailwind orange-600
+            "LOW RISK" => "#3B82F6", // Tailwind blue-500
+            "MINIMUM" => "#10B981", // Tailwind emerald-500
+            _ => "black",
+        };
+    }
+
+    private async Task SaveAndUploadPdf()
+    {
+        try
+        {
+            isUploading = true;
+            Snackbar.Add("Generating PDF... (This may take a moment)", Severity.Info);
+            StateHasChanged();
+
+            // 1. Create a timeout token for 10 minutes (adjust as needed)
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+
+            // 2. Pass the cancellation token (cts.Token) to the InvokeAsync call
+            string base64Pdf = await js.InvokeAsync<string>(
+                "generatePdfBase64",
+                cts.Token,
+                "report-content",
+                fullReportData?.DatePulled ?? "N/A",
+                CC_ENQUIRY_ID.ToString(),
+                fullReportData?.RequestedBy ?? "System"
+            );
+
+            if (string.IsNullOrEmpty(base64Pdf))
+            {
+                Snackbar.Add("Failed to generate PDF.", Severity.Error);
+                return;
+            }
+
+            // 3. Clean string and convert
+            var base64Data = base64Pdf.Split(',')[1];
+            byte[] fileBytes = Convert.FromBase64String(base64Data);
+
+            // 4. Upload to API
+            await UploadPdfToApi(fileBytes);
+        }
+        catch (OperationCanceledException)
+        {
+            Snackbar.Add("PDF generation timed out. Please try again or refresh.", Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isUploading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task UploadPdfToApi(byte[] fileBytes)
+    {
+        string selectedDocumentType = "Credit Report";
+        string fileName = $"CreditReport_{ApplicationId}_{CC_ENQUIRY_ID}_{DateTime.Now:yyyyMMdd}.pdf";
+
+        // Check size (e.g. 5MB limit)
+        if (fileBytes.Length > 5 * 1024 * 1024) 
+        {
+            await js.InvokeVoidAsync("alert", "Generated PDF is too large to upload.");
+            return;
+        }
+
+        // Initialize Request
+        var request = new RestRequest("CreateApplicationImgAsync", Method.Post);
+
+        request.AddParameter("ApplicationID", ApplicationId.ToString());
+        request.AddParameter("DocumentType", selectedDocumentType);
+        request.AddParameter("FileName", fileName);
+
+        // Ensure token is fresh or use the one from OnInitialized
+        // Note: It is safer to re-fetch the token just in case, but using sessionState is fine if valid.
+        var token = sessionState?.Token; 
+        if (string.IsNullOrEmpty(token))
+        {
+             var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+             token = session.Value?.Token;
+        }
+
+        request.AddHeader("Authorization", "Bearer " + token);
+
+        // Add the PDF bytes as a file
+        request.AddFile("Files", fileBytes, fileName, "application/pdf");
+
+        // Execute
+        var response = await client.ExecuteAsync(request);
+
+        if (response.IsSuccessful)
+        {
+            Snackbar.Add("PDF Report Uploaded Successfully!", Severity.Success);
+            // Optional: await CheckApplicationFiles(); // If you have this method to refresh a list
+        }
+        else
+        {
+            Snackbar.Add($"Upload Failed: {response.StatusCode}", Severity.Error);
+        }
+    }
+
+}

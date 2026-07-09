@@ -1,0 +1,133 @@
+@page "/ReportViewerJson"
+@using SharedModels.Model
+@using SMSWizard_Cloud.Components.Data
+@using DevExpress.XtraReports.UI
+@using DevExpress.Blazor.Reporting
+@using Microsoft.AspNetCore.WebUtilities
+@using Newtonsoft.Json
+
+@inject ReportingService ReportingService
+@inject NavigationManager NavigationManager
+@inject IJSRuntime js
+
+<title>Report Viewer (JSON)</title>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudPaper Class="pa-4" Elevation="3">
+        <div class="d-flex align-center mb-4">
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack" Class="mr-2" />
+            <MudText Typo="Typo.h5">@reportName</MudText>
+            <MudSpacer />
+            @if (isLoading)
+            {
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Small" />
+            }
+        </div>
+        
+        <div style="height: 800px; width: 100%;">
+            <DxReportViewer @ref="reportViewer" Report="Report" SizeMode="DevExpress.Blazor.SizeMode.Small">
+            </DxReportViewer>
+        </div>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private DxReportViewer reportViewer;
+    private XtraReport Report = new XtraReport();
+    private string reportName;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = QueryHelpers.ParseQuery(uri.Query);
+
+        if (query.TryGetValue("reportName", out var name))
+        {
+            reportName = name;
+            await LoadReportData(query);
+        }
+        else
+        {
+            reportName = "No Report Selected";
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadReportData(IDictionary<string, Microsoft.Extensions.Primitives.StringValues> query)
+    {
+        try
+        {
+            isLoading = true;
+
+            var p = new ReportQueryParameters { ReportName = reportName };
+            if (query.TryGetValue("Par1", out var v1)) p.Par1 = v1;
+            if (query.TryGetValue("Par2", out var v2)) p.Par2 = v2;
+            if (query.TryGetValue("Par3", out var v3)) p.Par3 = v3;
+            if (query.TryGetValue("Par4", out var v4)) p.Par4 = v4;
+            if (query.TryGetValue("Par5", out var v5)) p.Par5 = v5;
+            if (query.TryGetValue("Par6", out var v6)) p.Par6 = v6;
+            if (query.TryGetValue("Par7", out var v7)) p.Par7 = v7;
+            if (query.TryGetValue("Par8", out var v8)) p.Par8 = v8;
+            if (query.TryGetValue("Par9", out var v9)) p.Par9 = v9;
+            if (query.TryGetValue("Par10", out var v10)) p.Par10 = v10;
+
+            // Fetch data from API
+            var dataTable = await ReportingService.GetReportDataAsync(p);
+
+            // Attempt to instantiate the report class
+            // In this project, reports are in SMSWizard_Cloud.Reports namespace
+            XtraReport reportInstance = null;
+            
+            string reportFile = "";
+            if (query.TryGetValue("reportFile", out var file))
+            {
+                reportFile = file;
+            }
+
+            // Try to find the report class by the reportFile name (which usually matches the class name)
+            var typeName = $"SMSWizard_Cloud.Reports.{reportFile}";
+            
+            var type = System.Reflection.Assembly.GetExecutingAssembly().GetType(typeName);
+            if (type == null)
+            {
+                // Fallback: try reportName if reportFile didn't work
+                typeName = $"SMSWizard_Cloud.Reports.{reportName.Replace(" ", "_")}";
+                type = System.Reflection.Assembly.GetExecutingAssembly().GetType(typeName);
+            }
+
+            if (type != null)
+            {
+                reportInstance = (XtraReport)Activator.CreateInstance(type);
+            }
+            else
+            {
+                // Last fallback: generic report
+                reportInstance = new XtraReport();
+                reportInstance.DisplayName = reportName;
+            }
+
+            // Bind data
+            if (dataTable != null && dataTable.Rows.Count > 0)
+            {
+                reportInstance.DataSource = dataTable;
+            }
+
+            Report = reportInstance;
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("console.error", $"Error loading report: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/DynamicReports");
+    }
+}

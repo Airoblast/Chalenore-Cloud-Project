@@ -1,0 +1,351 @@
+@page "/account/login"
+@layout Layout.EmptyLayout
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using HeroHubBlazor.Components.Authentication
+@using HeroHubBlazor.Components.Scripts
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.Classes
+@using SharedModels.Modles
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject RestClient _restClient
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject ICookie cookie
+
+<title>HeroHub - Login</title>
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<style>
+    .login-background {
+        background: radial-gradient(circle at 50% 50%, #0d2847 0%, #05182e 100%) !important;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        width: 100%;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .login-background::before {
+        content: "";
+        position: absolute;
+        width: 350px;
+        height: 350px;
+        background: radial-gradient(circle, rgba(250, 204, 21, 0.08) 0%, rgba(250, 204, 21, 0) 70%);
+        top: 10%;
+        left: 5%;
+        pointer-events: none;
+    }
+
+    .login-background::after {
+        content: "";
+        position: absolute;
+        width: 450px;
+        height: 450px;
+        background: radial-gradient(circle, rgba(14, 106, 186, 0.12) 0%, rgba(14, 106, 186, 0) 70%);
+        bottom: 5%;
+        right: 2%;
+        pointer-events: none;
+    }
+
+    .login-card {
+        background-color: #ffffff !important;
+        border-radius: 1.25rem !important;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        width: 100%;
+        max-width: 400px;
+        position: relative;
+        z-index: 10;
+    }
+
+    .login-card:hover {
+        transform: translateY(-2px);
+    }
+
+    .login-input {
+        width: 100%;
+        padding: 0.75rem 1rem !important;
+        border-radius: 0.5rem !important;
+        border: 1px solid #cbd5e1 !important;
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-size: 0.9rem !important;
+        transition: all 0.2s ease-in-out !important;
+        min-height: 48px;
+    }
+
+    .login-input:focus-within {
+        border-color: #0e6aba !important;
+        box-shadow: 0 0 0 3px rgba(14, 106, 186, 0.15) !important;
+        outline: none !important;
+    }
+
+    .login-input input {
+        border: none !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        font-family: 'Montserrat', sans-serif !important;
+        color: #0f172a !important;
+    }
+
+    .btn-primary {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        width: 100%;
+        padding: 0.875rem 1.5rem !important;
+        border-radius: 0.5rem !important;
+        border: none !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-weight: 700 !important;
+        font-size: 0.95rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        box-shadow: 0 4px 12px rgba(250, 204, 21, 0.25) !important;
+        min-height: 48px;
+        cursor: pointer !important;
+        transition: all 0.2s ease-in-out !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+        background-color: #eab308 !important;
+        box-shadow: 0 6px 15px rgba(234, 179, 8, 0.35) !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-primary:active:not(:disabled) {
+        transform: translateY(1px) !important;
+        box-shadow: 0 2px 6px rgba(234, 179, 8, 0.25) !important;
+    }
+
+    .btn-primary:disabled {
+        background-color: #cbd5e1 !important;
+        color: #94a3b8 !important;
+        box-shadow: none !important;
+        cursor: not-allowed !important;
+    }
+
+    .forgot-link {
+        color: #0e6aba !important;
+        text-decoration: none !important;
+        font-family: 'Montserrat', sans-serif !important;
+        font-size: 0.75rem !important;
+        font-weight: 600 !important;
+    }
+
+    .forgot-link:hover {
+        color: #0b4e8c !important;
+        text-decoration: underline !important;
+    }
+
+    .error-alert {
+        background-color: #fef2f2 !important;
+        border-color: #fca5a5 !important;
+    }
+</style>
+
+<div class="login-background px-4">
+    <div class="login-card overflow-hidden">
+        <div class="p-8">
+            <!-- Corporate Logo Area -->
+            <div class="flex flex-col items-center justify-center mb-6">
+                <img src="https://static.wixstatic.com/media/909a91_87355b6e4cce4a23aaad428256b02b19~mv2.png" alt="Challenor Finance Logo" class="h-14 w-auto object-contain flex-shrink-0" />
+                <div class="w-full h-px bg-slate-100 mt-5"></div>
+            </div>
+
+            <h2 class="text-lg font-bold text-slate-800 text-center mb-6" style="font-family: 'Montserrat', sans-serif;">Hero Hub Login</h2>
+
+            <EditForm Model="@loginModel" OnValidSubmit="HandleLogin" class="space-y-4">
+                <DataAnnotationsValidator />
+
+                <!-- Username/Email -->
+                <div class="relative">
+                    <label class="block text-slate-600 text-xs font-semibold mb-1 uppercase tracking-wider" for="username" style="font-family: 'Montserrat', sans-serif;">Email or Cell No</label>
+                    <DxTextBox @bind-Text="@loginModel.UsernameOrEmail" InputId="username" CssClass="login-input" />
+                    <ValidationMessage For="@(() => loginModel.UsernameOrEmail)" class="text-red-500 text-xs mt-1 font-medium" />
+                </div>
+
+                <!-- Password -->
+                <div class="relative">
+                    <label class="block text-slate-600 text-xs font-semibold mb-1 uppercase tracking-wider" for="password" style="font-family: 'Montserrat', sans-serif;">Password</label>
+                    <DxTextBox @bind-Text="@loginModel.Password" Password="true" InputId="password" CssClass="login-input" />
+                    <ValidationMessage For="@(() => loginModel.Password)" class="text-red-500 text-xs mt-1 font-medium" />
+                </div>
+
+                <!-- Forgot Password Link -->
+                <div class="text-right pt-1">
+                    <a href="/forgot-password" class="forgot-link">Forgot Password?</a>
+                </div>
+
+                <!-- Error Message -->
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="error-alert p-3 rounded-lg border text-sm font-medium my-3 flex items-center space-x-2" style="font-family: 'Montserrat', sans-serif;">
+                        <svg class="w-5 h-5 text-red-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                        <span class="text-red-700">@errorMessage</span>
+                    </div>
+                }
+
+                <!-- Login Button -->
+                <button type="submit" class="btn-primary mt-2" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span class="flex items-center justify-center">
+                            <svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-[#0c2b4c]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Logging In...
+                        </span>
+                    }
+                    else
+                    {
+                        <span>Login</span>
+                    }
+                </button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    // Removed MudForm reference: private MudForm form = new MudForm();
+    private LoginModel loginModel = new LoginModel();
+    private bool isLoading = false;
+    private string errorMessage = string.Empty;
+
+
+    public class RegisterAccountForm
+    {
+        [Required]
+        public string Email { get; set; }
+        [Required]
+        public string Password { get; set; }
+    }
+
+    public class LoginModel
+    {
+        [Required(ErrorMessage = "Email or Cell number is required.")]
+        public string UsernameOrEmail { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Password is required.")]
+        [MinLength(5, ErrorMessage = "Password must be at least 5 characters.")]
+        public string Password { get; set; } = string.Empty;
+        [Required]
+        public string EntityID { get; set; } = "1"; // Defaulting EntityID for demo
+        public bool RememberMe { get; set; }
+    }
+
+    protected override async void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+#if (DEBUG)
+loginModel.UsernameOrEmail = "carel@evolve-ss.co.za";
+loginModel.Password = "cmtmCC#0321";
+StateHasChanged();
+#endif
+            // Removed commented out global variable usage and dialog logic
+        }
+    }
+
+
+    private async Task HandleLogin()
+    {
+        // Removed MudForm validation reliance and simplified to standard Blazor form behavior
+        // Note: EditForm's OnValidSubmit handles the validation check implicitly
+
+        isLoading = true;
+        StateHasChanged();
+        await AuthenticateJwt();
+        isLoading = false;
+        StateHasChanged();
+    }
+
+    private void HandleRegister()
+    {
+        navigationManager.NavigateTo("/Account/RegisterRequest", true);
+    }
+
+
+    private async Task<LoginResponceModel> LoginJwt(AccountsLogin _account)
+    {
+        // NOTE: This class (AccountsLogin) and its methods (CalculateMD5Hash) are missing in the provided context,
+        // but the API call structure is maintained for your backend.
+        clsDatabase_Shared _db = new clsDatabase_Shared();
+        _account.Password = _db.CalculateMD5Hash(_account.Password);
+
+        var request = new RestRequest("LoginJwt", Method.Post);
+        request.AddHeader("accept", "application/json");
+        request.AddJsonBody(_account);
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                var MyData = JsonConvert.DeserializeObject<LoginResponceModel>(response.Content);
+                return MyData;
+            }
+            else
+            {
+                // Set the error message for display
+                var content = response.Content;
+                errorMessage = "Login failed. Invalid username or password.";
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+                return null;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "A network error occurred. Please try again.";
+            Console.WriteLine($"Network error: {ex.Message}");
+            return null;
+        }
+    }
+
+    private async Task AuthenticateJwt()
+    {
+        // Creating the account object dynamically since the strong type is not available
+        AccountsLogin _account = new AccountsLogin { Email = loginModel.UsernameOrEmail, Password = loginModel.Password };
+
+        var _LRM = await LoginJwt(_account);
+
+        if (_LRM == null || string.IsNullOrEmpty(_LRM.Token))
+        {
+            // Error message already set in LoginJwt if API failed
+            if (string.IsNullOrEmpty(errorMessage))
+            {
+                errorMessage = "Invalid User Name or Password.";
+            }
+        }
+        else
+        {
+            // This cast assumes CustomAuthenticationStateProvider is available in your environment
+            await ((CustomAuthenticationStateProvider)authStateProvider).MarkUserAsAuthenticated(_LRM);
+            navigationManager.NavigateTo("/", true);
+        }
+    }
+
+    // Removed unused UpdateAccount method and getAccount
+}

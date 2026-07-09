@@ -1,0 +1,122 @@
+@page "/sms-logs"
+@using System.Net.Http.Json
+@using SMSWizard_Cloud.Components.Data
+@using SMSWizard_Cloud.Components.Dto
+@using DevExpress.Blazor
+@using SharedModels.Model
+@using SharedModels.Models
+@using SharedModels.DTO
+@using Newtonsoft.Json
+@using RestSharp
+
+@inject NavigationManager navigationManager
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject CloudService cloudService
+@inject IConfiguration Configuration
+
+<h3>SMS Send Log Report</h3>
+
+@if (logs == null)
+{
+    <p><em>Loading data...</em></p>
+}
+else if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        Error loading data: @errorMessage
+    </div>
+}
+else
+{
+    <DxGrid Data="@logs" AllowSort="true" AllowSelectRowByClick="true" FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always" ShowSearchBox="true"
+            ShowGroupPanel="true"
+            PageSize="20">
+
+        <Columns>
+            <DxGridDataColumn FieldName="@nameof(SMSLogDto.Tonumber)" Caption="To Number" Width="150px" />
+            
+            <DxGridDataColumn FieldName="@nameof(SMSLogDto.Timesent)" Caption="Sent Date" Width="180px" TextAlignment="GridTextAlignment.Center">
+                <CellDisplayTemplate>
+                    @{
+                        var log = (SMSLogDto)context.DataItem;
+                        @log?.Timesent
+                    }
+                </CellDisplayTemplate>
+            </DxGridDataColumn>
+
+            <DxGridDataColumn FieldName="@nameof(SMSLogDto.Timedelivered)" Caption="Delivered Date" Width="180px" TextAlignment="GridTextAlignment.Center">
+                <CellDisplayTemplate>
+                    @{
+                        var log = (SMSLogDto)context.DataItem;
+                        @log?.Timedelivered
+                    }
+                </CellDisplayTemplate>
+            </DxGridDataColumn>
+
+            <DxGridDataColumn FieldName="@nameof(SMSLogDto.Msg)" Caption="Message" />
+            
+            <DxGridDataColumn FieldName="@nameof(SMSLogDto.Statusdescription)" Caption="Status" Width="150px">
+                 <CellDisplayTemplate>
+                    @{
+                        var log = (SMSLogDto)context.DataItem;
+                        <span class="@(log?.Statusdescription?.ToLower() == "delivered" ? "text-success font-weight-bold" : "")">
+                            @log?.Statusdescription
+                        </span>
+                    }
+                </CellDisplayTemplate>
+            </DxGridDataColumn>
+        </Columns>
+    </DxGrid>
+}
+
+@code {
+    private IEnumerable<SMSLogDto>? logs;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await GetLogs();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An unexpected error occurred: {ex.Message}";
+        }
+    }
+
+    private async Task GetLogs()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        var options = new RestClientOptions(serverUrl + "Reports/SMSLogs");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+        request.AddHeader("accept", "application/json");
+        
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success && session.Value != null)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+
+        try
+        {
+            var response = await client.GetAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                logs = JsonConvert.DeserializeObject<IEnumerable<SMSLogDto>>(response.Content);
+            }
+            else
+            {
+                errorMessage = $"API Error: {response.StatusDescription}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error fetching logs: {ex.Message}";
+        }
+    }
+}

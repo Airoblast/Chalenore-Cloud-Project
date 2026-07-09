@@ -1,0 +1,411 @@
+﻿@page "/pre-approval-view/{ApplicationID}"
+
+@using System.ComponentModel.DataAnnotations
+@using DevExpress.Blazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SMSWizard_Cloud.Components.Dto
+@using SharedModels.Model
+@using SharedModels.Models
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+
+<style>
+    :root {
+        /* Wizard Theme Colors */
+        --color-primary-wizard: #004685; /* Deep Royal Blue */
+        --color-accent-wizard: #FFD900; /* Challenger Yellow */
+    }
+
+    .bg-primary-wizard {
+        background-color: var(--color-primary-wizard);
+    }
+
+    .text-accent-wizard {
+        color: var(--color-accent-wizard);
+    }
+
+    .bg-gradient-header {
+        /* Solid Deep Royal Blue header */
+        background-color: var(--color-primary-wizard);
+    }
+
+    .header-title {
+        color: var(--color-accent-wizard);
+        text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+    }
+
+    .calc-card {
+        transition: transform 0.2s ease-in-out;
+    }
+
+        .calc-card:hover {
+            transform: translateY(-2px);
+        }
+
+    .math-operator {
+        font-size: 1.5rem;
+        font-weight: bold;
+        color: #9ca3af; /* gray-400 */
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+</style>
+
+<div class="min-h-screen bg-gray-100 py-12 px-4 sm:px-6 lg:px-8 font-sans">
+
+    <!-- Header Section -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 max-w-5xl mx-auto transform transition-transform duration-300">
+        <h1 class="header-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-center mb-2">PRE-APPROVAL ASSESSMENT</h1>
+        <p class="text-center text-lg sm:text-xl font-light text-white">
+            Affordability breakdown and client selection for Application ID: <strong>@ApplicationID</strong>
+        </p>
+    </div>
+
+    <!-- Back Button -->
+    <div class="max-w-5xl mx-auto mb-6">
+        <button @onclick="GoBack" class="inline-flex items-center px-4 py-2 bg-gray-600 text-white font-semibold rounded-lg shadow-md hover:bg-gray-700 focus:outline-none transition-colors duration-200">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Back
+        </button>
+    </div>
+
+    <!-- Main Container -->
+    <div class="w-full max-w-5xl mx-auto space-y-8">
+          @if (isLoading)
+        {
+            <div class="flex justify-center items-center h-64">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-900"></div>
+            </div>
+        }
+        else
+        {
+        <!-- SECTION 1: Affordability Workings -->
+        <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+            <div class="bg-gray-50 px-6 py-4 border-b border-gray-200">
+                <h2 class="text-xl font-bold text-gray-800">Affordability Calculation (The Workings)</h2>
+                <p class="text-sm text-gray-500">Breakdown of income vs. existing credit obligations.</p>
+            </div>
+
+            <div class="p-6">
+                <!-- Calculation Visual -->
+                    <div class="flex flex-col md:flex-row justify-between items-stretch gap-4 mb-6">
+
+                        <div class="flex-1 bg-green-50 border border-green-200 rounded-lg p-4 calc-card text-center">
+                            <div class="text-sm font-semibold text-green-800 uppercase tracking-wide">Total Income</div>
+                            <div class="text-2xl font-bold text-green-700 mt-1">@((Data.Salary + Data.AdditionalIncome).ToString("C0"))</div>
+                            <div class="mt-3 text-xs text-green-600 space-y-1">
+                                <div class="flex justify-between"><span>Salary:</span> <span>@Data.Salary.ToString("C0")</span></div>
+                                <div class="flex justify-between"><span>Add. Income:</span> <span>@Data.AdditionalIncome.ToString("C0")</span></div>
+                            </div>
+                        </div>
+
+                        <div class="math-operator hidden md:flex">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M20 12H4" />
+                            </svg>
+                        </div>
+
+                        <div class="flex-1 bg-red-50 border border-red-200 rounded-lg p-4 calc-card text-center">
+                            <div class="text-sm font-semibold text-red-800 uppercase tracking-wide">Less: Debt & Expenses</div>
+                            <div class="text-2xl font-bold text-red-700 mt-1">
+                                @((Data.ExperianInstallments + Data.LivingExpenses).ToString("C0"))
+                            </div>
+                            <div class="mt-3 text-xs text-red-600 space-y-1">
+                                <div class="flex justify-between">
+                                    <span>Debt:</span>
+                                    <span>@Data.ExperianInstallments.ToString("C0")</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span>Living Exp:</span>
+                                    <span>@Data.LivingExpenses.ToString("C0")</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="math-operator hidden md:flex">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M4 8h16M4 16h16" />
+                            </svg>
+                        </div>
+
+                        <div class="flex-1 bg-primary-wizard text-white rounded-lg p-4 calc-card text-center shadow-md ring-4 ring-blue-100">
+                            <div class="text-sm font-semibold text-accent-wizard uppercase tracking-wide">Disposable Surplus</div>
+                            <div class="text-3xl font-extrabold mt-1">@Data.CalculatedSurplus.ToString("C0")</div>
+                            <div class="mt-3 text-xs text-blue-200">
+                                Available amount for new loan installment.
+                            </div>
+                        </div>
+
+                        <div class="hidden md:block w-px bg-gray-300 mx-2"></div>
+
+                        <div class="flex-1 bg-purple-50 border border-purple-200 rounded-lg p-4 calc-card text-center relative overflow-hidden">
+                            <div class="absolute -right-4 -bottom-4 text-purple-100 opacity-50">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+
+                            <div class="text-sm font-semibold text-purple-800 uppercase tracking-wide relative z-10">Credit Score</div>
+                            <div class="text-4xl font-black text-purple-700 mt-1 relative z-10">@Data.CreditScore</div>
+
+                            <div class="mt-3 relative z-10">
+                                @if (Data.CreditScore > 615)
+                                {
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                        Good Standing
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                        Review Needed
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                    </div>
+
+                <div class="text-center text-sm text-gray-500 italic border-t pt-4">
+                    * The "Disposable Surplus" is the maximum monthly installment the client can theoretically afford before living expenses.
+                </div>
+            </div>
+        </div>
+
+        <!-- SECTION 2: Client Accepted Offer -->
+        <div class="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+            <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-800">Client Selected Offer</h2>
+                    <p class="text-sm text-gray-500">The specific loan terms the client has accepted.</p>
+                </div>
+                @if (Data.HasAcceptedOffer)
+                {
+                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-800 border border-green-200">
+                        OFFER ACCEPTED
+                    </span>
+                }
+                else
+                {
+                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-yellow-100 text-yellow-800 border border-yellow-200">
+                        PENDING SELECTION
+                    </span>
+                }
+            </div>
+
+            <div class="p-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 text-center">
+
+                    <div class="p-4 rounded-lg border border-gray-200">
+                        <div class="text-xs font-bold text-gray-400 uppercase mb-1">Loan Amount</div>
+                        <div class="text-xl font-bold text-gray-800">@Data.AcceptedLoanAmount.ToString("C0")</div>
+                    </div>
+
+                    <div class="p-4 rounded-lg border border-gray-200">
+                        <div class="text-xs font-bold text-gray-400 uppercase mb-1">Term</div>
+                        <div class="text-xl font-bold text-gray-800">@Data.AcceptedTerm Months</div>
+                    </div>
+
+                    <div class="p-4 rounded-lg border border-gray-200">
+                        <div class="text-xs font-bold text-gray-400 uppercase mb-1">Interest Rate</div>
+                        <div class="text-xl font-bold text-gray-800">@Data.AcceptedInterestRate.ToString("F2")%</div>
+                    </div>
+
+                    <div class="p-4 rounded-lg bg-primary-wizard text-white shadow-md">
+                        <div class="text-xs font-bold text-accent-wizard uppercase mb-1">Monthly Installment</div>
+                        <div class="text-2xl font-extrabold">@Data.AcceptedInstallment.ToString("C2")</div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+        }
+    </div>
+   
+</div>
+
+@code {
+    [Parameter]
+    public string ApplicationID { get; set; }
+
+    private PreApprovalViewDto Data { get; set; } = new(); 
+    private AdditionalInfoFormDto additionalInfo = new();
+    private RestClient clientHero;
+    private bool isLoading = true;
+    private LoginResponceModel sessionState;
+
+    // DTO specific for this view to hold the calc and the accepted offer
+    public class PreApprovalViewDto
+    {
+        // Workings
+        public decimal Salary { get; set; } = 0;
+        public decimal AdditionalIncome { get; set; } = 0;
+        public decimal ExperianInstallments { get; set; } = 0;
+        public decimal LivingExpenses { get; set; } = 2500;
+
+        public decimal CalculatedSurplus => (Salary + AdditionalIncome) - (ExperianInstallments + LivingExpenses);
+        public int CreditScore { get; set; } = 0;
+        // Client Acceptance
+        public bool HasAcceptedOffer { get; set; } = true;
+        public decimal AcceptedLoanAmount { get; set; } = 0m;
+        public int AcceptedTerm { get; set; } = 0;
+        public decimal AcceptedInterestRate { get; set; } = 0.00m;
+        public decimal AcceptedInstallment { get; set; } = 0.00m;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+        sessionState = session.Value;
+        RestClientOptions optionsHero = new RestClientOptions(Configuration["SiteConfiguration:HeroHubServerUrl"]);
+        clientHero = new RestClient(optionsHero);
+        clientHero.AddDefaultHeader("Authorization", "Bearer " + sessionState.Token);
+        clientHero.AddDefaultHeader("accept", "application/json");
+        await LoadData();
+        await LoadDataExperian();
+        await LoadCreditScore();
+    }
+    private async Task LoadCreditScore()
+    {
+        try 
+        {
+             var request = new RestRequest("GetApplicantCreditScore?applicationId=" + ApplicationID, Method.Get);
+             request.AddHeader("Authorization", "Bearer " + sessionState.Token);
+             request.AddHeader("accept", "application/json");
+
+             var response = await clientHero.ExecuteAsync(request);
+             if (response.IsSuccessful)
+             {
+                 var scoreData = JsonConvert.DeserializeObject<ServiceResponse<int>>(response.Content);
+                 Data.CreditScore = scoreData.Data;
+                 StateHasChanged();
+             }
+        }
+        catch(Exception ex)
+        {
+            Console.WriteLine($"Error loading score: {ex.Message}");
+        }
+    }
+    private async Task LoadData()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                // Handle redirect if session invalid
+                return;
+            }
+
+            var request = new RestRequest("GetApplicationDetails?applicationId=" + ApplicationID, Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+               
+                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
+                
+                Data.AcceptedInstallment = Convert.ToDecimal(additionalInfo.AgreedInstallment);
+                Data.AcceptedInterestRate = Convert.ToDecimal( additionalInfo.IntrestRate);
+                Data.AcceptedLoanAmount = additionalInfo.AgreedLoanAmount;
+                Data.AcceptedTerm = Convert.ToInt32(additionalInfo.AgreedTerm);
+
+                Data.Salary = Convert.ToDecimal(additionalInfo.Nettsalary);
+                Data.AdditionalIncome = Convert.ToDecimal(additionalInfo.AdditionalIncome);
+               // Data.CalculatedSurplus = Data.Salary + Data.AdditionalIncome - Convert.ToDecimal(Data.ExperianInstallments);
+                if(Data.AcceptedInstallment > 0)
+                {
+                    Data.HasAcceptedOffer = true;
+                }
+                else
+                {
+                    Data.HasAcceptedOffer = false;
+                }
+                StateHasChanged();
+
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading application: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadDataExperian()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var sessionState = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (!sessionState.Success)
+            {
+                // Handle redirect if session invalid
+                return;
+            }
+
+            var request = new RestRequest("GetExperianInstallment?applicationId=" + ApplicationID, Method.Get);
+            request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await clientHero.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var additionalInfo = JsonConvert.DeserializeObject<ServiceResponse<decimal>>(response.Content);
+                Data.ExperianInstallments = additionalInfo.Data;
+               
+                StateHasChanged();
+
+            }
+            else
+            {
+                Console.WriteLine($"API Error: {response.StatusCode} - {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading application: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task GoBack()
+    {
+        await js.InvokeVoidAsync("history.back");
+    }
+}

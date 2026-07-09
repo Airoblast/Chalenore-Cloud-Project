@@ -1,0 +1,309 @@
+﻿@page "/Batch/ViewBatch/{BatchNo}"
+@using SMSWizard_Cloud.Components.Model
+@using SharedModels.Model
+@using SharedModels.Models
+@using SMSWizard_Cloud.Components.Scripts
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject MudBlazor.IDialogService Dialog
+@inject IConfiguration Configuration
+
+<title>View Batch</title>
+<MudText Align="Align.Center" Typo="Typo.h4">View Batch @BatchNo</MudText>
+
+
+<MudPaper Elevation="3" Class="pa-3">
+    <MudGrid Class="pl-2 pb-2">
+        <MudItem lg="12">
+           
+
+            <SfGrid ID="Grid" @ref="Grid" DataSource="@AllItems" Height="320px" AllowPaging="true" Toolbar="@(new List<string>() { "ExcelExport" })" AllowExcelExport="true" AllowFiltering="true">
+                <GridEvents OnToolbarClick="ToolbarClickHandler" TValue="BatchItemDto"></GridEvents>
+                <GridColumns>
+                    <GridColumn Field=@nameof(BatchItemDto.BatchNo) HeaderText="Batch No"  ></GridColumn>
+                    <GridColumn Field=@nameof(BatchItemDto.BatchDate) HeaderText="Batch Date" Format="yyyy-MM-dd" ></GridColumn>
+                    <GridColumn Field=@nameof(BatchItemDto.AccountNo) HeaderText="Account No"   ></GridColumn>
+                    <GridColumn Field=@nameof(BatchItemDto.Name) HeaderText="Name"  ></GridColumn>
+                    <GridColumn Field=@nameof(BatchItemDto.Status) HeaderText="Status"  ></GridColumn>
+                </GridColumns>
+            </SfGrid>
+
+
+        </MudItem>
+        <MudItem lg="12">
+
+            <MudChart ChartType="ChartType.Pie" InputData="@data" @bind-SelectedIndex="Index" InputLabels="@labels" Width="300px" Height="300px" />
+
+        </MudItem>
+
+    </MudGrid>
+    @*     <MudButton OnClick="AddBatch" Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3">Add New Roll</MudButton>*@
+    <MudButton OnClick="EditBatch" Variant="Variant.Outlined" Color="Color.Warning" Class="mt-3">Back to Batches</MudButton> 
+</MudPaper>
+
+
+@code {
+    [Parameter]
+    public string BatchNo { get; set; }
+    public List<BatchItemDto> AllItems { get; set; }
+    public List<BatchItemStatDto> AllItemsStats { get; set; }
+    SfGrid<BatchItemDto> ItemLookUp;
+    SfGrid<BatchItemDto> Grid;
+    BatchItemDto modelItem = new BatchItemDto();
+    private int Index = -1; //default value cannot be 0 -> first selectedindex is 0.
+    int dataSize = 4;
+    double[] data = { 77, 22, 33,2, 0, 0 ,0, 0 };
+    string[] labels = { "WhatsApp", "E-Mail", "SMS", "Still to Send", "Error", "Zero Balance", "Excluded", "WhatsApp AND Email Send" };
+
+    double Whatsapp = 0;
+    double SMS = 0;
+    double Email = 0;
+    double STS = 0;
+    double Error = 0;
+    double Zero = 0;
+    double Exclude = 0;
+    double WandE = 0;
+    private SortMode _sortMode = SortMode.Multiple;
+    private bool _dense = true;
+    string selectedThing;
+
+    public async Task ToolbarClickHandler(Syncfusion.Blazor.Navigations.ClickEventArgs args)
+    {
+        if (args.Item.Id == "Grid_excelexport") //Id is combination of Grid's ID and itemname
+        {
+            await this.Grid.ExcelExport();
+        }
+    }
+
+    protected async override void OnInitialized()
+    {
+
+        StateHasChanged();
+    }
+
+    protected async override void OnAfterRender(bool firstRender)
+    {
+
+        if (firstRender)
+        {
+            clsGlobalVar.CloseDialog = false;
+            await OpenDialogAsync();
+            await GetItems();
+            await GetItemsstats();
+            var new_data = new double[8];
+            try
+            {
+                foreach (var item in AllItemsStats)
+                {
+                    if (item.Status == "WhatsApp Send")
+                    {
+                        Whatsapp = Convert.ToDouble(item.Qty);
+                    }
+                    if (item.Status == "SMS Send")
+                    {
+                        SMS = Convert.ToDouble(item.Qty);
+                    }
+                    if (item.Status == "Errors")
+                    {
+                        Error = Convert.ToDouble(item.Qty);
+                    }
+                    if (item.Status == "Email Send")
+                    {
+                        Email = Convert.ToDouble(item.Qty);
+                    }
+                    if (item.Status == "Zero Balance")
+                    {
+                        Zero = Convert.ToDouble(item.Qty);
+                    }
+                    if (item.Status == "Exclude")
+                    {
+                        Exclude = Convert.ToDouble(item.Qty);
+                    }
+                    if (item.Status == "Still to send")
+                    {
+                        STS = Convert.ToDouble(item.Qty);
+                    }
+                    if (item.Status == "WhatsApp AND Email Send")
+                    {
+                        WandE = Convert.ToDouble(item.Qty);
+                    }
+
+                }
+            }
+            catch
+            {
+                
+            }
+           
+            new_data[0] = Whatsapp;
+            new_data[1] = Email;
+            new_data[2] = SMS;
+            new_data[3] = STS;
+            new_data[4] = Error;
+            new_data[5] = Zero;
+            new_data[6] = Exclude;
+            new_data[7] = WandE;
+            data = new_data;
+            StateHasChanged();
+            //_timer.Enabled = true;
+        }
+    }
+
+    private Task OpenDialogAsync()
+    {
+        var options = new DialogOptions { BackdropClick = false };
+        return Dialog.ShowAsync<InProgeressDialog>("Loading...", options);
+    }
+
+    public async Task GetSelectedRecordsItem(RowSelectEventArgs<BatchItemDto> args)
+    {
+       // modelItem.BatchNo = args.Data.BatchNo;
+        //StateHasChanged();
+    }
+
+    private async Task OnRowClick(MudBlazor.DataGridRowClickEventArgs<BatchItemDto> args)
+    {
+       // modelItem.BatchNo = args.Item.BatchNo;
+       // selectedThing = args.Item.BatchNo;
+       // StateHasChanged();
+    }
+    
+    private async Task GetItems()
+    {
+        RestClientOptions options;
+
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        options = new RestClientOptions(serverUrl + "GetBatch?BatchNo=" + BatchNo);
+
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            AllItems = JsonConvert.DeserializeObject<List<BatchItemDto>>(response.Content);
+            clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+
+    private async Task GetItemsstats()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        RestClientOptions options;
+
+        options = new RestClientOptions(serverUrl + "GetBatchStats?BatchNO=" + BatchNo);
+
+        var client = new RestClient(options);
+        var request = new RestRequest("", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        // request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await client.ExecuteAsync(request);
+            AllItemsStats = JsonConvert.DeserializeObject<List<BatchItemStatDto>>(response.Content);
+            clsGlobalVar.CloseDialog = true;
+        }
+        catch
+        {
+
+        }
+    }
+    private string TblRowStyle(BatchItemDto thing, int index)
+    {
+       
+            if (index % 2 == 0)
+            {
+                return $"background: #ededed";
+            }
+            else
+            {
+                return "";
+            }
+        
+    }
+    private async Task EditBatch()
+    {
+       
+        navigationManager.NavigateTo($"/Batch/ViewBatch", true);
+        
+
+    }
+
+    private async Task AddBatch()
+    {
+        // navigationManager.NavigateTo($"/Rolls/AddEditRoll/", true);
+
+    }
+
+}
+
+
+<style>
+
+
+
+    .HeadingColour {
+        color: #0278d7;
+    }
+
+    .e-grid .e-altrow {
+        background-color: #f0f2d6;
+    }
+
+
+    .photo img {
+        width: 200px;
+        height: 200px;
+        border-radius: 50px;
+        box-shadow: inset 0 0 1px #e0e0e0, inset 0 0 14px rgba(0, 0, 0, 0.2);
+    }
+
+    .photo,
+    .details {
+        border-color: #e0e0e0;
+        border-style: solid;
+    }
+
+    .photo {
+        border-width: 1px 0px 0px 0px;
+        text-align: center;
+    }
+
+    .details {
+        border-width: 1px 0px 0px 0px;
+        padding-left: 18px;
+    }
+
+    .e-bigger .details {
+        padding-left: 25px;
+    }
+
+    .e-device .details {
+        padding-left: 8px;
+    }
+
+    .details > table {
+        width: 100%;
+    }
+
+    .CardHeader {
+        font-weight: 600;
+    }
+
+    td {
+        padding: 2px 2px 3px 4px;
+    }
+</style>

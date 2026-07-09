@@ -1,0 +1,92 @@
+﻿@layout ApplicationLayout
+@page "/Rating/{ApplicationID}"
+@using SMSWizard_Cloud.Components.Data
+@using SharedModels.Models
+@using static SMSWizard_Cloud.Components.Model.Messages
+
+@inject CloudService cloudService
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+
+<div class="d-flex flex-column align-center">
+
+    <h3>Rate Our Service</h3>
+    <p>Please Rate the Service Received by Challenore Finanace.</p>
+
+    <MudGrid>
+        <MudItem xs="12" lg=" 12">
+
+            <div class="d-flex flex-column align-center">
+                <MudRating @bind-SelectedValue="model.Rating" Size="Size.Large" />
+            </div>
+        </MudItem>
+        <MudItem xs="12" lg="12">
+            <MudTextField Label="Comment" Lines="3" Class="mt-3" Variant="Variant.Outlined"
+            @bind-Value="model.Comment" />
+        </MudItem>
+        <MudItem xs="12" lg=" 12">
+
+            <MudButton @onclick="Submit" Variant="Variant.Outlined" Color="Color.Primary">Submit</MudButton>
+        </MudItem>
+    </MudGrid>
+</div>
+
+@code {
+
+    [Parameter]
+    public string ApplicationID { get; set; }
+
+    public string Comments = "";
+
+    private int selectedVal = 0;
+
+    ApplictionRating model = new ApplictionRating();
+
+    protected async override void OnInitialized()
+    {
+        model.ApplicationID = ApplicationID.Replace(@"%7B%7B1%7D%7D", "");
+        model.ApplicationID = model.ApplicationID.Replace(@"{{1}}", "");
+
+    }
+
+    private async Task Submit()
+    {
+        MessagePut Send = await SendRating();
+        if(Send.success == true)
+        {
+            await js.InvokeVoidAsync("alert", "Rating has been Saved");
+        }
+    }
+
+    private async Task<MessagePut> SendRating()
+    {
+        string serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+        string output = JsonConvert.SerializeObject(model,
+          Newtonsoft.Json.Formatting.None,
+                          new JsonSerializerSettings
+                              {
+                                  NullValueHandling = NullValueHandling.Ignore
+                              });
+        var options = new RestClientOptions(serverUrl + "PostRating");
+        var client = new RestClient(options);
+        var request = new RestRequest("");
+//request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+
+        request.AddHeader("accept", "application/json");
+        //request.AddHeader("authorization", "Bearer " + ChannelToken + "");
+        request.AddJsonBody(output, false);
+        var response = await client.PostAsync(request);
+        try
+        {
+            var MyChannels = new MessagePut();
+            MyChannels = JsonConvert.DeserializeObject<MessagePut>(response.Content);
+            return MyChannels;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+}
