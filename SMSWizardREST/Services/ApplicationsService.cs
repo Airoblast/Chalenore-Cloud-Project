@@ -3073,7 +3073,7 @@ SELECT
     ar.FinalSurplus,
     startingUser.Min_Score,
     
-    CASE WHEN ad.Appr_Decl = 'D' THEN ad.Reason ELSE NULL END AS Declined_Reason,
+    CASE WHEN ad.Appr_Decl IN ('D', 'C') THEN ad.Reason ELSE NULL END AS Declined_Reason,
     
     ad.AgreedLoanAmount,
     ad.AgreedTerm,

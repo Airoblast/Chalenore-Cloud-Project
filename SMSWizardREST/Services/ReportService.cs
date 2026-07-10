@@ -217,6 +217,26 @@ public class ReportService : IReportInterface
 		public int Over30kCount { get; set; }
 	}
 
+	private class DealerApplicationsRawRow
+	{
+		public string RepCode { get; set; }
+		public string RepName { get; set; }
+		public string StoreCode { get; set; }
+		public string StoreName { get; set; }
+		public string MonthEnd { get; set; }
+		public int SubmittedCount { get; set; }
+		public int ApprovedCount { get; set; }
+	}
+
+	private class RepDealerSummary
+	{
+		public string RepCode { get; set; }
+		public string RepName { get; set; }
+		public int TotalSubmitted { get; set; }
+		public int TotalApproved { get; set; }
+		public int DealersWith9PlusDeals { get; set; }
+	}
+
 	public async Task<byte[]> GenerateSalesByConsultantReportAsync(string monthEnd, string userId, string userRole)
 	{
 		int targetMonth = 0;
@@ -724,6 +744,1096 @@ GROUP BY StoreCode, StoreName, ConsultantCode, ConsultantName, RepCode, RepName,
 						var cell = summaryWs.Cell(summaryRow, col);
 						cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 						cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+					}
+					summaryWs.Row(summaryRow).Height = 20;
+					summaryRow++;
+				}
+
+				int summaryTotalRow = summaryRow;
+				summaryWs.Cell(summaryTotalRow, 1).Value = "TOTAL";
+				summaryWs.Cell(summaryTotalRow, 1).Style.Font.Bold = true;
+				summaryWs.Cell(summaryTotalRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+				summaryWs.Cell(summaryTotalRow, 2).Value = "";
+
+				summaryWs.Cell(summaryTotalRow, 3).FormulaA1 = $"=SUM(C6:C{summaryTotalRow-1})";
+				summaryWs.Cell(summaryTotalRow, 4).FormulaA1 = $"=SUM(D6:D{summaryTotalRow-1})";
+				summaryWs.Cell(summaryTotalRow, 5).FormulaA1 = $"=SUM(E6:E{summaryTotalRow-1})";
+
+				summaryWs.Cell(summaryTotalRow, 3).Style.Font.Bold = true;
+				summaryWs.Cell(summaryTotalRow, 4).Style.Font.Bold = true;
+				summaryWs.Cell(summaryTotalRow, 5).Style.Font.Bold = true;
+
+				summaryWs.Cell(summaryTotalRow, 3).Style.NumberFormat.Format = "#,##0";
+				summaryWs.Cell(summaryTotalRow, 4).Style.NumberFormat.Format = "#,##0";
+				summaryWs.Cell(summaryTotalRow, 5).Style.NumberFormat.Format = "#,##0";
+
+				for (int col = 1; col <= 5; col++)
+				{
+					summaryWs.Cell(summaryTotalRow, col).Style.Border.TopBorder = XLBorderStyleValues.Thin;
+					summaryWs.Cell(summaryTotalRow, col).Style.Border.BottomBorder = XLBorderStyleValues.Double;
+				}
+			}
+
+			workbook.RecalculateAllFormulas();
+
+			using (var stream = new MemoryStream())
+			{
+				workbook.SaveAs(stream);
+				return stream.ToArray();
+			}
+		}
+	}
+
+	public class ActionRow
+	{
+		public string ActionUser { get; set; }
+		public string Step { get; set; }
+		public int ActionCount { get; set; }
+	}
+
+	public class OutstandingRow
+	{
+		public string OutstandingStep { get; set; }
+		public int OutstandingCount { get; set; }
+	}
+
+	public async Task<byte[]> GenerateVettingDeptActionReportAsync(string startDateStr, string endDateStr)
+	{
+		DateTime startDate;
+		DateTime endDate;
+
+		if (!DateTime.TryParse(startDateStr, out startDate))
+		{
+			startDate = DateTime.Today.AddDays(-30);
+		}
+		if (!DateTime.TryParse(endDateStr, out endDate))
+		{
+			endDate = DateTime.Today;
+		}
+		endDate = endDate.Date.AddDays(1).AddTicks(-1);
+
+		string sqlActions = @"
+WITH UserNames AS (
+    SELECT ID, LOWER(LTRIM(RTRIM(PName))) AS PName
+    FROM PWords
+),
+QuickCheckActions AS (
+    SELECT DISTINCT
+        ad.ApplicationID,
+        ISNULL(un.PName, LOWER(ad.CreatedByUserID)) AS ActionUser,
+        'Quick Check' AS Step,
+        ad.DateApplyed AS ActionDate
+    FROM ApplicationData ad
+    LEFT JOIN UserNames un ON ad.CreatedByUserID = un.ID
+    WHERE ad.DateApplyed >= @StartDate AND ad.DateApplyed <= @EndDate
+),
+AcceptOfferActions AS (
+    SELECT DISTINCT
+        se.ApplicationID,
+        ISNULL(un.PName, LOWER(se.[User])) AS ActionUser,
+        'Accept Offer' AS Step,
+        se.EventDateTime AS ActionDate
+    FROM SystemEvents se
+    LEFT JOIN UserNames un ON se.[User] = un.ID
+    WHERE se.EventCode = 'APP_OFFER_ACCEPTED'
+      AND se.EventDateTime >= @StartDate AND se.EventDateTime <= @EndDate
+),
+UploadDocsActions AS (
+    SELECT DISTINCT
+        se.ApplicationID,
+        ISNULL(un.PName, LOWER(se.[User])) AS ActionUser,
+        'Upload Documents' AS Step,
+        se.EventDateTime AS ActionDate
+    FROM SystemEvents se
+    LEFT JOIN UserNames un ON se.[User] = un.ID
+    WHERE se.EventCode = 'APP_DETAILS_CAPTURED'
+      AND se.EventDateTime >= @StartDate AND se.EventDateTime <= @EndDate
+),
+AdditionalInfoActions AS (
+    SELECT DISTINCT
+        se.ApplicationID,
+        CASE 
+            WHEN se.[User] = 'Customer' OR se.[User] IS NULL THEN ISNULL(un_creator.PName, LOWER(ad.CreatedByUserID))
+            ELSE ISNULL(un.PName, LOWER(se.[User]))
+        END AS ActionUser,
+        'Additional Info' AS Step,
+        se.EventDateTime AS ActionDate
+    FROM SystemEvents se
+    INNER JOIN ApplicationData ad ON se.ApplicationID = ad.ApplicationID
+    LEFT JOIN UserNames un ON se.[User] = un.ID
+    LEFT JOIN UserNames un_creator ON ad.CreatedByUserID = un_creator.ID
+    WHERE se.EventCode = 'APP_SIGNED'
+      AND se.EventDateTime >= @StartDate AND se.EventDateTime <= @EndDate
+),
+AffordabilityActions AS (
+    SELECT DISTINCT
+        ar.ApplicationId AS ApplicationID,
+        ISNULL(un.PName, LOWER(ar.VettedByUserId)) AS ActionUser,
+        'Affordability' AS Step,
+        ar.VettingDateTime AS ActionDate
+    FROM AffordabilityReport ar
+    LEFT JOIN UserNames un ON ar.VettedByUserId = un.ID
+    WHERE ar.Active = 1
+      AND ar.VettingDateTime >= @StartDate AND ar.VettingDateTime <= @EndDate
+),
+FinalOfferActions AS (
+    SELECT DISTINCT
+        se.ApplicationID,
+        ISNULL(un.PName, LOWER(se.[User])) AS ActionUser,
+        'Final Offer' AS Step,
+        se.EventDateTime AS ActionDate
+    FROM SystemEvents se
+    LEFT JOIN UserNames un ON se.[User] = un.ID
+    WHERE se.EventCode = 'APP_FINAL_OFFER_ACCEPTED'
+      AND se.EventDateTime >= @StartDate AND se.EventDateTime <= @EndDate
+),
+EmploymentConfActions AS (
+    SELECT DISTINCT
+        ad.ApplicationID,
+        ISNULL(un.PName, LOWER(ad.EmplymentConfirmationUserID)) AS ActionUser,
+        'Employment Conf' AS Step,
+        ad.EmplymentconfirmedDateTime AS ActionDate
+    FROM ApplicationData ad
+    LEFT JOIN UserNames un ON ad.EmplymentConfirmationUserID = un.ID
+    WHERE ad.EmploymentConfirmed = 1
+      AND ad.EmplymentconfirmedDateTime >= @StartDate AND ad.EmplymentconfirmedDateTime <= @EndDate
+),
+ClientConfActions AS (
+    SELECT DISTINCT
+        ad.ApplicationID,
+        ISNULL(un.PName, LOWER(ad.ClientconfirmedUserID)) AS ActionUser,
+        'Client Conf' AS Step,
+        ad.ClientconfirmedDateTime AS ActionDate
+    FROM ApplicationData ad
+    LEFT JOIN UserNames un ON ad.ClientconfirmedUserID = un.ID
+    WHERE ad.ClientConfirmed = 1
+      AND ad.ClientconfirmedDateTime >= @StartDate AND ad.ClientconfirmedDateTime <= @EndDate
+),
+DebiCheckActions AS (
+    SELECT DISTINCT
+        am.ApplicationID,
+        ISNULL(un.PName, LOWER(am.CreatedUserID)) AS ActionUser,
+        'DebiCheck' AS Step,
+        am.DateCreated AS ActionDate
+    FROM Amplifin_Mandates am
+    LEFT JOIN UserNames un ON am.CreatedUserID = un.ID
+    WHERE am.AuthenticationStatus = 'Authenticated'
+      AND am.DateCreated >= @StartDate AND am.DateCreated <= @EndDate
+),
+ApprovalsSorted AS (
+    SELECT 
+        aa.ApplicationID,
+        ISNULL(un.PName, LOWER(aa.UserID)) AS ActionUser,
+        aa.DateApproved AS ActionDate,
+        ROW_NUMBER() OVER (PARTITION BY aa.ApplicationID ORDER BY aa.ApprovalID ASC) AS ApprovalIndex
+    FROM ApplicationApprovals aa
+    LEFT JOIN UserNames un ON aa.UserID = un.ID
+    WHERE aa.DateApproved >= @StartDate AND aa.DateApproved <= @EndDate
+),
+AuthrzActions AS (
+    SELECT 
+        ApplicationID,
+        ActionUser,
+        CASE 
+            WHEN ApprovalIndex = 1 THEN 'Authrz 1'
+            WHEN ApprovalIndex = 2 THEN 'Authrz 2'
+            ELSE 'Authrz 3'
+        END AS Step,
+        ActionDate
+    FROM ApprovalsSorted
+),
+OpenAccountActions AS (
+    SELECT DISTINCT
+        ad.ApplicationID,
+        ISNULL(un_event.PName, ISNULL(un_creator.PName, LOWER(ad.CreatedByUserID))) AS ActionUser,
+        'Open Account' AS Step,
+        ad.ApprovedDatetime AS ActionDate
+    FROM ApplicationData ad
+    LEFT JOIN UserNames un_creator ON ad.CreatedByUserID = un_creator.ID
+    OUTER APPLY (
+        SELECT TOP 1 se.[User]
+        FROM SystemEvents se
+        WHERE se.ApplicationID = ad.ApplicationID
+          AND se.EventCode = 'APP_STATUS_CHANGED'
+          AND (se.Event LIKE '%Status Changed: A%' OR se.Event LIKE '%Status Changed: Approved%')
+          AND ABS(DATEDIFF(minute, se.EventDateTime, ad.ApprovedDatetime)) <= 15
+        ORDER BY se.ID DESC
+    ) se_status
+    LEFT JOIN UserNames un_event ON se_status.[User] = un_event.ID
+    WHERE ad.Appr_Decl = 'A'
+      AND ad.ApprovedDatetime >= @StartDate AND ad.ApprovedDatetime <= @EndDate
+),
+AllActions AS (
+    SELECT * FROM QuickCheckActions
+    UNION ALL
+    SELECT * FROM AcceptOfferActions
+    UNION ALL
+    SELECT * FROM UploadDocsActions
+    UNION ALL
+    SELECT * FROM AdditionalInfoActions
+    UNION ALL
+    SELECT * FROM AffordabilityActions
+    UNION ALL
+    SELECT * FROM FinalOfferActions
+    UNION ALL
+    SELECT * FROM EmploymentConfActions
+    UNION ALL
+    SELECT * FROM ClientConfActions
+    UNION ALL
+    SELECT * FROM DebiCheckActions
+    UNION ALL
+    SELECT * FROM AuthrzActions
+    UNION ALL
+    SELECT * FROM OpenAccountActions
+),
+DeduplicatedActions AS (
+    SELECT 
+        ApplicationID,
+        ActionUser,
+        Step,
+        ActionDate,
+        ROW_NUMBER() OVER (PARTITION BY ApplicationID, Step ORDER BY ActionDate DESC) as rn
+    FROM AllActions
+)
+SELECT 
+    ActionUser,
+    Step,
+    COUNT(*) AS ActionCount
+FROM DeduplicatedActions
+WHERE rn = 1 AND ActionUser IS NOT NULL AND ActionUser <> ''
+GROUP BY ActionUser, Step;";
+
+		string sqlOutstanding = @"
+WITH DocCounts AS (
+    SELECT 
+        af.ApplicationID,
+        SUM(CASE WHEN af.DocumentType = 'Bank Statements' THEN 1 ELSE 0 END) as BankCount,
+        SUM(CASE WHEN af.DocumentType = 'ID Document' THEN 1 ELSE 0 END) as IdCount,
+        SUM(CASE WHEN af.DocumentType = 'Pay Slips / Letter from employer' THEN 1 ELSE 0 END) as PayslipCount,
+        SUM(CASE WHEN af.DocumentType = 'Business Bank Statements' THEN 1 ELSE 0 END) as BusBankCount,
+        SUM(CASE WHEN af.DocumentType = 'Company Registration Document' THEN 1 ELSE 0 END) as CoRegCount,
+        SUM(CASE WHEN af.DocumentType = 'Letter of Drawings from Accounting Officer' THEN 1 ELSE 0 END) as LodCount,
+        SUM(CASE WHEN af.DocumentType = 'SASSA Letter' THEN 1 ELSE 0 END) as SassaCount,
+        SUM(CASE WHEN af.DocumentType = 'Other' THEN 1 ELSE 0 END) as OtherCount
+    FROM ApplicationFiles af
+    WHERE af.IsDeleted = 0 AND (af.Error = 0 OR af.Error IS NULL)
+    GROUP BY af.ApplicationID
+),
+AppSteps AS (
+    SELECT 
+        ad.ApplicationID,
+        CASE WHEN ad.AgreedInstallment IS NOT NULL OR ad.AgreedDateTime IS NOT NULL THEN 1 ELSE 0 END as AcceptOfferComplete,
+        CASE 
+            WHEN ad.Permanent_contract IN ('Contract', 'Permanent') 
+                 AND ISNULL(dc.BankCount, 0) >= 1 AND ISNULL(dc.IdCount, 0) >= 1 AND ISNULL(dc.PayslipCount, 0) >= 1 THEN 1
+            WHEN ad.Permanent_contract = 'Self-employed' 
+                 AND ISNULL(dc.BankCount, 0) >= 1 AND ISNULL(dc.IdCount, 0) >= 1 AND ISNULL(dc.BusBankCount, 0) >= 1 AND ISNULL(dc.CoRegCount, 0) >= 1 AND ISNULL(dc.LodCount, 0) >= 1 THEN 1
+            WHEN ad.Permanent_contract = 'SASSA' 
+                 AND ISNULL(dc.BankCount, 0) >= 1 AND ISNULL(dc.IdCount, 0) >= 1 THEN 1
+            WHEN ISNULL(dc.BankCount, 0) >= 1 AND ISNULL(dc.IdCount, 0) >= 1 THEN 1
+            ELSE 0
+        END as UploadDocsComplete,
+        CASE WHEN ad.CustomerSig IS NOT NULL THEN 1 ELSE 0 END as AddInfoComplete,
+        CASE WHEN EXISTS (SELECT 1 FROM AffordabilityReport ar WHERE ar.ApplicationId = ad.ApplicationID AND ar.Active = 1 AND ar.VettingDateTime IS NOT NULL) THEN 1 ELSE 0 END as AffordabilityComplete,
+        CASE WHEN ad.FinalLoanAmount IS NOT NULL THEN 1 ELSE 0 END as FinalOfferComplete,
+        CASE WHEN ad.EmploymentConfirmed = 1 THEN 1 ELSE 0 END as EmploymentConfComplete,
+        CASE WHEN ad.ClientConfirmed = 1 THEN 1 ELSE 0 END as ClientConfComplete,
+        CASE WHEN EXISTS (SELECT 1 FROM Amplifin_Mandates am WHERE am.ApplicationID = ad.ApplicationID AND am.AuthenticationStatus = 'Authenticated') THEN 1 ELSE 0 END as DebiCheckComplete,
+        ISNULL((SELECT COUNT(*) FROM ApplicationApprovals aa WHERE aa.ApplicationID = ad.ApplicationID), 0) as ApprovalsCount
+    FROM ApplicationData ad
+    LEFT JOIN DocCounts dc ON ad.ApplicationID = dc.ApplicationID
+    WHERE ad.Firstname1 <> 'Test'
+      AND (ad.Appr_Decl IS NULL OR (ad.Appr_Decl <> 'A' AND ad.Appr_Decl <> 'D' AND ad.Appr_Decl <> 'C'))
+      AND ad.MonthEnd IS NULL
+),
+ClassifiedApps AS (
+    SELECT 
+        ApplicationID,
+        CASE
+            WHEN AcceptOfferComplete = 0 THEN 'Accept Offer'
+            WHEN UploadDocsComplete = 0 THEN 'Upload Documents'
+            WHEN AddInfoComplete = 0 THEN 'Additional Info'
+            WHEN AffordabilityComplete = 0 THEN 'Affordability'
+            WHEN FinalOfferComplete = 0 THEN 'Final Offer'
+            WHEN EmploymentConfComplete = 0 THEN 'Employment Conf'
+            WHEN ClientConfComplete = 0 THEN 'Client Conf'
+            WHEN DebiCheckComplete = 0 THEN 'DebiCheck'
+            WHEN ApprovalsCount = 0 THEN 'Authrz 1'
+            WHEN ApprovalsCount = 1 THEN 'Authrz 2'
+            WHEN ApprovalsCount = 2 THEN 'Authrz 3'
+            ELSE 'Open Account'
+        END AS OutstandingStep
+    FROM AppSteps
+)
+SELECT OutstandingStep, COUNT(*) as OutstandingCount
+FROM ClassifiedApps
+GROUP BY OutstandingStep;";
+
+		List<ActionRow> rawActions = new List<ActionRow>();
+		List<OutstandingRow> rawOutstanding = new List<OutstandingRow>();
+
+		clsDatabase db = new clsDatabase();
+		using (var connection = new SqlConnection(db.ConnectionString()))
+		{
+			await connection.OpenAsync();
+			var actionsData = await connection.QueryAsync<ActionRow>(sqlActions, new { StartDate = startDate, EndDate = endDate });
+			rawActions = actionsData.ToList();
+
+			var outstandingData = await connection.QueryAsync<OutstandingRow>(sqlOutstanding);
+			rawOutstanding = outstandingData.ToList();
+		}
+
+		var stepsList = new List<string> {
+			"Quick Check", "Accept Offer", "Upload Documents", "Additional Info", "Affordability", "Final Offer",
+			"Employment Conf", "Client Conf", "DebiCheck", "Authrz 1", "Authrz 2", "Authrz 3", "Open Account"
+		};
+
+		var users = rawActions.Select(a => a.ActionUser).Distinct().OrderBy(u => u).ToList();
+
+		var userStepCounts = new Dictionary<string, Dictionary<string, int>>();
+		foreach (var user in users)
+		{
+			userStepCounts[user] = new Dictionary<string, int>();
+			foreach (var step in stepsList)
+			{
+				userStepCounts[user][step] = 0;
+			}
+		}
+
+		foreach (var action in rawActions)
+		{
+			if (userStepCounts.ContainsKey(action.ActionUser) && userStepCounts[action.ActionUser].ContainsKey(action.Step))
+			{
+				userStepCounts[action.ActionUser][action.Step] = action.ActionCount;
+			}
+		}
+
+		var outstandingCounts = new Dictionary<string, int>();
+		foreach (var step in stepsList)
+		{
+			outstandingCounts[step] = 0;
+		}
+		foreach (var o in rawOutstanding)
+		{
+			if (outstandingCounts.ContainsKey(o.OutstandingStep))
+			{
+				outstandingCounts[o.OutstandingStep] = o.OutstandingCount;
+			}
+		}
+
+		using (var workbook = new XLWorkbook())
+		{
+			var ws = workbook.Worksheets.Add("Vetting Action Report");
+			ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+			ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+			ws.PageSetup.FitToPages(1, 0);
+
+			// Title Block
+			ws.Cell(1, 1).Value = "Vetting Dept. Action Report.";
+			ws.Range(1, 1, 1, stepsList.Count + 2).Merge();
+			ws.Cell(1, 1).Style.Font.Bold = true;
+			ws.Cell(1, 1).Style.Font.FontSize = 14;
+			ws.Cell(1, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+			ws.Row(1).Height = 30;
+
+			// Subtitle
+			ws.Cell(2, 1).Value = $"From {startDate:dd/MM/yy} to {endDate:dd/MM/yy}";
+			ws.Range(2, 1, 2, stepsList.Count + 2).Merge();
+			ws.Cell(2, 1).Style.Font.Bold = true;
+			ws.Cell(2, 1).Style.Font.FontSize = 11;
+			ws.Cell(2, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+			ws.Row(2).Height = 20;
+
+			// Column Headers
+			ws.Cell(4, 1).Value = "Name";
+			ws.Cell(4, 1).Style.Font.Bold = true;
+			ws.Cell(4, 1).Style.Font.FontSize = 11;
+			ws.Cell(4, 1).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+			ws.Cell(4, 1).Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+
+			for (int i = 0; i < stepsList.Count; i++)
+			{
+				int col = i + 2;
+				ws.Cell(4, col).Value = stepsList[i];
+				ws.Cell(4, col).Style.Font.Bold = true;
+				ws.Cell(4, col).Style.Font.FontSize = 11;
+				ws.Cell(4, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+				ws.Cell(4, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+				ws.Cell(4, col).Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+			}
+
+			int totalColIdx = stepsList.Count + 2;
+			ws.Cell(4, totalColIdx).Value = "Total";
+			ws.Cell(4, totalColIdx).Style.Font.Bold = true;
+			ws.Cell(4, totalColIdx).Style.Font.FontSize = 11;
+			ws.Cell(4, totalColIdx).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			ws.Cell(4, totalColIdx).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+			ws.Cell(4, totalColIdx).Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+			ws.Row(4).Height = 25;
+
+			// Data Rows
+			int startRow = 5;
+			int currentRow = startRow;
+			foreach (var user in users)
+			{
+				ws.Cell(currentRow, 1).Value = user;
+				ws.Cell(currentRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+				for (int i = 0; i < stepsList.Count; i++)
+				{
+					int col = i + 2;
+					ws.Cell(currentRow, col).Value = userStepCounts[user][stepsList[i]];
+					ws.Cell(currentRow, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+				}
+
+				// Row total formula
+				string colLetterStart = GetExcelColumnName(2);
+				string colLetterEnd = GetExcelColumnName(totalColIdx - 1);
+				ws.Cell(currentRow, totalColIdx).FormulaA1 = $"=SUM({colLetterStart}{currentRow}:{colLetterEnd}{currentRow})";
+				ws.Cell(currentRow, totalColIdx).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+				ws.Cell(currentRow, totalColIdx).Style.Font.Bold = true;
+
+				ws.Row(currentRow).Height = 20;
+
+				// Apply borders
+				for (int col = 1; col <= totalColIdx; col++)
+				{
+					ws.Cell(currentRow, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+					ws.Cell(currentRow, col).Style.Border.OutsideBorderColor = XLColor.FromHtml("#E2E8F0");
+					ws.Cell(currentRow, col).Style.NumberFormat.Format = "#,##0";
+				}
+
+				currentRow++;
+			}
+
+			int lastDataRow = currentRow - 1;
+
+			// Action Totals Row
+			int totalRowIdx = currentRow;
+			ws.Cell(totalRowIdx, 1).Value = "Total";
+			ws.Cell(totalRowIdx, 1).Style.Font.Bold = true;
+			ws.Cell(totalRowIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+			for (int i = 0; i < stepsList.Count; i++)
+			{
+				int col = i + 2;
+				string colName = GetExcelColumnName(col);
+				ws.Cell(totalRowIdx, col).FormulaA1 = $"=SUM({colName}{startRow}:{colName}{lastDataRow})";
+				ws.Cell(totalRowIdx, col).Style.Font.Bold = true;
+				ws.Cell(totalRowIdx, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			}
+			string lastColName = GetExcelColumnName(totalColIdx);
+			ws.Cell(totalRowIdx, totalColIdx).FormulaA1 = $"=SUM({lastColName}{startRow}:{lastColName}{lastDataRow})";
+			ws.Cell(totalRowIdx, totalColIdx).Style.Font.Bold = true;
+			ws.Cell(totalRowIdx, totalColIdx).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			ws.Row(totalRowIdx).Height = 22;
+
+			for (int col = 1; col <= totalColIdx; col++)
+			{
+				ws.Cell(totalRowIdx, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+				ws.Cell(totalRowIdx, col).Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+				ws.Cell(totalRowIdx, col).Style.NumberFormat.Format = "#,##0";
+			}
+
+			currentRow++;
+
+			// Blank Row
+			currentRow++;
+
+			// Outstanding Row
+			int outstandingRowIdx = currentRow;
+			ws.Cell(outstandingRowIdx, 1).Value = "OUTSTANDING";
+			ws.Cell(outstandingRowIdx, 1).Style.Font.Bold = true;
+			ws.Cell(outstandingRowIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+			for (int i = 0; i < stepsList.Count; i++)
+			{
+				int col = i + 2;
+				ws.Cell(outstandingRowIdx, col).Value = outstandingCounts[stepsList[i]];
+				ws.Cell(outstandingRowIdx, col).Style.Font.Bold = true;
+				ws.Cell(outstandingRowIdx, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			}
+			string outColLetterStart = GetExcelColumnName(2);
+			string outColLetterEnd = GetExcelColumnName(totalColIdx - 1);
+			ws.Cell(outstandingRowIdx, totalColIdx).FormulaA1 = $"=SUM({outColLetterStart}{outstandingRowIdx}:{outColLetterEnd}{outstandingRowIdx})";
+			ws.Cell(outstandingRowIdx, totalColIdx).Style.Font.Bold = true;
+			ws.Cell(outstandingRowIdx, totalColIdx).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			ws.Row(outstandingRowIdx).Height = 22;
+
+			for (int col = 1; col <= totalColIdx; col++)
+			{
+				ws.Cell(outstandingRowIdx, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+				ws.Cell(outstandingRowIdx, col).Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+				ws.Cell(outstandingRowIdx, col).Style.NumberFormat.Format = "#,##0";
+			}
+
+			currentRow++;
+
+			// Grand Totals Row
+			int grandTotalRowIdx = currentRow;
+			ws.Cell(grandTotalRowIdx, 1).Value = "Total";
+			ws.Cell(grandTotalRowIdx, 1).Style.Font.Bold = true;
+			ws.Cell(grandTotalRowIdx, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+			for (int i = 0; i < stepsList.Count; i++)
+			{
+				int col = i + 2;
+				string colName = GetExcelColumnName(col);
+				ws.Cell(grandTotalRowIdx, col).FormulaA1 = $"={colName}{totalRowIdx}+{colName}{outstandingRowIdx}";
+				ws.Cell(grandTotalRowIdx, col).Style.Font.Bold = true;
+				ws.Cell(grandTotalRowIdx, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			}
+			ws.Cell(grandTotalRowIdx, totalColIdx).FormulaA1 = $"={lastColName}{totalRowIdx}+{lastColName}{outstandingRowIdx}";
+			ws.Cell(grandTotalRowIdx, totalColIdx).Style.Font.Bold = true;
+			ws.Cell(grandTotalRowIdx, totalColIdx).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			ws.Row(grandTotalRowIdx).Height = 24;
+
+			for (int col = 1; col <= totalColIdx; col++)
+			{
+				var cell = ws.Cell(grandTotalRowIdx, col);
+				cell.Style.Border.TopBorder = XLBorderStyleValues.Thin;
+				cell.Style.Border.TopBorderColor = XLColor.FromHtml("#CBD5E1");
+				cell.Style.Border.BottomBorder = XLBorderStyleValues.Double;
+				cell.Style.Border.BottomBorderColor = XLColor.FromHtml("#94A3B8");
+				cell.Style.Border.LeftBorder = XLBorderStyleValues.Thin;
+				cell.Style.Border.LeftBorderColor = XLColor.FromHtml("#CBD5E1");
+				cell.Style.Border.RightBorder = XLBorderStyleValues.Thin;
+				cell.Style.Border.RightBorderColor = XLColor.FromHtml("#CBD5E1");
+				cell.Style.NumberFormat.Format = "#,##0";
+			}
+
+			currentRow++;
+			currentRow++;
+
+			// As At line
+			ws.Cell(currentRow, 1).Value = $"As at: {DateTime.Now:dd/MM/yy}";
+			ws.Cell(currentRow, 1).Style.Font.Italic = true;
+			ws.Cell(currentRow, 1).Style.Font.FontSize = 10;
+			ws.Cell(currentRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+			// Font Styling
+			for (int r = 1; r <= currentRow; r++)
+			{
+				for (int c = 1; c <= totalColIdx; c++)
+				{
+					ws.Cell(r, c).Style.Font.FontName = "Segoe UI";
+				}
+			}
+
+			// Auto-fit columns
+			for (int c = 1; c <= totalColIdx; c++)
+			{
+				ws.Column(c).AdjustToContents(1, grandTotalRowIdx);
+				if (ws.Column(c).Width < 12)
+				{
+					ws.Column(c).Width = 12;
+				}
+				else
+				{
+					ws.Column(c).Width += 2;
+				}
+			}
+
+			workbook.RecalculateAllFormulas();
+
+			using (var stream = new MemoryStream())
+			{
+				workbook.SaveAs(stream);
+				return stream.ToArray();
+			}
+		}
+	}
+
+	public async Task<byte[]> GenerateDealerApplicationsReportAsync(string monthEnd, string userId, string userRole)
+	{
+		int targetMonth = 0;
+		int targetYear = 0;
+
+		if (string.IsNullOrEmpty(monthEnd) || 
+			monthEnd.Equals("Current", StringComparison.OrdinalIgnoreCase) || 
+			monthEnd.Equals("null", StringComparison.OrdinalIgnoreCase))
+		{
+			clsDatabase dbHelper = new clsDatabase();
+			DateTime? maxClosedDate = null;
+			try
+			{
+				using (var connection = new SqlConnection(dbHelper.ConnectionString()))
+				{
+					await connection.OpenAsync();
+					var monthEnds = await connection.QueryAsync<string>(
+						"SELECT DISTINCT MonthEnd FROM ApplicationData WHERE MonthEnd IS NOT NULL AND MonthEnd LIKE '[0-9][0-9]-[0-9][0-9][0-9][0-9]'"
+					);
+					
+					foreach (var me in monthEnds)
+					{
+						if (DateTime.TryParseExact(me, "MM-yyyy", null, System.Globalization.DateTimeStyles.None, out DateTime parsedDate))
+						{
+							if (maxClosedDate == null || parsedDate > maxClosedDate.Value)
+							{
+								maxClosedDate = parsedDate;
+							}
+						}
+					}
+				}
+			}
+			catch (Exception)
+			{
+			}
+
+			if (maxClosedDate != null)
+			{
+				targetMonth = maxClosedDate.Value.Month;
+				targetYear = maxClosedDate.Value.Year;
+			}
+			else
+			{
+				var today = DateTime.Today;
+				targetMonth = today.Month;
+				targetYear = today.Year;
+			}
+			monthEnd = $"{targetMonth:D2}-{targetYear}";
+		}
+		else
+		{
+			var parts = monthEnd.Split('-');
+			if (parts.Length == 2 && int.TryParse(parts[0], out int m) && int.TryParse(parts[1], out int y))
+			{
+				targetMonth = m;
+				targetYear = y;
+			}
+			else
+			{
+				throw new ArgumentException("Invalid monthEnd format. Expected MM-yyyy.");
+			}
+		}
+
+		DateTime targetDate = new DateTime(targetYear, targetMonth, 1);
+		
+		string month6 = targetDate.ToString("MM-yyyy");
+		string month5 = targetDate.AddMonths(-1).ToString("MM-yyyy");
+		string month4 = targetDate.AddMonths(-2).ToString("MM-yyyy");
+		string month3 = targetDate.AddMonths(-3).ToString("MM-yyyy");
+		string month2 = targetDate.AddMonths(-4).ToString("MM-yyyy");
+		string month1 = targetDate.AddMonths(-5).ToString("MM-yyyy");
+
+		string m6Header = targetDate.ToString("yy-MMM");
+		string m5Header = targetDate.AddMonths(-1).ToString("yy-MMM");
+		string m4Header = targetDate.AddMonths(-2).ToString("yy-MMM");
+		string m3Header = targetDate.AddMonths(-3).ToString("yy-MMM");
+		string m2Header = targetDate.AddMonths(-4).ToString("yy-MMM");
+		string m1Header = targetDate.AddMonths(-5).ToString("yy-MMM");
+
+		string sqlQuery = @"
+WITH NormalizedPWords AS (
+	SELECT 
+		ID, PName, CellNo, Role, isActive,
+		CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode,
+		Contact,
+		DealerID,
+		ConsultentID,
+		RepCode
+	FROM dbo.PWords
+),
+UserHierarchyPaths AS (
+	SELECT 
+		ID AS StartUserID, 
+		ID AS CurrentUserID, 
+		Role AS CurrentRole, 
+		IsSubRep,
+		0 AS Level
+	FROM dbo.PWords
+	
+	UNION ALL
+	
+	SELECT 
+		uhp.StartUserID, 
+		parent.ID, 
+		parent.Role, 
+		parent.IsSubRep,
+		uhp.Level + 1
+	FROM UserHierarchyPaths uhp
+	INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+	INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+	WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+),
+HierarchyMap AS (
+	SELECT 
+		StartUserID,
+		MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID,
+		MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS DealerUserID
+	FROM UserHierarchyPaths
+	GROUP BY StartUserID
+),
+BaseData AS (
+	SELECT 
+		ad.ApplicationID,
+		ad.MonthEnd,
+		COALESCE(dealerUser.PName, startingUser.PName, 'No Store') AS StoreName,
+		COALESCE(NULLIF(dealerUser.ActiveCode, ''), NULLIF(startingUser.ActiveCode, '')) AS StoreCode,
+		repInfo.PName AS RepName,
+		repInfo.RepCode AS RepCode,
+		ad.Appr_Decl
+	FROM ApplicationData ad
+	LEFT JOIN NormalizedPWords startingUser ON CAST(ad.Dealer_code AS VARCHAR(50)) = startingUser.ActiveCode
+	LEFT JOIN HierarchyMap hm ON startingUser.ID = hm.StartUserID
+	LEFT JOIN NormalizedPWords dealerUser ON hm.DealerUserID = dealerUser.ID
+	LEFT JOIN NormalizedPWords repInfo ON hm.RepUserID = repInfo.ID
+	WHERE ad.Firstname1 <> 'Test'
+	  AND ad.MonthEnd IN (@Month1, @Month2, @Month3, @Month4, @Month5, @Month6)
+	  AND (
+		  @UserRole = 'Admin'
+		  OR repInfo.ID = @UserID
+	  )
+)
+SELECT 
+	RepCode, RepName,
+	StoreCode, StoreName,
+	MonthEnd,
+	COUNT(*) as SubmittedCount,
+	SUM(CASE WHEN Appr_Decl IN ('Approved', 'A') THEN 1 ELSE 0 END) as ApprovedCount
+FROM BaseData
+GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
+
+		clsDatabase db = new clsDatabase();
+		var rawData = new List<DealerApplicationsRawRow>();
+
+		using (var connection = new SqlConnection(db.ConnectionString()))
+		{
+			await connection.OpenAsync();
+			var parameters = new DynamicParameters();
+			parameters.Add("@Month1", month1);
+			parameters.Add("@Month2", month2);
+			parameters.Add("@Month3", month3);
+			parameters.Add("@Month4", month4);
+			parameters.Add("@Month5", month5);
+			parameters.Add("@Month6", month6);
+			parameters.Add("@UserID", userId);
+			parameters.Add("@UserRole", userRole);
+
+			var data = await connection.QueryAsync<DealerApplicationsRawRow>(sqlQuery, parameters);
+			rawData = data.ToList();
+		}
+
+		foreach (var row in rawData)
+		{
+			if (string.IsNullOrEmpty(row.RepCode))
+			{
+				row.RepCode = "SUSPENSE";
+				row.RepName = "Suspense";
+			}
+			if (string.IsNullOrEmpty(row.StoreCode))
+			{
+				row.StoreCode = "Unknown";
+				row.StoreName = "Unknown Store";
+			}
+		}
+
+		var repGroups = rawData
+			.GroupBy(r => new { RepCode = r.RepCode.Trim().ToUpper(), RepName = r.RepName.Trim() })
+			.OrderBy(g => g.Key.RepCode)
+			.ToList();
+
+		using (var workbook = new XLWorkbook())
+		{
+			var summaryList = new List<RepDealerSummary>();
+
+			if (!repGroups.Any())
+			{
+				var ws = workbook.Worksheets.Add("No Activity");
+				ws.Cell(1, 1).Value = "No sales activity recorded for the period.";
+				ws.Cell(1, 1).Style.Font.Italic = true;
+			}
+
+			foreach (var repGroup in repGroups)
+			{
+				string repCode = repGroup.Key.RepCode;
+				string repName = repGroup.Key.RepName;
+
+				string sheetName = repCode.Replace("\\", "").Replace("/", "").Replace("?", "").Replace("*", "").Replace("[", "").Replace("]", "");
+				if (sheetName.Length > 31) sheetName = sheetName.Substring(0, 31);
+				if (string.IsNullOrEmpty(sheetName)) sheetName = "REP";
+
+				int suffix = 1;
+				string finalSheetName = sheetName;
+				while (workbook.Worksheets.Any(w => w.Name.Equals(finalSheetName, StringComparison.OrdinalIgnoreCase)))
+				{
+					suffix++;
+					string suffixStr = $"_{suffix}";
+					if (sheetName.Length + suffixStr.Length > 31)
+						finalSheetName = sheetName.Substring(0, 31 - suffixStr.Length) + suffixStr;
+					else
+						finalSheetName = sheetName + suffixStr;
+				}
+
+				var ws = workbook.Worksheets.Add(finalSheetName);
+				ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+				ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+				ws.PageSetup.FitToPages(1, 0);
+
+				ws.Column(1).Width = 8;
+				ws.Column(2).Width = 35;
+				for (int col = 3; col <= 14; col++)
+				{
+					ws.Column(col).Width = 8;
+				}
+				ws.Column(15).Width = 12;
+				ws.Column(16).Width = 12;
+
+				ws.Cell(2, 1).Value = "DEALER Applications (6 months)";
+				ws.Cell(2, 1).Style.Font.Bold = true;
+				ws.Cell(2, 1).Style.Font.FontSize = 14;
+
+				string[] monthHeaders = { m1Header, m2Header, m3Header, m4Header, m5Header, m6Header };
+				for (int i = 0; i < 6; i++)
+				{
+					int startCol = 3 + (i * 2);
+					var range = ws.Range(4, startCol, 4, startCol + 1);
+					range.Merge();
+					range.Value = monthHeaders[i];
+					range.Style.Font.Bold = true;
+					range.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+					range.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+					range.Style.Border.OutsideBorderColor = XLColor.FromHtml("#94A3B8");
+					range.Style.Fill.BackgroundColor = XLColor.FromHtml("#F8FAFC");
+				}
+
+				ws.Cell(4, 1).Value = "Sales Rep";
+				ws.Cell(4, 2).Value = "Dealer Name";
+				ws.Range(4, 1, 5, 1).Merge();
+				ws.Range(4, 2, 5, 2).Merge();
+
+				for (int i = 0; i < 6; i++)
+				{
+					int startCol = 3 + (i * 2);
+					ws.Cell(5, startCol).Value = "Sub.";
+					ws.Cell(5, startCol + 1).Value = "Auth.";
+				}
+
+				ws.Cell(4, 15).Value = "Total Req.";
+				ws.Range(4, 15, 5, 15).Merge();
+
+				ws.Cell(4, 16).Value = "Total Auth.";
+				ws.Range(4, 16, 5, 16).Merge();
+
+				for (int r = 4; r <= 5; r++)
+				{
+					ws.Row(r).Height = 22;
+					for (int col = 1; col <= 16; col++)
+					{
+						var cell = ws.Cell(r, col);
+						cell.Style.Font.Bold = true;
+						cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+						cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+						cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+						cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#94A3B8");
+						
+						if (col >= 3 && col <= 14)
+						{
+							cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F8FAFC");
+						}
+						else
+						{
+							cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+						}
+					}
+				}
+
+				var dealersList = repGroup
+					.GroupBy(r => new { StoreCode = r.StoreCode.Trim(), StoreName = r.StoreName.Trim() })
+					.OrderBy(dg => dg.Key.StoreName)
+					.ToList();
+
+				int startRow = 6;
+				int currentRow = startRow;
+				int repDealers9Plus = 0;
+
+				foreach (var dg in dealersList)
+				{
+					int m1Sub = 0, m1Auth = 0;
+					int m2Sub = 0, m2Auth = 0;
+					int m3Sub = 0, m3Auth = 0;
+					int m4Sub = 0, m4Auth = 0;
+					int m5Sub = 0, m5Auth = 0;
+					int m6Sub = 0, m6Auth = 0;
+
+					foreach (var row in dg)
+					{
+						if (row.MonthEnd == month1) { m1Sub = row.SubmittedCount; m1Auth = row.ApprovedCount; }
+						else if (row.MonthEnd == month2) { m2Sub = row.SubmittedCount; m2Auth = row.ApprovedCount; }
+						else if (row.MonthEnd == month3) { m3Sub = row.SubmittedCount; m3Auth = row.ApprovedCount; }
+						else if (row.MonthEnd == month4) { m4Sub = row.SubmittedCount; m4Auth = row.ApprovedCount; }
+						else if (row.MonthEnd == month5) { m5Sub = row.SubmittedCount; m5Auth = row.ApprovedCount; }
+						else if (row.MonthEnd == month6) { m6Sub = row.SubmittedCount; m6Auth = row.ApprovedCount; }
+					}
+
+					ws.Cell(currentRow, 2).Value = dg.Key.StoreName.ToUpper();
+					ws.Cell(currentRow, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+					if (m1Sub != 0) ws.Cell(currentRow, 3).Value = m1Sub;
+					if (m1Auth != 0) ws.Cell(currentRow, 4).Value = m1Auth;
+					if (m2Sub != 0) ws.Cell(currentRow, 5).Value = m2Sub;
+					if (m2Auth != 0) ws.Cell(currentRow, 6).Value = m2Auth;
+					if (m3Sub != 0) ws.Cell(currentRow, 7).Value = m3Sub;
+					if (m3Auth != 0) ws.Cell(currentRow, 8).Value = m3Auth;
+					if (m4Sub != 0) ws.Cell(currentRow, 9).Value = m4Sub;
+					if (m4Auth != 0) ws.Cell(currentRow, 10).Value = m4Auth;
+					if (m5Sub != 0) ws.Cell(currentRow, 11).Value = m5Sub;
+					if (m5Auth != 0) ws.Cell(currentRow, 12).Value = m5Auth;
+					if (m6Sub != 0) ws.Cell(currentRow, 13).Value = m6Sub;
+					if (m6Auth != 0) ws.Cell(currentRow, 14).Value = m6Auth;
+
+					ws.Cell(currentRow, 15).FormulaA1 = $"=SUM(C{currentRow},E{currentRow},G{currentRow},I{currentRow},K{currentRow},M{currentRow})";
+					ws.Cell(currentRow, 16).FormulaA1 = $"=SUM(D{currentRow},F{currentRow},H{currentRow},J{currentRow},L{currentRow},N{currentRow})";
+
+					for (int col = 3; col <= 16; col++)
+					{
+						ws.Cell(currentRow, col).Style.NumberFormat.Format = "#,##0;-#,##0;\"\"";
+						ws.Cell(currentRow, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+					}
+
+					int totalApproved = m1Auth + m2Auth + m3Auth + m4Auth + m5Auth + m6Auth;
+					if (totalApproved >= 9)
+					{
+						repDealers9Plus++;
+						var authCell = ws.Cell(currentRow, 16);
+						authCell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FFC7CE");
+						authCell.Style.Font.FontColor = XLColor.FromHtml("#9C0006");
+						authCell.Style.Font.Bold = true;
+					}
+
+					for (int col = 1; col <= 16; col++)
+					{
+						var cell = ws.Cell(currentRow, col);
+						cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+						cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+						cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+					}
+					ws.Row(currentRow).Height = 20;
+
+					currentRow++;
+				}
+
+				int totalRow = currentRow;
+				ws.Cell(totalRow, 2).Value = "TOTAL";
+				ws.Cell(totalRow, 2).Style.Font.Bold = true;
+
+				for (int col = 3; col <= 14; col++)
+				{
+					string colLetter = XLHelper.GetColumnLetterFromNumber(col);
+					ws.Cell(totalRow, col).FormulaA1 = $"=SUM({colLetter}{startRow}:{colLetter}{totalRow-1})";
+				}
+				ws.Cell(totalRow, 15).FormulaA1 = $"=SUM(O{startRow}:O{totalRow-1})";
+				ws.Cell(totalRow, 16).FormulaA1 = $"=SUM(P{startRow}:P{totalRow-1})";
+
+				for (int col = 2; col <= 16; col++)
+				{
+					var cell = ws.Cell(totalRow, col);
+					cell.Style.Font.Bold = true;
+					cell.Style.Border.TopBorder = XLBorderStyleValues.Thin;
+					cell.Style.Border.BottomBorder = XLBorderStyleValues.Double;
+					if (col >= 3)
+					{
+						cell.Style.NumberFormat.Format = "#,##0;-#,##0;\"-\"";
+						cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+					}
+				}
+				ws.Row(totalRow).Height = 22;
+
+				if (totalRow > startRow)
+				{
+					var repRange = ws.Range(startRow, 1, totalRow - 1, 1);
+					repRange.Merge();
+					var repCell = ws.Cell(startRow, 1);
+					repCell.Value = $"{repCode} {repName}".ToUpper();
+					repCell.Style.Font.Bold = true;
+					repCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+					repCell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+					repCell.Style.Alignment.TextRotation = 90;
+					repCell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F8FAFC");
+				}
+
+				ws.Cell(totalRow, 1).Style.Border.TopBorder = XLBorderStyleValues.Thin;
+				ws.Cell(totalRow, 1).Style.Border.BottomBorder = XLBorderStyleValues.Double;
+
+				int repTotalSub = 0;
+				int repTotalAuth = 0;
+				foreach (var dg in dealersList)
+				{
+					repTotalSub += dg.Sum(r => r.SubmittedCount);
+					repTotalAuth += dg.Sum(r => r.ApprovedCount);
+				}
+
+				summaryList.Add(new RepDealerSummary
+				{
+					RepCode = repCode,
+					RepName = repName,
+					TotalSubmitted = repTotalSub,
+					TotalApproved = repTotalAuth,
+					DealersWith9PlusDeals = repDealers9Plus
+				});
+			}
+
+			if (repGroups.Any())
+			{
+				var summaryWs = workbook.Worksheets.Add("SALES STATS BY AREA CODE", 1);
+				summaryWs.PageSetup.PageOrientation = XLPageOrientation.Portrait;
+				summaryWs.PageSetup.PaperSize = XLPaperSize.A4Paper;
+
+				summaryWs.Column(1).Width = 15;
+				summaryWs.Column(2).Width = 30;
+				summaryWs.Column(3).Width = 25;
+				summaryWs.Column(4).Width = 25;
+				summaryWs.Column(5).Width = 35;
+
+				summaryWs.Cell(1, 1).Value = "SALES STATS BY AREA CODE";
+				summaryWs.Cell(1, 1).Style.Font.Bold = true;
+				summaryWs.Cell(1, 1).Style.Font.FontSize = 14;
+
+				summaryWs.Cell(3, 1).Value = $"PERIOD: {month1} - {month6}";
+				summaryWs.Cell(3, 1).Style.Font.Italic = true;
+
+				summaryWs.Cell(5, 1).Value = "AREA CODE";
+				summaryWs.Cell(5, 2).Value = "REPRESENTATIVE";
+				summaryWs.Cell(5, 3).Value = "TOTAL SUBMITTED COUNT";
+				summaryWs.Cell(5, 4).Value = "TOTAL APPROVED COUNT";
+				summaryWs.Cell(5, 5).Value = "DEALERS WITH 9+ APPROVED DEALS";
+
+				for (int col = 1; col <= 5; col++)
+				{
+					var cell = summaryWs.Cell(5, col);
+					cell.Style.Font.Bold = true;
+					cell.Style.Alignment.Horizontal = (col == 2) ? XLAlignmentHorizontalValues.Left : XLAlignmentHorizontalValues.Center;
+					cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+					cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+					cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#94A3B8");
+					cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#F1F5F9");
+				}
+				summaryWs.Row(5).Height = 25;
+
+				int summaryRow = 6;
+				foreach (var s in summaryList.OrderBy(x => x.RepCode))
+				{
+					summaryWs.Cell(summaryRow, 1).Value = s.RepCode;
+					summaryWs.Cell(summaryRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+					summaryWs.Cell(summaryRow, 2).Value = s.RepName.ToUpper();
+					summaryWs.Cell(summaryRow, 3).Value = s.TotalSubmitted;
+					summaryWs.Cell(summaryRow, 4).Value = s.TotalApproved;
+					summaryWs.Cell(summaryRow, 5).Value = s.DealersWith9PlusDeals;
+
+					summaryWs.Cell(summaryRow, 3).Style.NumberFormat.Format = "#,##0";
+					summaryWs.Cell(summaryRow, 4).Style.NumberFormat.Format = "#,##0";
+					summaryWs.Cell(summaryRow, 5).Style.NumberFormat.Format = "#,##0";
+
+					for (int col = 1; col <= 5; col++)
+					{
+						var cell = summaryWs.Cell(summaryRow, col);
+						cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+						cell.Style.Border.OutsideBorderColor = XLColor.FromHtml("#CBD5E1");
+						cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+						if (col != 2)
+						{
+							cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+						}
 					}
 					summaryWs.Row(summaryRow).Height = 20;
 					summaryRow++;
@@ -3470,4 +4580,337 @@ GROUP BY StoreCode, StoreName, ConsultantCode, ConsultantName, RepCode, RepName,
 		workbook.SaveAs(stream);
 		return stream.ToArray();
 	}
+
+    public async Task<byte[]> GenerateOutstandingDealsReportAsync(string startDateStr, string endDateStr)
+    {
+        clsDatabase _db = new clsDatabase();
+        DateTime startDate;
+        DateTime endDate;
+
+        if (!DateTime.TryParse(startDateStr, out startDate))
+        {
+            startDate = DateTime.Today.AddDays(-30);
+        }
+        if (!DateTime.TryParse(endDateStr, out endDate))
+        {
+            endDate = DateTime.Today;
+        }
+
+        if (startDate > endDate)
+        {
+            var temp = startDate;
+            startDate = endDate;
+            endDate = temp;
+        }
+
+        DateTime endDateLimit = endDate.Date.AddDays(1);
+
+        string appsSql = @"
+            SELECT 
+                ad.ApplicationID,
+                ad.DateApplyed,
+                ad.Appr_Decl,
+                ad.DeclineBy,
+                ad.ApprovedDatetime,
+                ad.AgreedDateTime,
+                ad.DataCapturedDate,
+                ad.EmplymentconfirmedDateTime,
+                ad.ClientconfirmedDateTime
+            FROM dbo.ApplicationData ad
+            WHERE ad.Firstname1 <> 'Test' 
+              AND ad.MonthEnd IS NULL
+              AND (ad.isStaffLoan IS NULL OR ad.isStaffLoan = 0)
+              AND ad.DateApplyed <= @EndDateLimit";
+
+        string logsSql = @"
+            SELECT 
+                apl.ApplicationID, 
+                apl.Status, 
+                MAX(apl.StartDate) AS StatusDate
+            FROM dbo.ApplicationProgressLog apl
+            INNER JOIN dbo.ApplicationData ad ON apl.ApplicationID = ad.ApplicationID
+            WHERE apl.Status IN ('Declined', 'Cancelled')
+              AND ad.Firstname1 <> 'Test' 
+              AND ad.MonthEnd IS NULL
+              AND (ad.isStaffLoan IS NULL OR ad.isStaffLoan = 0)
+              AND ad.DateApplyed <= @EndDateLimit
+            GROUP BY apl.ApplicationID, apl.Status";
+
+        var allApps = new List<OutstandingRawApp>();
+        using (var connection = new SqlConnection(_db.ConnectionString()))
+        {
+            await connection.OpenAsync();
+            
+            var apps = await connection.QueryAsync<OutstandingRawApp>(appsSql, new { EndDateLimit = endDateLimit });
+            var logs = await connection.QueryAsync<ProgressLogTimeRow>(logsSql, new { EndDateLimit = endDateLimit });
+            
+            var logLookup = logs.GroupBy(l => l.ApplicationID)
+                                .ToDictionary(g => g.Key, g => g.ToDictionary(l => l.Status, l => l.StatusDate));
+
+            foreach (var app in apps)
+            {
+                if (logLookup.TryGetValue(app.ApplicationID, out var appLogs))
+                {
+                    if (appLogs.TryGetValue("Declined", out var decDate))
+                    {
+                        app.DeclinedDatetime = decDate;
+                    }
+                    if (appLogs.TryGetValue("Cancelled", out var cancDate))
+                    {
+                        app.CancelledDatetime = cancDate;
+                    }
+                }
+                allApps.Add(app);
+            }
+        }
+
+        var dailyRows = new List<OutstandingDailyRow>();
+        DateTime currentDay = startDate.Date;
+        while (currentDay <= endDate.Date)
+        {
+            var bFwdApps = allApps.Where(a => 
+                a.DateApplyed.HasValue && 
+                a.DateApplyed.Value.Date < currentDay &&
+                (a.FinalStatusDate == null || a.FinalStatusDate.Value.Date >= currentDay)
+            ).ToList();
+
+            int docsCount = bFwdApps.Count(a => 
+                a.AgreedDateTime.HasValue && 
+                a.AgreedDateTime.Value.Date < currentDay && 
+                (a.DataCapturedDate == null || a.DataCapturedDate.Value.Date >= currentDay)
+            );
+
+            int empCount = bFwdApps.Count(a => 
+                a.DataCapturedDate.HasValue && 
+                a.DataCapturedDate.Value.Date < currentDay && 
+                (a.EmplymentconfirmedDateTime == null || a.EmplymentconfirmedDateTime.Value.Date >= currentDay)
+            );
+
+            int decideCount = bFwdApps.Count(a => 
+                a.EmplymentconfirmedDateTime.HasValue && 
+                a.EmplymentconfirmedDateTime.Value.Date < currentDay && 
+                (a.FinalStatusDate == null || a.FinalStatusDate.Value.Date >= currentDay)
+            );
+
+            var newApps = allApps.Where(a => 
+                a.DateApplyed.HasValue && 
+                a.DateApplyed.Value.Date == currentDay
+            ).ToList();
+
+            int qDecCount = newApps.Count(a => 
+                a.Appr_Decl == "D" && 
+                a.DeclineBy == "System" && 
+                a.DeclinedDatetime.HasValue && 
+                a.DeclinedDatetime.Value.Date == currentDay
+            );
+
+            int qAppCount = newApps.Count - qDecCount;
+
+            int approvedCount = allApps.Count(a => 
+                a.Appr_Decl == "A" && 
+                a.ApprovedDatetime.HasValue && 
+                a.ApprovedDatetime.Value.Date == currentDay
+            );
+
+            int declinedCount = allApps.Count(a => 
+                (a.Appr_Decl == "D" || a.Appr_Decl == "C") && 
+                a.FinalStatusDate.HasValue && 
+                a.FinalStatusDate.Value.Date == currentDay
+            );
+
+            int totalCount = bFwdApps.Count + newApps.Count;
+            int cFwdCount = totalCount - approvedCount - declinedCount;
+
+            dailyRows.Add(new OutstandingDailyRow
+            {
+                Date = currentDay,
+                BFwd = bFwdApps.Count,
+                Docs = docsCount,
+                Emp = empCount,
+                Decide = decideCount,
+                NewApp = newApps.Count,
+                QDec = qDecCount,
+                QApp = qAppCount,
+                Total = totalCount,
+                Approved = approvedCount,
+                Declined = declinedCount,
+                CFwd = cFwdCount
+            });
+
+            currentDay = currentDay.AddDays(1);
+        }
+
+        for (int i = 0; i < dailyRows.Count; i++)
+        {
+            var row = dailyRows[i];
+            if (i < dailyRows.Count - 1)
+            {
+                row.Differ = row.CFwd - dailyRows[i + 1].BFwd;
+            }
+            else
+            {
+                DateTime nextDay = endDate.AddDays(1).Date;
+                var nextBFwdCount = allApps.Count(a => 
+                    a.DateApplyed.HasValue && 
+                    a.DateApplyed.Value.Date < nextDay &&
+                    (a.FinalStatusDate == null || a.FinalStatusDate.Value.Date >= nextDay)
+                );
+                row.Differ = row.CFwd - nextBFwdCount;
+            }
+        }
+
+        using (var workbook = new XLWorkbook())
+        {
+            var ws = workbook.Worksheets.Add("Outstanding Deals Balances");
+            ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+            ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+            ws.PageSetup.FitToPages(1, 0);
+            ws.ShowGridLines = true;
+
+            ws.Cell(1, 1).Value = "CHALLENOR FINANCE CC";
+            ws.Cell(1, 1).Style.Font.Bold = true;
+            ws.Cell(1, 1).Style.Font.FontSize = 14;
+
+            ws.Cell(2, 1).Value = "Outstanding Deals Balances";
+            ws.Cell(2, 1).Style.Font.Bold = true;
+            ws.Cell(2, 1).Style.Font.FontSize = 12;
+
+            ws.Cell(3, 1).Value = $"from {startDate:dd/MM/yyyy} to {endDate:dd/MM/yyyy}";
+            ws.Cell(3, 1).Style.Font.Italic = true;
+            ws.Cell(3, 1).Style.Font.FontSize = 10;
+
+            string[] headers = new string[] {
+                "Date", "B/Fwd", "Docs", "Emp", "Decide", "NewApp", "QDec", "QApp", "Total", "Approved", "Declined", "C/Fwd", "Differ"
+            };
+
+            int headerRow = 5;
+            for (int col = 1; col <= headers.Length; col++)
+            {
+                var cell = ws.Cell(headerRow, col);
+                cell.Value = headers[col - 1];
+                cell.Style.Font.Bold = true;
+                cell.Style.Font.FontSize = 10;
+                cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                cell.Style.Border.BottomBorder = XLBorderStyleValues.Thin;
+            }
+
+            int startDataRow = 6;
+            int currentRow = startDataRow;
+            foreach (var row in dailyRows)
+            {
+                ws.Cell(currentRow, 1).Value = row.Date.ToString("dd/MM/yyyy");
+                ws.Cell(currentRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+                ws.Cell(currentRow, 2).Value = row.BFwd;
+                ws.Cell(currentRow, 3).Value = row.Docs;
+                ws.Cell(currentRow, 4).Value = row.Emp;
+                ws.Cell(currentRow, 5).Value = row.Decide;
+                ws.Cell(currentRow, 6).Value = row.NewApp;
+                ws.Cell(currentRow, 7).Value = row.QDec;
+                ws.Cell(currentRow, 8).Value = row.QApp;
+                ws.Cell(currentRow, 9).Value = row.Total;
+                ws.Cell(currentRow, 10).Value = row.Approved;
+                ws.Cell(currentRow, 11).Value = row.Declined;
+                ws.Cell(currentRow, 12).Value = row.CFwd;
+                ws.Cell(currentRow, 13).Value = row.Differ;
+
+                for (int col = 2; col <= 13; col++)
+                {
+                    ws.Cell(currentRow, col).Style.NumberFormat.Format = "#,##0";
+                    ws.Cell(currentRow, col).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+                }
+                currentRow++;
+            }
+
+            int totalsRow = currentRow;
+            ws.Cell(totalsRow, 1).Value = "Totals:";
+            ws.Cell(totalsRow, 1).Style.Font.Bold = true;
+            ws.Cell(totalsRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+
+            string[] colLetters = new string[] { "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M" };
+            for (int i = 0; i < colLetters.Length; i++)
+            {
+                string colLetter = colLetters[i];
+                var cell = ws.Cell(totalsRow, i + 2);
+                cell.FormulaA1 = $"=SUM({colLetter}{startDataRow}:{colLetter}{totalsRow - 1})";
+                cell.Style.Font.Bold = true;
+                cell.Style.NumberFormat.Format = "#,##0";
+                cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+
+            for (int col = 1; col <= 13; col++)
+            {
+                ws.Cell(totalsRow, col).Style.Border.TopBorder = XLBorderStyleValues.Thin;
+                ws.Cell(totalsRow, col).Style.Border.BottomBorder = XLBorderStyleValues.Double;
+            }
+
+            int authRateRow = totalsRow + 2;
+            ws.Cell(authRateRow, 1).Value = "AuthRate:";
+            ws.Cell(authRateRow, 1).Style.Font.Bold = true;
+            
+            var authRateCell = ws.Cell(authRateRow, 2);
+            authRateCell.FormulaA1 = $"=ROUND(IF(F{totalsRow}>0, J{totalsRow}/F{totalsRow}*100, 0), 2)";
+            authRateCell.Style.Font.Bold = true;
+            authRateCell.Style.NumberFormat.Format = "0.00";
+            authRateCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+
+            ws.Columns().AdjustToContents();
+
+            using (var stream = new MemoryStream())
+            {
+                workbook.SaveAs(stream);
+                return stream.ToArray();
+            }
+        }
+    }
+
+    private class OutstandingRawApp
+    {
+        public int ApplicationID { get; set; }
+        public DateTime? DateApplyed { get; set; }
+        public string Appr_Decl { get; set; }
+        public string DeclineBy { get; set; }
+        public DateTime? ApprovedDatetime { get; set; }
+        public DateTime? AgreedDateTime { get; set; }
+        public DateTime? DataCapturedDate { get; set; }
+        public DateTime? EmplymentconfirmedDateTime { get; set; }
+        public DateTime? ClientconfirmedDateTime { get; set; }
+        public DateTime? DeclinedDatetime { get; set; }
+        public DateTime? CancelledDatetime { get; set; }
+
+        public DateTime? FinalStatusDate
+        {
+            get
+            {
+                if (Appr_Decl == "A") return ApprovedDatetime ?? DateApplyed;
+                if (Appr_Decl == "D") return DeclinedDatetime ?? DateApplyed;
+                if (Appr_Decl == "C") return CancelledDatetime ?? DateApplyed;
+                return null;
+            }
+        }
+    }
+
+    private class ProgressLogTimeRow
+    {
+        public int ApplicationID { get; set; }
+        public string Status { get; set; }
+        public DateTime StatusDate { get; set; }
+    }
+
+    private class OutstandingDailyRow
+    {
+        public DateTime Date { get; set; }
+        public int BFwd { get; set; }
+        public int Docs { get; set; }
+        public int Emp { get; set; }
+        public int Decide { get; set; }
+        public int NewApp { get; set; }
+        public int QDec { get; set; }
+        public int QApp { get; set; }
+        public int Total { get; set; }
+        public int Approved { get; set; }
+        public int Declined { get; set; }
+        public int CFwd { get; set; }
+        public int Differ { get; set; }
+    }
 }

@@ -6,6 +6,7 @@
 @using Newtonsoft.Json
 @using RestSharp
 @using SharedModels.DTO
+@using SharedModels.Model
 
 @inject NavigationManager navigationManager
 @inject IJSRuntime js
@@ -357,6 +358,12 @@
               {
                   <h1 class="dashboard-title">Performance Dashboard</h1>
                   <p class="dashboard-subtitle">Real-time insights into your application workflow.</p>
+                  @if (currentMonthDates != null)
+                  {
+                      <p class="text-sm font-semibold text-blue-800 mt-2" style="font-family: 'Montserrat', sans-serif;">
+                          Current Period: <span class="font-bold text-slate-800">@currentMonthDates.MonthName (@currentMonthDates.ShortCode)</span> | Dates: <span class="font-bold text-slate-800">@currentMonthDates.DateFrom.ToString("dd-MM-yyyy")</span> to <span class="font-bold text-slate-800">@currentMonthDates.EndDate.ToString("dd-MM-yyyy")</span>
+                      </p>
+                  }
               }
           </div>
 
@@ -481,6 +488,7 @@
     // [Inject]
     // public NavigationManager NavigationManager { get; set;
     // }
+    private MonthEndDates? currentMonthDates;
     private int TotalApplications { get; set; } = 52;
     private int ApprovedApplications { get; set;
     } = 25;
@@ -601,6 +609,7 @@
                 }
 
                 await GetStats(UserID);
+                await GetCurrentMonthDates();
             }
             catch (Exception ex)
             {
@@ -674,6 +683,27 @@
         }
         catch
         {
+        }
+    }
+
+    private async Task GetCurrentMonthDates()
+    {
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!session.Success || session.Value == null) return;
+        var request = new RestRequest("api/MonthEndDates/current", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                currentMonthDates = JsonConvert.DeserializeObject<MonthEndDates>(response.Content);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching current month dates: {ex.Message}");
         }
     }
 

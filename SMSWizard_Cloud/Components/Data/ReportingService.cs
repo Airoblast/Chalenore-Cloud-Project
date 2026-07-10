@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Newtonsoft.Json;
 using RestSharp;
 using SharedModels.Model;
+using SMSWizard_Cloud.Components.Scripts;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -13,13 +14,15 @@ namespace SMSWizard_Cloud.Components.Data
     {
         private readonly IConfiguration _configuration;
         private readonly ProtectedLocalStorage _localStorage;
+        private readonly cls_Auth _auth;
         private readonly string _serverUrl;
         public string ServerUrl => _serverUrl;
 
-        public ReportingService(IConfiguration configuration, ProtectedLocalStorage localStorage)
+        public ReportingService(IConfiguration configuration, ProtectedLocalStorage localStorage, cls_Auth auth)
         {
             _configuration = configuration;
             _localStorage = localStorage;
+            _auth = auth;
             _serverUrl = _configuration["SiteConfiguration:WizardServerUrl"];
         }
 
@@ -43,8 +46,7 @@ namespace SMSWizard_Cloud.Components.Data
 
         private async Task<string> GetTokenAsync()
         {
-            var session = await _localStorage.GetAsync<LoginResponceModel>("sessionState");
-            return session.Success ? session.Value.Token : string.Empty;
+            return await _auth.GetValidTokenAsync();
         }
 
         public async Task<List<SharedReport_Name>> GetDynamicReportsAsync()

@@ -116,6 +116,29 @@ namespace HeroHubRest.Controllers
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CreditVettingWeeklyReport_{resolvedStart:yyyy-MM-dd}_to_{resolvedEnd:yyyy-MM-dd}.xlsx");
             }
 
+            if (p.ReportName == "Dealer Applications by Area code (Over 6 months)")
+            {
+                var monthEnd = !string.IsNullOrEmpty(p.Par1) ? p.Par1 : "Current";
+                byte[] fileBytes = await _reportService.GenerateDealerApplicationsReportAsync(monthEnd, userId, userRole);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"DealerApplications6M_{monthEnd}.xlsx");
+            }
+
+            if (p.ReportName == "Outstanding Deals Balance Brought Forward")
+            {
+                var startDateStr = p.Par1;
+                var endDateStr = p.Par2;
+                byte[] fileBytes = await _reportService.GenerateOutstandingDealsReportAsync(startDateStr, endDateStr);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OutstandingDealsBalance_{startDateStr}_to_{endDateStr}.xlsx");
+            }
+
+            if (p.ReportName == "Vetting Dept. Action Report")
+            {
+                var startDateStr = p.Par1;
+                var endDateStr = p.Par2;
+                byte[] fileBytes = await _reportService.GenerateVettingDeptActionReportAsync(startDateStr, endDateStr);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"VettingDeptActionReport.xlsx");
+            }
+
             return BadRequest($"Excel generation for {p.ReportName} is not implemented.");
         }
 

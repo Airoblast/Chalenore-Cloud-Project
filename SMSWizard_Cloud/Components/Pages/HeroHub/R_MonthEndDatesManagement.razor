@@ -1,0 +1,332 @@
+@page "/wizard/month-end-dates"
+
+@using DevExpress.Blazor
+@using SharedModels.DTO
+@using SharedModels.Model
+@using SMSWizard_Cloud.Components.Scripts
+@using Newtonsoft.Json
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+
+@inject NavigationManager navigationManager
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+@inject cls_Auth _auth
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+
+    <!-- Page Header (Identical to R_MonthEndManagement.razor) -->
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 transform hover:scale-[1.01] transition-transform duration-300 max-w-7xl mx-auto relative">
+        <h1 class="header-title text-3xl sm:text-4xl font-extrabold text-center mb-2">Month End Dates</h1>
+        <p class="text-center text-lg font-light text-white opacity-90">
+            Configure period dates and short codes for the Month End system.
+        </p>
+    </div>
+
+    @if (IsLoading)
+    {
+        <div class="flex justify-center items-center p-12">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        </div>
+    }
+    else
+    {
+        <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- Left Column: Month End List Grid -->
+            <div class="lg:col-span-7 bg-white dark:bg-gray-800 rounded-xl shadow-lg border-l-4 border-blue-500 overflow-hidden flex flex-col justify-between">
+                <div class="p-6 border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/10">
+                    <h2 class="text-xl font-bold text-gray-800 dark:text-white">Month End Periods</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">List of running months and short codes.</p>
+                </div>
+                <div class="p-4 flex-grow">
+                    <DxGrid Data="@MonthEndList" 
+                            PageSize="20" 
+                            PagerPosition="GridPagerPosition.Bottom"
+                            ShowFilterRow="true"
+                            CssClass="w-full border-none">
+                        <Columns>
+                            <DxGridDataColumn FieldName="MonthName" Caption="Month" />
+                            <DxGridDataColumn FieldName="ShortCode" Caption="Short Code" />
+                            <DxGridDataColumn FieldName="DateFrom" Caption="Date From" DisplayFormat="dd-MM-yyyy" />
+                            <DxGridDataColumn FieldName="EndDate" Caption="End Date" DisplayFormat="dd-MM-yyyy" />
+                            <DxGridDataColumn Caption="Action" Width="100px">
+                                <CellDisplayTemplate>
+                                    @{
+                                        var period = (MonthEndDates)context.DataItem;
+                                        <button @onclick="() => SelectPeriod(period)"
+                                                class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded transition-all shadow-sm">
+                                            Edit
+                                        </button>
+                                    }
+                                </CellDisplayTemplate>
+                            </DxGridDataColumn>
+                        </Columns>
+                    </DxGrid>
+                </div>
+            </div>
+
+            <!-- Right Column: Editor Card -->
+            <div class="lg:col-span-5 bg-white dark:bg-gray-800 rounded-xl shadow-lg border-t-4 border-yellow-500 overflow-hidden flex flex-col justify-between">
+                <div>
+                    <div class="p-6 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center bg-gray-50 dark:bg-gray-900/10">
+                        <div>
+                            <h2 class="text-xl font-bold text-gray-800 dark:text-white">
+                                @(SelectedModel.ID == 0 ? "New Month End" : "Edit Month End")
+                            </h2>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Enter period details below.</p>
+                        </div>
+                        @if (SelectedModel.ID != 0)
+                        {
+                            <button @onclick="ResetForm" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-1.5 px-3 rounded-lg text-xs transition-all shadow">
+                                New
+                            </button>
+                        }
+                    </div>
+                    
+                    <div class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">Month Name</label>
+                            <input type="text" @bind="SelectedModel.MonthName" placeholder="e.g. July" class="w-full p-2.5 border border-gray-300 dark:border-gray-700 rounded-lg bg-transparent text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">Short Code</label>
+                            <input type="text" @bind="SelectedModel.ShortCode" placeholder="e.g. 07-2026" class="w-full p-2.5 border border-gray-300 dark:border-gray-700 rounded-lg bg-transparent text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">Date From</label>
+                            <DxDateEdit @bind-Date="SelectedModel.DateFrom" Format="dd-MM-yyyy" CssClass="w-full shadow-sm text-sm" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 dark:text-gray-400 uppercase mb-1">End Date</label>
+                            <DxDateEdit @bind-Date="SelectedModel.EndDate" Format="dd-MM-yyyy" CssClass="w-full shadow-sm text-sm" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/10 flex justify-end gap-3">
+                    @if (SelectedModel.ID != 0)
+                    {
+                        <button @onclick="DeletePeriod" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg shadow transition-all text-sm">
+                            Delete
+                        </button>
+                    }
+                    <button @onclick="SavePeriod" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg shadow transition-all text-sm">
+                        Save
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    }
+</div>
+
+@code {
+    private List<MonthEndDates> MonthEndList { get; set; } = new();
+    private MonthEndDates SelectedModel { get; set; } = new();
+    private bool IsLoading { get; set; } = true;
+    private RestClient? _restClient;
+    private LoginResponceModel? sessionState;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ResetForm();
+
+        var token = await _auth.GetValidTokenAsync();
+        if (string.IsNullOrEmpty(token))
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        sessionState = session.Value;
+
+        var options = new RestClientOptions(Configuration["SiteConfiguration:WizardServerUrl"]);
+        _restClient = new RestClient(options);
+
+        await LoadData();
+        IsLoading = false;
+    }
+
+    private async Task LoadData()
+    {
+        if (_restClient == null) return;
+        var request = new RestRequest("api/MonthEndDates", Method.Get);
+        request.AddHeader("Authorization", "Bearer " + await _auth.GetValidTokenAsync());
+        request.AddHeader("accept", "application/json");
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && response.Content != null)
+            {
+                MonthEndList = JsonConvert.DeserializeObject<List<MonthEndDates>>(response.Content) ?? new();
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error loading data: {ex.Message}");
+        }
+    }
+
+    private void SelectPeriod(MonthEndDates period)
+    {
+        SelectedModel = new MonthEndDates
+        {
+            ID = period.ID,
+            MonthName = period.MonthName,
+            ShortCode = period.ShortCode,
+            DateFrom = period.DateFrom,
+            EndDate = period.EndDate
+        };
+    }
+
+    private void ResetForm()
+    {
+        SelectedModel = new MonthEndDates
+        {
+            DateFrom = DateTime.Today,
+            EndDate = DateTime.Today
+        };
+    }
+
+    private async Task SavePeriod()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedModel.MonthName) || string.IsNullOrWhiteSpace(SelectedModel.ShortCode))
+        {
+            await js.InvokeVoidAsync("alert", "Please fill in all required fields.");
+            return;
+        }
+
+        if (SelectedModel.DateFrom == default || SelectedModel.EndDate == default)
+        {
+            await js.InvokeVoidAsync("alert", "Please select valid start and end dates.");
+            return;
+        }
+
+        if (SelectedModel.EndDate < SelectedModel.DateFrom)
+        {
+            await js.InvokeVoidAsync("alert", "End date cannot be before start date.");
+            return;
+        }
+
+        if (_restClient == null) return;
+
+        IsLoading = true;
+        StateHasChanged();
+
+        RestRequest request;
+        if (SelectedModel.ID == 0)
+        {
+            request = new RestRequest("api/MonthEndDates", Method.Post);
+        }
+        else
+        {
+            request = new RestRequest($"api/MonthEndDates/{SelectedModel.ID}", Method.Put);
+        }
+
+        request.AddJsonBody(SelectedModel);
+        request.AddHeader("Authorization", "Bearer " + await _auth.GetValidTokenAsync());
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Month End Period saved successfully.");
+                ResetForm();
+                await LoadData();
+            }
+            else
+            {
+                var errorMessage = response.Content ?? "An error occurred while saving.";
+                if (errorMessage.Contains("already exists"))
+                {
+                    await js.InvokeVoidAsync("alert", $"Save failed: {errorMessage}");
+                }
+                else
+                {
+                    // Try parsing JSON error
+                    try
+                    {
+                        var errorObj = JsonConvert.DeserializeObject<dynamic>(errorMessage);
+                        errorMessage = errorObj?.message ?? errorMessage;
+                    }
+                    catch {}
+                    await js.InvokeVoidAsync("alert", $"Save failed: {errorMessage}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error saving: {ex.Message}");
+        }
+        finally
+        {
+            IsLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task DeletePeriod()
+    {
+        if (SelectedModel.ID == 0) return;
+
+        bool confirmed = await js.InvokeAsync<bool>("confirm", $"Are you sure you want to delete the month end period '{SelectedModel.ShortCode}'?");
+        if (!confirmed) return;
+
+        if (_restClient == null) return;
+
+        IsLoading = true;
+        StateHasChanged();
+
+        var request = new RestRequest($"api/MonthEndDates/{SelectedModel.ID}", Method.Delete);
+        request.AddHeader("Authorization", "Bearer " + await _auth.GetValidTokenAsync());
+        request.AddHeader("accept", "application/json");
+
+        try
+        {
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Month End Period deleted successfully.");
+                ResetForm();
+                await LoadData();
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Delete failed: {response.Content ?? "Unknown error"}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error deleting: {ex.Message}");
+        }
+        finally
+        {
+            IsLoading = false;
+            StateHasChanged();
+        }
+    }
+}

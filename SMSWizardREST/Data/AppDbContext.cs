@@ -8,6 +8,7 @@ namespace SMSWizardREST.Data
     public class AppDbContext : DbContext
     {
         public DbSet<WhatsAppMsges> WhatsAppMsges { get; set; }
+        public DbSet<SharedModels.Model.MonthEndDates> MonthEndDates { get; set; }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {

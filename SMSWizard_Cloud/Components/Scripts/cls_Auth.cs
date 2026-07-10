@@ -24,7 +24,34 @@ namespace SMSWizard_Cloud.Components.Scripts
 
         }
 
-        private async Task RefreshToken(string RefreshToken, bool forceLogoutOnFailure)
+        public async Task<string> GetValidTokenAsync()
+        {
+            try
+            {
+                var sessionState = (await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value;
+                if (sessionState != null && !string.IsNullOrEmpty(sessionState.Token))
+                {
+                    if (sessionState.TokenExpired < DateTimeOffset.UtcNow.ToUnixTimeSeconds() ||
+                        sessionState.TokenExpired < DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds())
+                    {
+                        var success = await RefreshToken(sessionState.RefreshToken, sessionState.TokenExpired < DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                        if (success)
+                        {
+                            var updatedSessionState = (await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value;
+                            return updatedSessionState?.Token ?? string.Empty;
+                        }
+                    }
+                    return sessionState.Token;
+                }
+            }
+            catch
+            {
+                // Handle case where localStorage is not available (e.g. during prerendering)
+            }
+            return string.Empty;
+        }
+
+        private async Task<bool> RefreshToken(string RefreshToken, bool forceLogoutOnFailure)
         {
             var options = new RestClientOptions(@Configuration["SiteConfiguration:RESTConnection"] + "RefreshToken?RefreshToken=" + RefreshToken);
             var client = new RestClient(options);
@@ -38,6 +65,7 @@ namespace SMSWizard_Cloud.Components.Scripts
                 {
                     var MyData = JsonConvert.DeserializeObject<LoginResponceModel>(response.Content);
                     await ((CustomAuthenticationStateProvider)authStateProvider).MarkUserAsAuthenticated(MyData);
+                    return true;
                 }
                 else if (forceLogoutOnFailure)
                 {
@@ -51,6 +79,7 @@ namespace SMSWizard_Cloud.Components.Scripts
                     await ((CustomAuthenticationStateProvider)authStateProvider).MarkUserAsLoggedOut();
                 }
             }
+            return false;
         }
 
     }

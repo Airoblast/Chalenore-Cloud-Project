@@ -2925,10 +2925,16 @@ VALUES        (@ApplicationID,@IDNumber,@Name,@Surname,@NetSalary,@AdditionalInc
             var response = new ServiceResponse<bool>();
 
             // SQL to update the Appr_Decl status and Reason in the main ApplicationData table
+            // Set ApprovedDatetime (reused as terminal datetime) to GETDATE() for approved (A), declined (D), cancelled (C), or NULL for reinstate
             const string sql = @"
                 UPDATE [dbo].[ApplicationData]
                 SET Appr_Decl = @ApprDeclStatus,
-                    Reason = @Reason
+                    Reason = @Reason,
+                    ApprovedDatetime = CASE 
+                        WHEN @ApprDeclStatus IN ('C', 'D', 'A') THEN GETDATE() 
+                        WHEN @ApprDeclStatus IS NULL THEN NULL 
+                        ELSE ApprovedDatetime 
+                    END
                 WHERE ApplicationID = @ApplicationID";
 
             try
@@ -3969,9 +3975,10 @@ WHERE        (ApplicationID = @ApplicationID)";
         public async Task<ServiceResponse<bool>> UpdateApplicationCancelDetailsAsync(AdditionalInfoFormDto applicationDetails)
         {
             //clsDatabase _db = new clsDatabase();
-            // Switched to [dbo].[ApplicationData] and included all new fields
+            // Switched to [dbo].[ApplicationData] and included all new fields. ApprovedDatetime reused as terminal state datetime.
             string sql = @"UPDATE [dbo].[ApplicationData] SET 
-                                Appr_Decl = 'C'
+                                Appr_Decl = 'C',
+                                ApprovedDatetime = GETDATE()
                                 WHERE ApplicationID = @ApplicationID";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
@@ -4298,9 +4305,9 @@ HAVING        (CreditReport.ApplicationID = " + ApplicationID + @") AND (CPA_Acc
         public async Task<ServiceResponse<bool>> UpdateReinstateApplicationAsync(AdditionalInfoFormDto applicationDetails)
         {
             //clsDatabase _db = new clsDatabase();
-            // Switched to [dbo].[ApplicationData] and included all new fields
+            // Switched to [dbo].[ApplicationData] and included all new fields. ApprovedDatetime reset to NULL on reinstatement.
             string sql = @"UPDATE       ApplicationData
-SET                AdditionalIncome = @AdditionalIncome, Appr_Decl = NULL, Reason = @Reason, MonthEnd = NULL
+SET                AdditionalIncome = @AdditionalIncome, Appr_Decl = NULL, Reason = @Reason, MonthEnd = NULL, ApprovedDatetime = NULL
 WHERE        (ApplicationID = @ApplicationID)";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
@@ -7584,8 +7591,8 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
             try
             {
                 // Delete the main record. Cascading deletes in SQL usually handle the logs, 
-                // but if not, you might need to delete from ApplicationProgressLog first.
-                string sql = "UPDATE       ApplicationData SET                Appr_Decl = N'D', Reason = @Reason, DeclineBy = 'System' WHERE        (ApplicationID = @AppID)";
+                // but if not, you might need to delete from ApplicationProgressLog first. ApprovedDatetime reused as terminal datetime.
+                string sql = "UPDATE       ApplicationData SET                Appr_Decl = N'D', Reason = @Reason, DeclineBy = 'System', ApprovedDatetime = GETDATE() WHERE        (ApplicationID = @AppID)";
 
 
 
@@ -7657,10 +7664,12 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
             //clsDatabase _db = new clsDatabase();
             var response = new ServiceResponse<bool>();
 
+            // ApprovedDatetime is reused to store the cancel date and time
             const string sql = @"
         UPDATE [dbo].[ApplicationData]
         SET Appr_Decl = 'C',
-            Reason = @Reason
+            Reason = @Reason,
+            ApprovedDatetime = GETDATE()
         WHERE ApplicationID = @ApplicationID";
 
             try
@@ -7748,11 +7757,13 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
         {
             var response = new ServiceResponse<bool>();
 
+            // ApprovedDatetime is reused to store the decline date and time
             const string sql = @"
 UPDATE [dbo].[ApplicationData]
 SET Appr_Decl = 'D',
     Reason = @Reason,
-    DeclineBy = @DeclineBy
+    DeclineBy = @DeclineBy,
+    ApprovedDatetime = GETDATE()
 WHERE ApplicationID = @ApplicationID";
 
             try
@@ -9512,14 +9523,15 @@ WHERE        (Name = '" + Selectedtemplate + @"')
         {
             var response = new ServiceResponse<bool>();
 
-            // 1. Update the application record to reset status and update income
+            // 1. Update the application record to reset status and update income. ApprovedDatetime is reset to NULL.
             const string sql = @"
         UPDATE [dbo].[ApplicationData]
         SET Appr_Decl = NULL, 
             Reason = NULL,
             AdditionalIncome = @AdditionalIncome,
             EmploymentNotes = ISNULL(EmploymentNotes, '') + @Notes,
-            MonthEnd = NULL
+            MonthEnd = NULL,
+            ApprovedDatetime = NULL
         WHERE ApplicationID = @ApplicationID";
 
             try
