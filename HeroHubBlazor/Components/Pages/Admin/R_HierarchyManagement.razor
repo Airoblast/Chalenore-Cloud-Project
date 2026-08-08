@@ -131,10 +131,10 @@
                                             </div>
                                         </div>
                                         <div class="flex items-center gap-1">
-                                            @if (rep.IsSubRep)
+                                            @if (rep.IsSubRep || rep.Role == "Partner")
                                             {
                                                 <span class="text-[8px] font-extrabold uppercase px-1.5 py-0.5 rounded @(isSelected ? "bg-yellow-500/20 text-yellow-300" : "bg-amber-100 text-amber-800")">
-                                                    Sub
+                                                    @(rep.Role == "Partner" ? "Partner" : "Sub")
                                                 </span>
                                             }
                                             <i class="material-icons text-base @(isSelected ? "text-yellow-400" : "text-slate-300")">
@@ -558,9 +558,9 @@
 
     // Filter Reps search list
     private List<dto_AllUsers> FilteredReps => repsList
-        .Where(r => string.IsNullOrEmpty(repSearchQuery) 
-                 || r.PName.Contains(repSearchQuery, StringComparison.OrdinalIgnoreCase) 
-                 || r.UserID.Contains(repSearchQuery, StringComparison.OrdinalIgnoreCase))
+        .Where(r => !r.IsSubRep && (string.IsNullOrEmpty(repSearchQuery) 
+                  || r.PName.Contains(repSearchQuery, StringComparison.OrdinalIgnoreCase) 
+                  || r.UserID.Contains(repSearchQuery, StringComparison.OrdinalIgnoreCase)))
         .ToList();
 
     // Filter Available Dealers search list
@@ -628,7 +628,7 @@
                 cachedUsers = allUsers.ToDictionary(u => u.UserID.Trim(), u => u);
 
                 repsList = allUsers
-                    .Where(u => u.AccountType == "Rep" && u.Active)
+                    .Where(u => u.AccountType == "Rep" && u.Active && !u.IsSubRep)
                     .OrderBy(u => u.PName)
                     .ToList();
 
@@ -701,16 +701,16 @@
                 string dId = d.UserID.Trim();
                 if (userParentsCache.TryGetValue(dId, out var parents))
                 {
-                    if (selectedRep.IsSubRep)
+                    if (selectedRep.IsSubRep || selectedRep.Role == "Partner")
                     {
-                        // Exclude if already linked as sub-rep
-                        bool hasSubRep = parents.Any(p => cachedUsers.TryGetValue(p.UserID.Trim(), out var pProfile) && pProfile.AccountType == "Rep" && pProfile.IsSubRep);
+                        // Exclude if already linked as sub-rep or partner
+                        bool hasSubRep = parents.Any(p => cachedUsers.TryGetValue(p.UserID.Trim(), out var pProfile) && (pProfile.AccountType == "Rep" || pProfile.Role == "Partner") && (pProfile.IsSubRep || pProfile.Role == "Partner"));
                         return !hasSubRep;
                     }
                     else
                     {
                         // Exclude if already linked as primary Rep
-                        bool hasPrimaryRep = parents.Any(p => cachedUsers.TryGetValue(p.UserID.Trim(), out var pProfile) && pProfile.AccountType == "Rep" && !pProfile.IsSubRep);
+                        bool hasPrimaryRep = parents.Any(p => cachedUsers.TryGetValue(p.UserID.Trim(), out var pProfile) && pProfile.AccountType == "Rep" && !pProfile.IsSubRep && pProfile.Role != "Partner");
                         return !hasPrimaryRep;
                     }
                 }
@@ -821,8 +821,8 @@
             var otherParent = parents.FirstOrDefault(p => p.UserID.Trim() != selectedRep.UserID.Trim() && p.Role == "Rep");
             if (otherParent != null && cachedUsers.TryGetValue(otherParent.UserID.Trim(), out var profile))
             {
-                return profile.IsSubRep 
-                    ? $"Assigned Sub Rep: {profile.PName}" 
+                return (profile.IsSubRep || profile.Role == "Partner")
+                    ? $"Assigned Sub Rep / Partner: {profile.PName}" 
                     : $"Assigned Primary Rep: {profile.PName}";
             }
         }
@@ -834,11 +834,11 @@
         string cleanDealerId = dealerId.Trim();
         if (userParentsCache.TryGetValue(cleanDealerId, out var parents))
         {
-            var parentRep = parents.FirstOrDefault(p => p.Role == "Rep");
+            var parentRep = parents.FirstOrDefault(p => p.Role == "Rep" || p.Role == "Partner");
             if (parentRep != null && cachedUsers.TryGetValue(parentRep.UserID.Trim(), out var profile))
             {
-                return profile.IsSubRep 
-                    ? $"Linked with Sub Rep: {profile.PName}" 
+                return (profile.IsSubRep || profile.Role == "Partner")
+                    ? $"Linked with Sub Rep / Partner: {profile.PName}" 
                     : $"Linked with Primary Rep: {profile.PName}";
             }
         }

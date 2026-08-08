@@ -37,4 +37,9 @@
     <PackageReference Include="System.ServiceModel.NetTcp" Version="8.*" />
     <PackageReference Include="System.ServiceModel.Primitives" Version="8.*" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Wizard-sales-stats-by-area-code.xlsx">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>

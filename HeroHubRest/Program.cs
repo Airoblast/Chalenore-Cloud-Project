@@ -41,6 +41,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
+builder.Services.AddCors();
 builder.Services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.PropertyNamingPolicy = null);
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
 {
@@ -51,6 +52,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddScoped<ILoginInterface, LoginService>();
 builder.Services.AddScoped<IApplicationsInterface, ApplicationsService>();
+builder.Services.AddScoped<ICustomersInterface, CustomersService>();
 builder.Services.AddScoped<IUsersInterface, UsersService>();
 builder.Services.AddScoped<IRepTargetsInterface, RepTargetsService>();
 builder.Services.AddScoped<ITutorialService, TutorialService>();
@@ -58,6 +60,7 @@ builder.Services.AddScoped<IReportInterface, ReportService>();
 builder.Services.AddScoped<IReportDataService, ReportDataService>();
 builder.Services.AddScoped<IRbacInterface, RbacService>();
 builder.Services.AddScoped<ICommissionInterface, CommissionService>();
+builder.Services.AddScoped<IGoodsCategoryInterface, GoodsCategoryService>();
 builder.Services.AddScoped<HeroHubRest.Classes.cls_Reports>();
 
 
@@ -72,6 +75,7 @@ builder.Services.AddScoped<IDealerFormSubmissionsService, DealerFormSubmissionsS
 builder.Services.AddScoped<IAmplifinService, AmplifinService>();
 builder.Services.AddScoped<IReferralInterface, ReferralService>();
 builder.Services.AddScoped<IWixFormWebhookService, WixFormWebhookService>();
+builder.Services.AddScoped<HeroHubRest.Interfaces.Partners.IPartnersService, HeroHubRest.Services.Partners.PartnersService>();
 // FIX: Register the WCF Client Service
 builder.Services.AddScoped<CSSS_WCFService.CreditSnapShotServiceClient>();
 builder.Services.AddScoped<NS_WCFService.NormalSearchServiceClient>();
@@ -157,6 +161,13 @@ app.UseWhen(context => !context.Request.Path.StartsWithSegments("/GetExportCsv")
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/GetExportCsvLegacy"), builder =>
 {
     builder.UseHttpsRedirection();
+});
+
+app.UseCors(options =>
+{
+    options.AllowAnyOrigin()
+           .AllowAnyMethod()
+           .AllowAnyHeader();
 });
 
 app.UseAuthorization();

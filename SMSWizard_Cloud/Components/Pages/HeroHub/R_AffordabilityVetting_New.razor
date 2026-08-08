@@ -587,9 +587,30 @@
                         <div class="space-y-4 flex flex-col">
                             <label class="text-xs font-bold text-slate-400 uppercase">Conclusion</label>
                             <DxMemo @bind-Text="vettingData.Report.VettingNotes" Rows="3" CssClass="w-full mb-2" NullText="Enter vetting notes here..." />
+                             
+                             <label class="text-xs font-bold text-slate-400 uppercase">Primary Decline Reason</label>
+                             <select @bind="selectedDeclineReason" class="w-full p-2.5 bg-white text-slate-900 border border-slate-300 rounded text-xs mb-2 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                 <option value="" class="bg-white text-slate-900">-- Select Primary Decline Reason --</option>
+                                 @foreach (var r in filteredPrimaryDeclineReasons)
+                                 {
+                                     <option value="@r.ReasonText" class="bg-white text-slate-900">@r.ReasonText</option>
+                                 }
+                             </select>
 
-                            <label class="text-xs font-bold text-slate-400 uppercase">Decline Reason</label>
-                                <DxMemo @bind-Text="additionalInfo.Reason" Rows="3" CssClass="w-full mb-2" NullText="" />
+                             <label class="text-xs font-bold text-slate-400 uppercase">Secondary Decline Reason (Optional)</label>
+                             <select @bind="selectedSecondaryDeclineReason" class="w-full p-2.5 bg-white text-slate-900 border border-slate-300 rounded text-xs mb-2 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                 <option value="" class="bg-white text-slate-900">-- None / Select Secondary Reason --</option>
+                                 @foreach (var r in filteredSecondaryDeclineReasons)
+                                 {
+                                     <option value="@r.ReasonText" class="bg-white text-slate-900">@r.ReasonText</option>
+                                 }
+                             </select>
+
+                             @if (IsCommentsRequired)
+                             {
+                                 <label class="text-xs font-bold text-slate-400 uppercase">Specify Reason (Comments Required)</label>
+                                 <DxMemo @bind-Text="declineOtherComments" Rows="3" CssClass="w-full mb-2" NullText="Enter decline comments..." />
+                             }
                            
                             <ValidationMessage For="@(() => vettingData.Report.VettingNotes)" class="text-red-500 text-sm mt-1" />
                             @{
@@ -1238,6 +1259,39 @@
     private int? SelectedTerm { get; set; }
     private AdditionalInfoFormDto additionalInfo = new();
     private HeroHubApplicationGridDto _Applications { get; set; } = new HeroHubApplicationGridDto();
+    private List<dto_ApplicationReason> declineReasonsList = new List<dto_ApplicationReason>();
+    private string selectedDeclineCategory = "";
+    private string selectedDeclineReason = "";
+    private string selectedSecondaryDeclineReason = "";
+    private string declineOtherComments = "";
+
+    private IEnumerable<string> declineCategories => declineReasonsList
+        .Where(r => !string.IsNullOrWhiteSpace(r.Category))
+        .Select(r => r.Category!)
+        .Distinct()
+        .OrderBy(c => c);
+
+    private IEnumerable<dto_ApplicationReason> filteredPrimaryDeclineReasons => declineReasonsList
+        .OrderBy(r => r.Category)
+        .ThenBy(r => r.DisplayOrder)
+        .ThenBy(r => r.ReasonText);
+
+    private IEnumerable<dto_ApplicationReason> filteredSecondaryDeclineReasons => declineReasonsList
+        .Where(r => r.ReasonText != selectedDeclineReason)
+        .OrderBy(r => r.Category)
+        .ThenBy(r => r.DisplayOrder)
+        .ThenBy(r => r.ReasonText);
+
+    private bool IsCommentsRequired
+    {
+        get
+        {
+            var primaryObj = declineReasonsList.FirstOrDefault(r => r.ReasonText == selectedDeclineReason);
+            var secondaryObj = declineReasonsList.FirstOrDefault(r => r.ReasonText == selectedSecondaryDeclineReason);
+            return (primaryObj?.RequiresComments == true || (selectedDeclineReason != null && selectedDeclineReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase)))
+                || (secondaryObj?.RequiresComments == true || (selectedSecondaryDeclineReason != null && selectedSecondaryDeclineReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase)));
+        }
+    }
 
     // This value MUST be loaded from your application data
     private decimal CustomerAffordableSurplus { get; set; } = 3500.00m; // Example: R 3,500 surplus
@@ -1376,7 +1430,7 @@
                 }
             }
 
-            await Task.WhenAll(LoadData(), LoadApplications(), LoadLatestCreditScore(), LoadAuditLogs());
+            await Task.WhenAll(LoadData(), LoadApplications(), LoadLatestCreditScore(), LoadAuditLogs(), LoadDeclineReasons());
             StateHasChanged();
         }
         catch (Exception ex)
@@ -1458,8 +1512,10 @@
             /////////// calculator
 
             await LoadApplication();
-            await LoadUpdateIntrest();
-            await LoadApplication();
+            if (vettingData.Report != null && (vettingData.Report.VettedFinalSalary > 0 || vettingData.Report.VettedFinalAdditionalIncome > 0))
+            {
+                await LoadUpdateIntrest();
+            }
             await CheckDebiCheckStatus();
             await LoadAuditLogs();
             if ((!string.IsNullOrEmpty(additionalInfo.ClientconfirmedDateTime) || auditLogs.Any(x => x.UpdateType == "CustomerConfirmation"))
@@ -1752,19 +1808,69 @@
 
    
 
+    private async Task LoadDeclineReasons()
+    {
+        try
+        {
+            var request = new RestRequest("/GetApplicationReasons", Method.Get);
+            request.AddQueryParameter("type", "D");
+            var response = await clientHero.ExecuteAsync<ServiceResponse<List<dto_ApplicationReason>>>(request);
+            if (response.IsSuccessful && response.Data?.Success == true && response.Data?.Data != null)
+            {
+                declineReasonsList = response.Data.Data;
+            }
+        }
+        catch { }
+    }
+
     private async Task Declinevetting()
     {
         try
         {
+            if (string.IsNullOrWhiteSpace(selectedDeclineReason))
+            {
+                Snackbar.Add("Please select a decline reason", Severity.Warning);
+                return;
+            }
+
+            var primaryObj = declineReasonsList.FirstOrDefault(r => r.ReasonText == selectedDeclineReason);
+            var secondaryObj = declineReasonsList.FirstOrDefault(r => r.ReasonText == selectedSecondaryDeclineReason);
+
+            bool primaryRequiresComments = primaryObj?.RequiresComments == true || selectedDeclineReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase);
+            bool secondaryRequiresComments = secondaryObj?.RequiresComments == true || (!string.IsNullOrWhiteSpace(selectedSecondaryDeclineReason) && selectedSecondaryDeclineReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase));
+
+            if ((primaryRequiresComments || secondaryRequiresComments) && string.IsNullOrWhiteSpace(declineOtherComments))
+            {
+                Snackbar.Add("Please enter specific decline comments", Severity.Warning);
+                return;
+            }
+
+            string finalReason = selectedDeclineReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase)
+                ? (string.IsNullOrWhiteSpace(declineOtherComments) ? selectedDeclineReason : declineOtherComments.Trim())
+                : (string.IsNullOrWhiteSpace(declineOtherComments) ? selectedDeclineReason : $"{selectedDeclineReason} {declineOtherComments.Trim()}");
+
+            string? finalSecondaryReason = null;
+            if (!string.IsNullOrWhiteSpace(selectedSecondaryDeclineReason))
+            {
+                finalSecondaryReason = selectedSecondaryDeclineReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase)
+                    ? (string.IsNullOrWhiteSpace(declineOtherComments) ? selectedSecondaryDeclineReason : declineOtherComments.Trim())
+                    : (string.IsNullOrWhiteSpace(declineOtherComments) ? selectedSecondaryDeclineReason : $"{selectedSecondaryDeclineReason} {declineOtherComments.Trim()}");
+            }
+
+            additionalInfo.Reason = finalReason;
+
             clsGlobals _clG = new clsGlobals();
             string userEmail = await _clG.getLogedinUserEmail(authStateProvider);
 
             bool alreadyDeclined = (additionalInfo.Appr_Decl == "D" || _Applications.Appr_Decl == "D" || _Applications.Status == "Declined");
 
-            // Using the endpoint pattern you requested: UpdateApplicationStatusAndReasonAsync
+            string? categoryToSave = primaryObj?.Category;
+
             var request = new RestRequest($"/DeclineApplication", Method.Post);
             request.AddQueryParameter("applicationId", ApplicationId);
-            request.AddQueryParameter("reason", additionalInfo.Reason);
+            request.AddQueryParameter("reason", finalReason);
+            if (!string.IsNullOrWhiteSpace(categoryToSave)) request.AddQueryParameter("category", categoryToSave);
+            if (!string.IsNullOrWhiteSpace(finalSecondaryReason)) request.AddQueryParameter("secondaryReason", finalSecondaryReason);
             request.AddQueryParameter("userId", userEmail);
             request.AddQueryParameter("declineBy", "Vetting");
 
@@ -1911,6 +2017,7 @@
             if (response.IsSuccessful)
             {
                 Snackbar.Add("Vetting report saved successfully!", Severity.Success);
+                
                 string auditUpdateType = additionalInfo.FinalLoanAmount == null ? "Vetting" : "ReVetting";
                 
                 bool valuesChanged = (additionalInfo.AgreedLoanAmount != OriginalAgreedLoanAmount ||
@@ -1922,8 +2029,19 @@
                     additionalInfo.FinalLoanAmount = additionalInfo.AgreedLoanAmount;
                     additionalInfo.FinalInstallment = additionalInfo.AgreedInstallment;
                     additionalInfo.FinalTerm = (int?)additionalInfo.AgreedTerm;
-                    await SaveChangesOnly();
+                    
+                    // Save final loan details to the DB
+                    await UpdateFinal();
                 }
+
+                // Save agreed loan details to the DB
+                await UpdateAgree();
+
+                // Save the remaining general changes to the DB
+                await SaveChangesOnly();
+
+                // Recalculate and update the interest rate in the database based on the final vetted salary (this will also reload application details)
+                await LoadUpdateIntrest();
 
                 bool notificationSentBefore = auditLogs != null && auditLogs.Any(x => x.UpdateType == "RevisedOfferNotification");
                 if (valuesChanged && !notificationSentBefore)
@@ -3060,7 +3178,6 @@
             var response = await clientHero.ExecuteAsync(request);
             if (response.IsSuccessful)
             {
-                additionalInfo = JsonConvert.DeserializeObject<AdditionalInfoFormDto>(response.Content);
                 CustomerAffordableSurplus = Convert.ToDecimal((Convert.ToDouble(additionalInfo.PreApproveSurplus) / 3.0) * 1.8);
                 IncomeAmount = Convert.ToDecimal(additionalInfo.Nettsalary) + Convert.ToDecimal(additionalInfo.AdditionalIncome);
             }
@@ -3073,6 +3190,28 @@
         catch (Exception ex)
         {
             Console.WriteLine($"An unexpected error occurred: {ex.Message}");
+        }
+    }
+
+    private async Task UpdateFinal()
+    {
+        var request = new RestRequest("UpdateApplicationFinalLoanDetails?applicationId=" + ApplicationId, Method.Post);
+        request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+        request.AddHeader("accept", "application/json");
+
+        request.AddJsonBody(additionalInfo);
+
+        try
+        {
+            var response = await clientHero.ExecuteAsync(request);
+            if (!response.IsSuccessful)
+            {
+                Console.WriteLine($"API Error UpdateFinal: {response.StatusCode} - {response.ErrorMessage}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"An unexpected error occurred in UpdateFinal: {ex.Message}");
         }
     }
 

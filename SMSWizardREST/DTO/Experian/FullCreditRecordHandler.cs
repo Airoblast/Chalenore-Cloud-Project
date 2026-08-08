@@ -119,6 +119,7 @@ namespace SMSWizardREST.DTO.Experian
             results.NLR_SUMMARY = new NLRSUMMARY { Summary = new Summary() };
             results.EnqCC_Warnings = new List<EnqCCWarning>(); // Initialize the list
             results.EnqCC_ADVERSE = new List<EnqCCADVERSE>();
+            results.EnqCC_PUBLIC_DEFAULTS = new List<EnqCCPUBLICDEFAULT>();
 
 
             string sql = GetReportRetrievalSQL();
@@ -130,7 +131,15 @@ namespace SMSWizardREST.DTO.Experian
                     connection.Open();
                     using (SqlCommand command = new SqlCommand(sql, connection))
                     {
-                        command.Parameters.AddWithValue("@enquiryId", enquiryId);
+                        command.CommandTimeout = 60;
+                        if (long.TryParse(enquiryId, out long idAsLong))
+                        {
+                            command.Parameters.Add("@enquiryId", SqlDbType.BigInt).Value = idAsLong;
+                        }
+                        else
+                        {
+                            command.Parameters.AddWithValue("@enquiryId", enquiryId);
+                        }
 
                         using (SqlDataReader reader = command.ExecuteReader())
                         {
@@ -189,6 +198,10 @@ namespace SMSWizardREST.DTO.Experian
                             if (reader.NextResult())
                             {
                                 while (reader.Read()) results.EnqCC_ADVERSE.Add(MapAdverseAccount(reader));
+                            }
+                            if (reader.NextResult())
+                            {
+                                while (reader.Read()) results.EnqCC_PUBLIC_DEFAULTS.Add(MapPublicDefault(reader));
                             }
                         }
                     }
@@ -303,6 +316,14 @@ namespace SMSWizardREST.DTO.Experian
         WHERE CC_ENQUIRY_ID = @enquiryId;
     ";
 
+            sql += @"
+        SELECT 
+            FK_SUBSCR_CODE, BRANCH_NAME, ACCOUNT_REF_NUMBER, DEFAULT_AMOUNT, 
+            DEFAULT_DATE, LEGAL_ACTION_CODE, LEGAL_ACTION_DESC, DATE_CREATED
+        FROM PublicDefaults 
+        WHERE CC_ENQUIRY_ID = @enquiryId;
+    ";
+
             return sql;
         }
 
@@ -341,6 +362,21 @@ namespace SMSWizardREST.DTO.Experian
                 CURRENT_BAL = reader.ToNullableString("CURRENT_BAL"),
                 OVERDUE_AMOUNT = reader.ToNullableString("OVERDUE_AMOUNT"),
                 ARREARS_PERIOD = reader.ToNullableString("ARREARS_PERIOD"),
+                DATE_CREATED = reader.ToNullableString("DATE_CREATED")
+            };
+        }
+
+        private EnqCCPUBLICDEFAULT MapPublicDefault(SqlDataReader reader)
+        {
+            return new EnqCCPUBLICDEFAULT
+            {
+                FK_SUBSCR_CODE = reader["FK_SUBSCR_CODE"].ToString(),
+                BRANCH_NAME = reader["BRANCH_NAME"].ToString(),
+                ACCOUNT_REF_NUMBER = reader["ACCOUNT_REF_NUMBER"].ToString(),
+                DEFAULT_AMOUNT = reader.ToNullableString("DEFAULT_AMOUNT"),
+                DEFAULT_DATE = reader.ToNullableString("DEFAULT_DATE"),
+                LEGAL_ACTION_CODE = reader["LEGAL_ACTION_CODE"].ToString(),
+                LEGAL_ACTION_DESC = reader["LEGAL_ACTION_DESC"].ToString(),
                 DATE_CREATED = reader.ToNullableString("DATE_CREATED")
             };
         }

@@ -1,0 +1,806 @@
+@page "/customer-360/{IDNumber}"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.Customer
+@using System.Globalization
+
+@inject NavigationManager Navigation
+@inject IJSRuntime js
+@inject RestClient _restClient
+@inject ProtectedLocalStorage localStorage
+@inject AuthenticationStateProvider authStateProvider
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+</HeadContent>
+
+<style>
+    .customer-360-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 2rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+    }
+
+    .info-card {
+        background-color: #ffffff !important;
+        border: 1px solid #f1f5f9 !important;
+        border-radius: 1rem !important;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02) !important;
+        padding: 1.5rem !important;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .info-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05) !important;
+    }
+
+    .info-card-title {
+        font-size: 1rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        border-bottom: 2px solid #facc15;
+        padding-bottom: 0.25rem;
+        margin-bottom: 1.25rem !important;
+        display: inline-block;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .kpi-card {
+        background-color: #ffffff !important;
+        border-left: 4px solid #004685;
+        border-radius: 0.75rem !important;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02) !important;
+        padding: 1.25rem !important;
+    }
+
+    .kpi-title {
+        font-size: 0.75rem !important;
+        font-weight: 700 !important;
+        color: #64748b !important;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .kpi-value {
+        font-size: 1.5rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+    }
+
+    /* Tabs Styling */
+    .tab-btn {
+        padding: 0.75rem 1.25rem;
+        font-weight: 700;
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        transition: all 0.2s;
+        border-bottom: 2px solid transparent;
+    }
+
+    .tab-btn-active {
+        color: #0c2b4c !important;
+        border-bottom-color: #facc15 !important;
+    }
+
+    .tab-btn-inactive {
+        color: #64748b !important;
+    }
+
+    .tab-btn-inactive:hover {
+        color: #0c2b4c !important;
+        border-bottom-color: #cbd5e1 !important;
+    }
+
+    /* Form Fields */
+    .field-label {
+        font-weight: 700 !important;
+        font-size: 0.7rem !important;
+        color: #475569 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        margin-bottom: 0.35rem !important;
+        display: block;
+    }
+
+    .form-input-custom {
+        width: 100%;
+        padding: 0.65rem 0.75rem;
+        font-size: 0.9rem;
+        background-color: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 0.5rem;
+        transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .form-input-custom:focus {
+        border-color: #0c2b4c;
+        box-shadow: 0 0 0 1px rgba(12, 43, 76, 0.15);
+        outline: none;
+    }
+
+    /* Custom vertical timeline */
+    .timeline-container {
+        position: relative;
+        padding-left: 2rem;
+    }
+
+    .timeline-container::before {
+        content: '';
+        position: absolute;
+        left: 8px;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        background-color: #e2e8f0;
+    }
+
+    .timeline-marker {
+        position: absolute;
+        left: 0;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background-color: #fff;
+        border: 4px solid #cbd5e1;
+    }
+
+    .timeline-marker-high { border-color: #ef4444; }
+    .timeline-marker-medium { border-color: #f59e0b; }
+    .timeline-marker-low { border-color: #3b82f6; }
+</style>
+
+@if (!isLoading && !isAuthorized)
+{
+    <div class="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-6 font-sans">
+        <div class="max-w-md w-full bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-100 dark:border-slate-700 p-8 text-center animate-fade-in">
+            <div class="w-16 h-16 bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m0-8V5.5a2.5 2.5 0 00-5 0v3.75M7.5 9h9m-9 0a2.25 2.25 0 00-2.25 2.25v6.75A2.25 2.25 0 006.25 20.25h11.5A2.25 2.25 0 0020 18v-6.75A2.25 2.25 0 0017.75 9h-10.25z" />
+                </svg>
+            </div>
+            <h2 class="text-2xl font-bold text-slate-800 dark:text-slate-100 mb-2">Access Denied</h2>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mb-6">
+                You do not have permission to view Customer 360 profiles. Only Administrators and Representatives are allowed access.
+            </p>
+            <button class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg transition-colors text-xs uppercase tracking-wider" @onclick="GoBack">
+                Go Back
+            </button>
+        </div>
+    </div>
+}
+else
+{
+<div class="customer-360-container">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <div class="page-header flex flex-col md:flex-row md:items-center md:justify-between">
+            <div>
+                <h1 class="page-title">Customer 360 Profile</h1>
+                <p class="page-subtitle">Unified view of customer history, loans, applications, and timelines.</p>
+            </div>
+            <div class="mt-4 md:mt-0 flex gap-2">
+                <button class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-lg transition-colors text-xs uppercase" @onclick="GoBack">
+                    Back to Apps
+                </button>
+            </div>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="flex items-center justify-center py-20">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-slate-800"></div>
+            </div>
+        }
+        else if (summary == null)
+        {
+            <div class="bg-red-50 border border-red-200 rounded-xl p-6 text-center text-red-700">
+                Failed to load customer profile details. Please try again.
+            </div>
+        }
+        else
+        {
+            <!-- Alert Flags -->
+            @if (summary.IsFraudFlagged)
+            {
+                <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl mb-6 flex items-center gap-3 font-semibold text-sm">
+                    <span class="text-xl">⚠️</span>
+                    <span>WARNING: This customer is currently flagged for FRAUD. Exercise extreme caution.</span>
+                </div>
+            }
+            @if (summary.IsDoNotContact)
+            {
+                <div class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl mb-6 flex items-center gap-3 font-semibold text-sm">
+                    <span class="text-xl">🛑</span>
+                    <span>DO NOT CONTACT: This customer has requested not to be contacted.</span>
+                </div>
+            }
+
+            <!-- Summary KPI Block -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="kpi-card border-l-blue-600">
+                    <div class="kpi-title">Customer Name</div>
+                    <div class="kpi-value text-base md:text-lg truncate">@summary.Customer.FirstName @summary.Customer.Surname</div>
+                </div>
+                <div class="kpi-card border-l-indigo-600">
+                    <div class="kpi-title">Customer Since</div>
+                    <div class="kpi-value">@summary.Customer.DateCreated.ToString("yyyy-MM")</div>
+                </div>
+                <div class="kpi-card border-l-emerald-600">
+                    <div class="kpi-title">Total Loans</div>
+                    <div class="kpi-value">@summary.TotalLoans</div>
+                </div>
+                <div class="kpi-card border-l-rose-600">
+                    <div class="kpi-title">Outstanding Balance</div>
+                    <div class="kpi-value">R @summary.OutstandingBalance.ToString("N2")</div>
+                </div>
+            </div>
+
+            <!-- Tab Headers -->
+            <div class="flex border-b border-slate-200 mb-6 overflow-x-auto whitespace-nowrap">
+                <button class="tab-btn @(activeTab == "summary" ? "tab-btn-active" : "tab-btn-inactive")" @onclick='() => SetActiveTab("summary")'>Summary</button>
+                <button class="tab-btn @(activeTab == "timeline" ? "tab-btn-active" : "tab-btn-inactive")" @onclick='() => SetActiveTab("timeline")'>Timeline</button>
+                <button class="tab-btn @(activeTab == "leads" ? "tab-btn-active" : "tab-btn-inactive")" @onclick='() => SetActiveTab("leads")'>Leads & Apps (@summary.InProgressApplicationsCount)</button>
+                <button class="tab-btn @(activeTab == "preferences" ? "tab-btn-active" : "tab-btn-inactive")" @onclick='() => SetActiveTab("preferences")'>Preferences</button>
+            </div>
+
+            <!-- Tab Panel 1: Summary / Profile Form -->
+            @if (activeTab == "summary")
+            {
+                <div class="info-card">
+                    <h3 class="info-card-title">Personal & Contact details</h3>
+                    <EditForm Model="@summary.Customer" OnValidSubmit="SaveProfile">
+                        <DataAnnotationsValidator />
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                            <div>
+                                <label class="field-label">First Name</label>
+                                <InputText @bind-Value="summary.Customer.FirstName" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Surname</label>
+                                <InputText @bind-Value="summary.Customer.Surname" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">South African ID Number</label>
+                                <InputText @bind-Value="summary.Customer.IDNumber" class="form-input-custom" disabled />
+                            </div>
+                            
+                            <div>
+                                <label class="field-label">Gender</label>
+                                <InputText @bind-Value="summary.Customer.Gender" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Marital Status</label>
+                                <InputText @bind-Value="summary.Customer.MaritalStatus" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">No Of Dependants</label>
+                                <InputNumber @bind-Value="summary.Customer.NoOfDependants" class="form-input-custom" />
+                            </div>
+
+                            <div>
+                                <label class="field-label">Primary Cell</label>
+                                <InputText @bind-Value="summary.Customer.PrimaryCell" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Secondary Cell</label>
+                                <InputText @bind-Value="summary.Customer.SecondaryCell" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Email Address</label>
+                                <InputText @bind-Value="summary.Customer.Email" class="form-input-custom" />
+                            </div>
+                        </div>
+
+                        <h3 class="info-card-title">Address & Employment</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                            <div class="md:col-span-2">
+                                <label class="field-label">Physical Address</label>
+                                <InputText @bind-Value="summary.Customer.PhysicalAddress" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Town</label>
+                                <InputText @bind-Value="summary.Customer.Town" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Province</label>
+                                <InputText @bind-Value="summary.Customer.Province" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Employer Name</label>
+                                <InputText @bind-Value="summary.Customer.Employer" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Occupation</label>
+                                <InputText @bind-Value="summary.Customer.Occupation" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Salary (Nett)</label>
+                                <InputNumber @bind-Value="summary.Customer.Salary" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Employment Type</label>
+                                <InputText @bind-Value="summary.Customer.EmploymentType" class="form-input-custom" />
+                            </div>
+                            <div>
+                                <label class="field-label">Internal Status</label>
+                                <InputSelect @bind-Value="summary.Customer.Status" class="form-input-custom">
+                                    <option value="Active Lead">Active Lead</option>
+                                    <option value="Current Borrower">Current Borrower</option>
+                                    <option value="Previous Customer">Previous Customer</option>
+                                    <option value="Do Not Contact">Do Not Contact</option>
+                                    <option value="Fraud Flag">Fraud Flag</option>
+                                    <option value="Deceased">Deceased</option>
+                                </InputSelect>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end mt-4">
+                            <button type="submit" class="px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg transition-colors text-xs uppercase tracking-wider" disabled="@isSaving">
+                                @(isSaving ? "Saving Changes..." : "Save Customer Profile")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            }
+
+            <!-- Tab Panel 2: Enriched Visual Timeline -->
+            @if (activeTab == "timeline")
+            {
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                    <!-- Filters Sidebar -->
+                    <div class="info-card lg:col-span-1 h-fit">
+                        <h3 class="info-card-title">Timeline Filters</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="field-label">Event Category</label>
+                                <select @bind="selectedCategory" @bind:after="LoadTimeline" class="form-input-custom">
+                                    <option value="All">All Categories</option>
+                                    <option value="Sales">Sales</option>
+                                    <option value="Applications">Applications</option>
+                                    <option value="Vetting">Vetting</option>
+                                    <option value="Lending">Lending</option>
+                                    <option value="Finance">Finance</option>
+                                    <option value="Collections">Collections</option>
+                                    <option value="Customer Updates">Updates</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="field-label">Importance</label>
+                                <select @bind="selectedImportance" @bind:after="LoadTimeline" class="form-input-custom">
+                                    <option value="All">All Importance</option>
+                                    <option value="High">High</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="Low">Low</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Events Stream -->
+                    <div class="info-card lg:col-span-3">
+                        <h3 class="info-card-title">Relationship Journey</h3>
+
+                        @if (isTimelineLoading)
+                        {
+                            <div class="flex items-center justify-center py-10">
+                                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-800"></div>
+                            </div>
+                        }
+                        else if (timelineEvents == null || !timelineEvents.Any())
+                        {
+                            <p class="text-center text-slate-500 py-10">No events found matching the selected filters.</p>
+                        }
+                        else
+                        {
+                            <div class="timeline-container space-y-8 py-2">
+                                @foreach (var evt in timelineEvents)
+                                {
+                                    <div class="relative">
+                                        <!-- Timeline dot -->
+                                        <div class="timeline-marker @($"timeline-marker-{evt.Importance.ToLower()}")" style="top: 4px;"></div>
+                                        
+                                        <!-- Event Body -->
+                                        <div class="bg-slate-50 border border-slate-100 rounded-xl p-4 ml-2">
+                                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-2">
+                                                <div class="flex items-center gap-2">
+                                                    <span class="text-xs px-2 py-0.5 bg-slate-200 text-slate-700 font-bold rounded uppercase tracking-wide">
+                                                        @evt.Category
+                                                    </span>
+                                                    <h4 class="font-extrabold text-sm text-slate-800">@evt.Event</h4>
+                                                </div>
+                                                <span class="text-xs text-slate-500 font-medium mt-1 sm:mt-0">
+                                                    📅 @evt.EventDateTime.ToString("f")
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-slate-600 leading-relaxed font-medium">@evt.Details</p>
+                                            <div class="flex items-center gap-4 mt-3 text-[10px] text-slate-400 font-semibold uppercase">
+                                                <span>User: @evt.User</span>
+                                                <span>Source: @evt.Source</span>
+                                                @if (evt.ApplicationID.HasValue)
+                                                {
+                                                    <span>App ID: @evt.ApplicationID</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- Tab Panel 3: Leads and Applications -->
+            @if (activeTab == "leads")
+            {
+                <div class="info-card">
+                    <h3 class="info-card-title">Associated Loan Applications</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-slate-200 text-left text-xs font-Montserrat">
+                            <thead class="bg-slate-50 text-slate-700 uppercase font-bold tracking-wider">
+                                <tr>
+                                    <th class="px-6 py-3">Application ID</th>
+                                    <th class="px-6 py-3">Date Applied</th>
+                                    <th class="px-6 py-3">Value</th>
+                                    <th class="px-6 py-3">Status</th>
+                                    <th class="px-6 py-3">Employer</th>
+                                    <th class="px-6 py-3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 bg-white">
+                                @if (applicationsList == null || !applicationsList.Any())
+                                {
+                                    <tr>
+                                        <td colspan="6" class="px-6 py-10 text-center text-slate-500 font-semibold">No applications linked to this customer record.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var app in applicationsList)
+                                    {
+                                        <tr class="hover:bg-slate-50 transition-colors">
+                                            <td class="px-6 py-4 font-bold text-slate-800">@app.ApplicationID</td>
+                                            <td class="px-6 py-4 text-slate-500">@app.DateApplyed?.ToString("d")</td>
+                                            <td class="px-6 py-4 font-bold text-slate-700">R @(app.DealTotalValue?.ToString("N2") ?? "0.00")</td>
+                                            <td class="px-6 py-4">
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700">
+                                                    @app.Status
+                                                </span>
+                                            </td>
+                                            <td class="px-6 py-4 text-slate-600">@summary.Customer.Employer</td>
+                                            <td class="px-6 py-4">
+                                                <button class="px-3 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-[10px] uppercase font-bold transition-colors" @onclick="() => NavigateToApp(app.ApplicationID)">
+                                                    View Details
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
+            <!-- Tab Panel 4: Customer Preferences -->
+            @if (activeTab == "preferences")
+            {
+                <div class="info-card">
+                    <h3 class="info-card-title">Communication Settings & Ownership</h3>
+                    <EditForm Model="@summary.Customer" OnValidSubmit="SaveProfile">
+                        <DataAnnotationsValidator />
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                            <div>
+                                <label class="field-label">Preferred Contact Method</label>
+                                <InputSelect @bind-Value="summary.Customer.PreferredContactMethod" class="form-input-custom">
+                                    <option value="WhatsApp">WhatsApp</option>
+                                    <option value="SMS">SMS</option>
+                                    <option value="Phone Call">Phone Call</option>
+                                    <option value="Email">Email</option>
+                                </InputSelect>
+                            </div>
+                            <div>
+                                <label class="field-label">Preferred Contact Time</label>
+                                <InputSelect @bind-Value="summary.Customer.PreferredContactTime" class="form-input-custom">
+                                    <option value="Morning">Morning (08:00 - 12:00)</option>
+                                    <option value="Afternoon">Afternoon (12:00 - 17:00)</option>
+                                    <option value="Evening">Evening (17:00 - 20:00)</option>
+                                </InputSelect>
+                            </div>
+                            <div>
+                                <label class="field-label">Preferred Language</label>
+                                <InputSelect @bind-Value="summary.Customer.PreferredLanguage" class="form-input-custom">
+                                    <option value="English">English</option>
+                                    <option value="Afrikaans">Afrikaans</option>
+                                    <option value="Zulu">Zulu</option>
+                                    <option value="Xhosa">Xhosa</option>
+                                    <option value="Sotho">Sotho</option>
+                                </InputSelect>
+                            </div>
+                            <div>
+                                <label class="field-label">Assigned Account Consultant</label>
+                                <InputText @bind-Value="summary.Customer.AssignedConsultant" class="form-input-custom" />
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end mt-4">
+                            <button type="submit" class="px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg transition-colors text-xs uppercase tracking-wider" disabled="@isSaving">
+                                @(isSaving ? "Saving..." : "Save Preferences")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            }
+        }
+    </div>
+</div>
+}
+
+@code {
+    [Parameter]
+    public string IDNumber { get; set; } = string.Empty;
+
+    private int CustomerID;
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private bool isTimelineLoading = false;
+    private string activeTab = "summary";
+    private bool isAuthorized = false;
+    private string userRole = "";
+
+    private dto_Customer360Summary? summary;
+    private IEnumerable<dto_CustomerTimelineEvent>? timelineEvents;
+    private List<ApplicationGridDto> applicationsList = new List<ApplicationGridDto>();
+
+    private string selectedCategory = "All";
+    private string selectedImportance = "All";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCustomerData();
+    }
+
+    private async Task LoadCustomerData()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                var token = session.Value.Token;
+
+                // 1. Verify Role authorization (Admin or Rep only)
+                HeroHubBlazor.Components.Scripts.cls_Globals _clG = new HeroHubBlazor.Components.Scripts.cls_Globals();
+                userRole = await _clG.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+                if (userRole == "Admin" || userRole == "Rep")
+                {
+                    isAuthorized = true;
+                }
+                else
+                {
+                    isAuthorized = false;
+                    isLoading = false;
+                    StateHasChanged();
+                    return;
+                }
+
+                // 2. Resolve CustomerID from IDNumber
+                var customerReq = new RestRequest($"api/customers/by-idnumber/{IDNumber}", Method.Get);
+                customerReq.AddHeader("Authorization", "Bearer " + token);
+                var customerRes = await _restClient.ExecuteAsync(customerReq);
+
+                if (customerRes.IsSuccessful)
+                {
+                    var customerResult = JsonConvert.DeserializeObject<ServiceResponse<dto_Customer>>(customerRes.Content);
+                    if (customerResult != null && customerResult.Success && customerResult.Data != null)
+                    {
+                        CustomerID = customerResult.Data.CustomerID;
+
+                        // 3. Fetch Summary using CustomerID
+                        var request = new RestRequest($"api/customers/{CustomerID}/summary", Method.Get);
+                        request.AddHeader("Authorization", "Bearer " + token);
+                        var response = await _restClient.ExecuteAsync(request);
+                        
+                        if (response.IsSuccessful)
+                        {
+                            var result = JsonConvert.DeserializeObject<ServiceResponse<dto_Customer360Summary>>(response.Content);
+                            if (result != null && result.Success)
+                            {
+                                summary = result.Data;
+                                
+                                // 4. Fetch Applications
+                                await LoadApplications(token);
+                                
+                                // 5. Fetch Timeline
+                                await LoadTimeline();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading customer data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadApplications(string token)
+    {
+        try
+        {
+            // Query applications where ID matches customer's ID number
+            var request = new RestRequest($"GetApplicationsGrid", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + token);
+            var response = await _restClient.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                var list = JsonConvert.DeserializeObject<List<ApplicationGridDto>>(response.Content);
+                if (list != null)
+                {
+                    // Filter down to this customer
+                    applicationsList = list.Where(a => string.Equals(a.Id_number, summary?.Customer.IDNumber)).ToList();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading applications list: {ex.Message}");
+        }
+    }
+
+    private async Task LoadTimeline()
+    {
+        isTimelineLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                var token = session.Value.Token;
+                var request = new RestRequest($"api/customers/{CustomerID}/timeline?category={selectedCategory}&importance={selectedImportance}", Method.Get);
+                request.AddHeader("Authorization", "Bearer " + token);
+                var response = await _restClient.ExecuteAsync(request);
+
+                if (response.IsSuccessful)
+                {
+                    var result = JsonConvert.DeserializeObject<ServiceResponse<IEnumerable<dto_CustomerTimelineEvent>>>(response.Content);
+                    if (result != null && result.Success)
+                    {
+                        timelineEvents = result.Data;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading timeline: {ex.Message}");
+        }
+        finally
+        {
+            isTimelineLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        if (summary?.Customer == null) return;
+        
+        isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                var token = session.Value.Token;
+                var request = new RestRequest("api/customers/update", Method.Post);
+                request.AddHeader("Authorization", "Bearer " + token);
+                request.AddJsonBody(summary.Customer);
+
+                var response = await _restClient.ExecuteAsync(request);
+                if (response.IsSuccessful)
+                {
+                    var result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                    if (result != null && result.Success)
+                    {
+                        await js.InvokeVoidAsync("alert", "Customer profile updated successfully!");
+                        await LoadTimeline(); // Refresh timeline to show updates
+                    }
+                    else
+                    {
+                        await js.InvokeVoidAsync("alert", $"Update failed: {result?.Message}");
+                    }
+                }
+                else
+                {
+                    await js.InvokeVoidAsync("alert", $"Server error: {response.StatusDescription}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SetActiveTab(string tab)
+    {
+        activeTab = tab;
+    }
+
+    private void NavigateToApp(int appId)
+    {
+        Navigation.NavigateTo($"/accept-installment/{appId}");
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/wizard/applications");
+    }
+}

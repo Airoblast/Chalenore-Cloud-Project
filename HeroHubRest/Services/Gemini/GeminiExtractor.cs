@@ -36,6 +36,7 @@ namespace HeroHubRest.Services.Gemini
         private readonly string _endpoint;
         private readonly string _location;
         private string Methode = "";
+        private readonly string _minDocumentQuality;
         private readonly clsDatabase _db;
         private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions
         {
@@ -52,6 +53,7 @@ namespace HeroHubRest.Services.Gemini
             _modelName = config["Gemini:ModelName"] ?? "gemini-3.1-preview";
             _modelNamePro = config["Gemini:ModelNamePro"] ?? _modelName;
             _modelNameFlash = config["Gemini:ModelNameFlash"] ?? "gemini-3.1-flash";
+            _minDocumentQuality = config["Gemini:MinDocumentQuality"] ?? "Medium";
             _db = db;
 
             _predictionServiceClient = new PredictionServiceClientBuilder
@@ -429,6 +431,12 @@ namespace HeroHubRest.Services.Gemini
                                 await HandleDocumentFailureAsync(fileId, ApplicationID, "Bank Statement", "Incorrect document type", _extractbs.audit.message);
                                 return "{\"error\": \"Incorrect document type. Expected Bank Statement.\", \"auditStatus\": \"Failed\"}";
                             }
+                            if (GetQualityScore(_extractbs.audit.document_quality) < GetQualityScore(_minDocumentQuality))
+                            {
+                                string failMsg = $"Document quality is too low: {_extractbs.audit.document_quality ?? "Unknown"}. Required: {_minDocumentQuality}.";
+                                await HandleDocumentFailureAsync(fileId, ApplicationID, "Bank Statement", "Bad document quality", failMsg);
+                                return $"{{\"error\": \"{failMsg}\", \"auditStatus\": \"Failed\"}}";
+                            }
                             else if (_extractbs.audit.auditStatus == "Failed")
                             {
                                 if (_extractbs.audit.message.Contains("INSUFFICIENT_TIMELINE_COVERAGE"))
@@ -595,6 +603,16 @@ namespace HeroHubRest.Services.Gemini
                             return "{\"error\": \"Incorrect document type. Expected Payslip.\"}";
                         }
 
+                        if (_extract.extracted_data?.audit != null)
+                        {
+                            if (GetQualityScore(_extract.extracted_data.audit.document_quality) < GetQualityScore(_minDocumentQuality))
+                            {
+                                string failMsg = $"Document quality is too low: {_extract.extracted_data.audit.document_quality ?? "Unknown"}. Required: {_minDocumentQuality}.";
+                                await HandleDocumentFailureAsync(fileId, ApplicationID, "Payslip", "Bad document quality", failMsg);
+                                return $"{{\"error\": \"{failMsg}\"}}";
+                            }
+                        }
+
                         // Save JSON and Rotations to DB (Same as Bank Statements)
                         await SaveDocumentOcrDataAsync(fileId, ApplicationID, _extract.pageRotations, _extract.human_explanation, false, jsonOutput);
 
@@ -630,6 +648,15 @@ namespace HeroHubRest.Services.Gemini
                         {
                             await HandleDocumentFailureAsync(fileId, ApplicationID, "ID Document", "Incorrect document type", "File uploaded is not a valid ID document.");
                             return "{\"error\": \"Incorrect document type. Expected ID Document.\"}";
+                        }
+                        if (_extract.audit != null)
+                        {
+                            if (GetQualityScore(_extract.audit.document_quality) < GetQualityScore(_minDocumentQuality))
+                            {
+                                string failMsg = $"Document quality is too low: {_extract.audit.document_quality ?? "Unknown"}. Required: {_minDocumentQuality}.";
+                                await HandleDocumentFailureAsync(fileId, ApplicationID, "ID Document", "Bad document quality", failMsg);
+                                return $"{{\"error\": \"{failMsg}\"}}";
+                            }
                         }
                         if (_extract.audit != null && _extract.audit.passed == false)
                         {
@@ -2477,6 +2504,20 @@ WHERE
             if (angle == 270) return PdfPageRotateAngle.RotateAngle270;
             return PdfPageRotateAngle.RotateAngle0;
         }
+
+        private int GetQualityScore(string quality)
+        {
+            if (string.IsNullOrEmpty(quality)) return 0;
+            return quality.Trim().ToLower() switch
+            {
+                "high" => 3,
+                "medium" => 2,
+                "low" => 1,
+                "unreadable" => 0,
+                _ => 0
+            };
+        }
+
         private async Task<GeminiPrompt> GetGeminiPrompt(string PromptKey, string ApplicationID = null)
         {
             GeminiPrompt geminiPrompt = new GeminiPrompt();

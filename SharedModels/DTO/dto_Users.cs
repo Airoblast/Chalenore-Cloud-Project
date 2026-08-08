@@ -69,6 +69,18 @@ namespace SharedModels.DTO
 
         [DisplayName("Dealer Code")]
         public string? DealerCode { get; set; }
+
+        [DisplayName("Partner Organisation ID")]
+        public string? PartnerOrganisationID { get; set; }
+
+        [DisplayName("Partner Branch ID")]
+        public string? PartnerBranchID { get; set; }
+
+        [DisplayName("Rep Code")]
+        public string? RepCode { get; set; }
+
+        [DisplayName("Device ID")]
+        public string? DeviceID { get; set; }
     }
 
     public class UserProfileDto : IValidatableObject
@@ -94,6 +106,10 @@ namespace SharedModels.DTO
         public string? ParentUserID { get; set; }
         public string? SubRepID { get; set; }
         public bool IsSubRep { get; set; }
+        public string? PartnerOrganisationID { get; set; }
+        public string? PartnerBranchID { get; set; }
+        public int? GoodsCategoryID { get; set; }
+        public string? GoodsCategoryName { get; set; }
 
         public string? Address { get; set; }
         public string? Address1 { get; set; }
@@ -112,16 +128,13 @@ namespace SharedModels.DTO
         public string? OwnerCell { get; set; }
         public string? Owner_SA_ID { get; set; }
         public string? RepCode { get; set; }
+        public string? DeviceID { get; set; }
         public bool ReceiveWebApplications { get; set; }
+        public bool Active { get; set; } = true;
 
 
         public bool IsValid()
         {
-            int filledCount = 0;
-            if (!string.IsNullOrEmpty(RepID)) filledCount++;
-            if (!string.IsNullOrEmpty(DealerID)) filledCount++;
-            if (!string.IsNullOrEmpty(ConsultentID)) filledCount++;
-
             if (string.IsNullOrWhiteSpace(Email) && string.IsNullOrWhiteSpace(CellNo))
             {
                 return false; // Must have at least one contact method
@@ -140,7 +153,32 @@ namespace SharedModels.DTO
                 }
             }
 
-            return filledCount <= 1;
+            if (!string.IsNullOrEmpty(Role))
+            {
+                if (Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) || Role.Equals("Support", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+                if (Role.Equals("Rep", StringComparison.OrdinalIgnoreCase))
+                {
+                    return string.IsNullOrEmpty(DealerID) && string.IsNullOrEmpty(ConsultentID);
+                }
+                if (Role.Equals("Dealer", StringComparison.OrdinalIgnoreCase))
+                {
+                    return string.IsNullOrEmpty(ConsultentID);
+                }
+                if (Role.Equals("Consultant", StringComparison.OrdinalIgnoreCase) || Role.Equals("Referrer", StringComparison.OrdinalIgnoreCase))
+                {
+                    return string.IsNullOrEmpty(RepID);
+                }
+            }
+
+            int filledCount = 0;
+            if (!string.IsNullOrEmpty(RepID)) filledCount++;
+            if (!string.IsNullOrEmpty(DealerID)) filledCount++;
+            if (!string.IsNullOrEmpty(ConsultentID)) filledCount++;
+
+            return filledCount <= 2;
         }
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -155,7 +193,7 @@ namespace SharedModels.DTO
             if (!IsValid())
             {
                 yield return new ValidationResult(
-                    "Please fill in only one of the User ID fields (Rep, Dealer, or Consultant).",
+                    "Please ensure valid ID codes and hierarchy assignments are selected for the user role.",
                     new[] { nameof(RepID), nameof(DealerID), nameof(ConsultentID) });
             }
         }
@@ -187,6 +225,8 @@ namespace SharedModels.DTO
         public string? RepID { get; set; }
         public string? DealerID { get; set; }
         public string? ConsultentID { get; set; }
+        public string? PartnerOrganisationID { get; set; }
+        public string? PartnerBranchID { get; set; }
 
         public string? Address { get; set; }
         public string? Address1 { get; set; }
@@ -210,15 +250,11 @@ namespace SharedModels.DTO
         public string? OwnerCell { get; set; }
         public string? Owner_SA_ID { get; set; }
         public string? RepCode { get; set; }
+        public string? DeviceID { get; set; }
 
 
         public bool IsValid()
         {
-            int filledCount = 0;
-            if (!string.IsNullOrEmpty(RepID)) filledCount++;
-            if (!string.IsNullOrEmpty(DealerID)) filledCount++;
-            if (!string.IsNullOrEmpty(ConsultentID)) filledCount++;
-
             if (string.IsNullOrWhiteSpace(Email) && string.IsNullOrWhiteSpace(CellNo))
             {
                 return false; // Must have at least one contact method
@@ -237,7 +273,32 @@ namespace SharedModels.DTO
                 }
             }
 
-            return filledCount <= 1;
+            if (!string.IsNullOrEmpty(Role))
+            {
+                if (Role.Equals("Admin", StringComparison.OrdinalIgnoreCase) || Role.Equals("Support", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+                if (Role.Equals("Rep", StringComparison.OrdinalIgnoreCase))
+                {
+                    return string.IsNullOrEmpty(DealerID) && string.IsNullOrEmpty(ConsultentID);
+                }
+                if (Role.Equals("Dealer", StringComparison.OrdinalIgnoreCase))
+                {
+                    return string.IsNullOrEmpty(ConsultentID);
+                }
+                if (Role.Equals("Consultant", StringComparison.OrdinalIgnoreCase) || Role.Equals("Referrer", StringComparison.OrdinalIgnoreCase))
+                {
+                    return string.IsNullOrEmpty(RepID);
+                }
+            }
+
+            int filledCount = 0;
+            if (!string.IsNullOrEmpty(RepID)) filledCount++;
+            if (!string.IsNullOrEmpty(DealerID)) filledCount++;
+            if (!string.IsNullOrEmpty(ConsultentID)) filledCount++;
+
+            return filledCount <= 2;
         }
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
@@ -254,7 +315,7 @@ namespace SharedModels.DTO
             if (!IsValid())
             {
                 yield return new ValidationResult(
-                    "Please fill in only one of the User ID fields (Rep, Dealer, or Consultant).",
+                    "Please ensure valid ID codes and hierarchy assignments are selected for the user role.",
                     new[] { nameof(RepID), nameof(DealerID), nameof(ConsultentID) });
             }
         }

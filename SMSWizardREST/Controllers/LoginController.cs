@@ -1,9 +1,10 @@
-﻿using DataBase;
+using DataBase;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using SMSWizardREST.Interfaces;
 using SMSWizardREST.Model;
+using SharedModels.DTO;
 using System.Data;
 using System.Data.SqlClient;
 using static SMSWizardREST.Model.Messages;
@@ -22,6 +23,24 @@ namespace SMSWizardREST.Controllers
         {
             _mySettings = mySettings.Value;
             _accountService = accountService;
+        }
+
+        [Route("/RefreshToken")]
+        [HttpPost]
+        public async Task<ActionResult<LoginResponceModel>> RefreshToken(RefreshTokenRequest refreshTokenRequest)
+        {
+            if (refreshTokenRequest is null || string.IsNullOrEmpty(refreshTokenRequest.RefreshToken))
+            {
+                return BadRequest();
+            }
+
+            var token = await _accountService.RefreshJtwAsync(refreshTokenRequest.RefreshToken);
+            if (token == null)
+            {
+                return Unauthorized();
+            }
+
+            return Ok(token);
         }
 
         [Route("/LoginJwt")]

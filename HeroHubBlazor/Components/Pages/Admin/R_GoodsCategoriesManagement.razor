@@ -1,0 +1,1067 @@
+@page "/Admin/GoodsCategories"
+
+@using SharedModels.DTO.GoodsCategories
+@using SharedModels.DTO
+@using SharedModels.Model
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using RestSharp
+
+@inject RestClient _restClient
+@inject NavigationManager navigationManager
+@inject ProtectedLocalStorage localStorage
+@inject IJSRuntime js
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+</HeadContent>
+
+<title>Hero Hub - Goods Categories & Performance Analysis</title>
+
+<div class="goods-cat-container">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Page Header -->
+        <div class="page-header flex flex-col md:flex-row md:items-center md:justify-between">
+            <div>
+                <h1 class="page-title">Goods Categories & Performance Analysis</h1>
+                <p class="page-subtitle">Configure product categories, branch overrides, interest rate profiles, and analyze performance.</p>
+            </div>
+            <div class="mt-4 md:mt-0 flex gap-3">
+                @if (activeTab == "categories")
+                {
+                    <button type="button" @onclick="OpenAddCategoryModal" class="btn-primary-action flex items-center gap-2">
+                        <i class="material-icons text-base">add_circle</i>
+                        <span>Add Goods Category</span>
+                    </button>
+                }
+                else if (activeTab == "profiles")
+                {
+                    <button type="button" @onclick="OpenAddProfileModal" class="btn-secondary-action flex items-center gap-2">
+                        <i class="material-icons text-base">add_circle</i>
+                        <span>Add Interest Profile</span>
+                    </button>
+                }
+                else if (activeTab == "reports")
+                {
+                    <button type="button" @onclick="DownloadExcelReport" class="btn-success-action flex items-center gap-2">
+                        <i class="material-icons text-base">file_download</i>
+                        <span>Export Excel Report</span>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex border-b border-slate-200 mb-6 gap-4 overflow-x-auto">
+            <button type="button" @onclick='() => activeTab = "categories"'
+                    class="pb-3 px-4 font-bold text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap @(activeTab == "categories" ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-700")">
+                <span class="flex items-center gap-2">
+                    <i class="material-icons text-base">category</i>
+                    Goods Categories (@categories.Count)
+                </span>
+            </button>
+            <button type="button" @onclick='() => activeTab = "profiles"'
+                    class="pb-3 px-4 font-bold text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap @(activeTab == "profiles" ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-700")">
+                <span class="flex items-center gap-2">
+                    <i class="material-icons text-base">settings_suggest</i>
+                    Interest Rate Profiles (@profiles.Count)
+                </span>
+            </button>
+            <button type="button" @onclick='() => activeTab = "reports"'
+                    class="pb-3 px-4 font-bold text-sm border-b-2 transition-all cursor-pointer whitespace-nowrap @(activeTab == "reports" ? "border-blue-600 text-blue-600" : "border-transparent text-slate-500 hover:text-slate-700")">
+                <span class="flex items-center gap-2">
+                    <i class="material-icons text-base">bar_chart</i>
+                    Performance Analytics
+                </span>
+            </button>
+        </div>
+
+        <!-- Alert Messages -->
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-emerald-250 bg-emerald-50 text-emerald-800 flex items-center gap-3">
+                <i class="material-icons text-emerald-600">check_circle</i>
+                <span class="text-xs font-bold">@successMessage</span>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-rose-250 bg-rose-50 text-rose-800 flex items-center gap-3">
+                <i class="material-icons text-rose-600">error</i>
+                <span class="text-xs font-bold">@errorMessage</span>
+            </div>
+        }
+
+        <!-- Loading Spinner -->
+        @if (isLoading)
+        {
+            <div class="flex flex-col items-center justify-center py-20">
+                <div class="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                <p class="text-sm font-medium text-slate-500 mt-3">Loading configuration data...</p>
+            </div>
+        }
+        else if (activeTab == "categories")
+        {
+            <!-- Categories Card & Table -->
+            <div class="goods-cat-card bg-white p-6 my-8">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-700 custom-table">
+                        <thead>
+                            <tr>
+                                <th>Category Name</th>
+                                <th>Description</th>
+                                <th>Interest Rate Profile</th>
+                                <th>Rule Type</th>
+                                <th>Standard Margin</th>
+                                <th>Low Income Margin (&lt; R7,500)</th>
+                                <th class="text-center">Status</th>
+                                <th class="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (categories == null || !categories.Any())
+                            {
+                                <tr>
+                                    <td colspan="8" class="text-center py-12 text-slate-400 font-medium">
+                                        No goods categories found. Click "Add Goods Category" to create one.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var cat in categories)
+                                {
+                                    <tr>
+                                        <td class="font-bold text-slate-900 flex items-center gap-2">
+                                            <i class="material-icons text-slate-400 text-lg">label</i>
+                                            @cat.CategoryName
+                                        </td>
+                                        <td class="text-slate-500 max-w-xs truncate">
+                                            @(string.IsNullOrEmpty(cat.Description) ? "-" : cat.Description)
+                                        </td>
+                                        <td>
+                                            <span class="profile-badge">
+                                                @cat.ProfileName
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="rule-badge">
+                                                @cat.RuleType
+                                            </span>
+                                        </td>
+                                        <td class="font-semibold text-slate-800">
+                                            Repo + @cat.BaseMargin.ToString("F2")%
+                                        </td>
+                                        <td>
+                                            @if (cat.LowIncomeMargin.HasValue)
+                                            {
+                                                <span class="font-semibold text-emerald-700">
+                                                    Repo + @cat.LowIncomeMargin.Value.ToString("F2")%
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-slate-400">N/A (Same)</span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (cat.IsActive)
+                                            {
+                                                <span class="status-badge-active">Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="status-badge-inactive">Inactive</span>
+                                            }
+                                        </td>
+                                        <td class="text-right">
+                                            <button type="button" @onclick="() => OpenEditCategoryModal(cat)"
+                                                    class="text-slate-600 hover:text-blue-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors mr-2 cursor-pointer" title="Edit Category">
+                                                <i class="material-icons text-lg">edit</i>
+                                            </button>
+                                            <button type="button" @onclick="() => ToggleCategoryStatus(cat)"
+                                                    class="text-slate-600 hover:text-rose-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer" title="Toggle Status">
+                                                <i class="material-icons text-lg">@(cat.IsActive ? "visibility_off" : "visibility")</i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else if (activeTab == "profiles")
+        {
+            <!-- Interest Rate Profiles Card & Table -->
+            <div class="goods-cat-card bg-white p-6 my-8">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-700 custom-table">
+                        <thead>
+                            <tr>
+                                <th>Profile Code</th>
+                                <th>Profile Name</th>
+                                <th>Rule Type</th>
+                                <th>Standard Margin</th>
+                                <th>Low Income Margin</th>
+                                <th>Income Threshold</th>
+                                <th class="text-center">Status</th>
+                                <th class="text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (profiles == null || !profiles.Any())
+                            {
+                                <tr>
+                                    <td colspan="8" class="text-center py-12 text-slate-400 font-medium">
+                                        No interest rate profiles found.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var p in profiles)
+                                {
+                                    <tr>
+                                        <td class="font-bold text-slate-900">
+                                            @p.ProfileCode
+                                        </td>
+                                        <td class="font-medium text-slate-800">
+                                            @p.ProfileName
+                                        </td>
+                                        <td>
+                                            <span class="rule-badge">
+                                                @p.RuleType
+                                            </span>
+                                        </td>
+                                        <td class="font-semibold text-slate-800">
+                                            Repo + @p.BaseMargin.ToString("F2")%
+                                        </td>
+                                        <td>
+                                            @if (p.LowIncomeMargin.HasValue)
+                                            {
+                                                <span class="font-semibold text-emerald-700">
+                                                    Repo + @p.LowIncomeMargin.Value.ToString("F2")%
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-slate-400">N/A</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (p.IncomeThreshold.HasValue)
+                                            {
+                                                <span class="font-medium text-slate-700">
+                                                    R @p.IncomeThreshold.Value.ToString("N2")
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-slate-400">N/A</span>
+                                            }
+                                        </td>
+                                        <td class="text-center">
+                                            @if (p.IsActive)
+                                            {
+                                                <span class="status-badge-active">Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="status-badge-inactive">Inactive</span>
+                                            }
+                                        </td>
+                                        <td class="text-right">
+                                            <button type="button" @onclick="() => OpenEditProfileModal(p)"
+                                                    class="text-slate-600 hover:text-blue-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer" title="Edit Profile">
+                                                <i class="material-icons text-lg">edit</i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else if (activeTab == "reports")
+        {
+            <!-- Performance & Analytics Tab -->
+            <div class="goods-cat-card bg-white p-6 my-8">
+                <!-- Date Filter Bar -->
+                <div class="flex flex-col md:flex-row md:items-center justify-between pb-6 mb-6 border-b border-slate-200 gap-4">
+                    <div class="flex flex-wrap items-center gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Start Date</label>
+                            <input type="date" @bind="reportStartDate" class="px-3 py-2 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">End Date</label>
+                            <input type="date" @bind="reportEndDate" class="px-3 py-2 border border-slate-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none" />
+                        </div>
+                        <div class="flex items-end pt-5">
+                            <button type="button" @onclick="LoadPerformanceReport" class="btn-secondary-action flex items-center gap-2">
+                                <i class="material-icons text-base">filter_alt</i>
+                                <span>Filter Analytics</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex items-end">
+                        <button type="button" @onclick="DownloadExcelReport" class="btn-success-action flex items-center gap-2">
+                            <i class="material-icons text-base">file_download</i>
+                            <span>Export Excel (.xlsx)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- KPI Cards Summary -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                    <div class="p-4 rounded-2xl bg-blue-50/60 border border-blue-100">
+                        <span class="text-xs font-bold text-blue-600 uppercase tracking-wider">Total Applications</span>
+                        <div class="text-2xl font-extrabold text-slate-800 mt-1">@performanceReports.Sum(x => x.TotalApplications).ToString("N0")</div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-100">
+                        <span class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Overall Approval %</span>
+                        <div class="text-2xl font-extrabold text-emerald-700 mt-1">
+                            @(performanceReports.Sum(x => x.TotalApplications) > 0 ? (performanceReports.Sum(x => (decimal)x.ApprovedApplications) / performanceReports.Sum(x => x.TotalApplications) * 100m).ToString("F1") + "%" : "0.0%")
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100">
+                        <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider">Total Interest Earned</span>
+                        <div class="text-2xl font-extrabold text-indigo-700 mt-1">R @performanceReports.Sum(x => x.TotalInterestEarned).ToString("N2")</div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-amber-50/60 border border-amber-100">
+                        <span class="text-xs font-bold text-amber-700 uppercase tracking-wider">Gross Profit</span>
+                        <div class="text-2xl font-extrabold text-amber-800 mt-1">R @performanceReports.Sum(x => x.GrossProfit).ToString("N2")</div>
+                    </div>
+                </div>
+
+                <!-- Detailed Table -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm text-slate-700 custom-table">
+                        <thead>
+                            <tr>
+                                <th>Goods Category</th>
+                                <th class="text-center">Total Apps</th>
+                                <th class="text-center">Approved</th>
+                                <th class="text-center">Declined</th>
+                                <th class="text-center">Approval %</th>
+                                <th class="text-center">Decline %</th>
+                                <th>Avg Loan Amount</th>
+                                <th>Avg Nett Income</th>
+                                <th class="text-center">Avg Score</th>
+                                <th class="text-center">Repeat Cust.</th>
+                                <th>Interest Earned</th>
+                                <th>Gross Profit</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (performanceReports == null || !performanceReports.Any())
+                            {
+                                <tr>
+                                    <td colspan="12" class="text-center py-12 text-slate-400 font-medium">
+                                        No performance data recorded for the selected period.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var r in performanceReports)
+                                {
+                                    <tr>
+                                        <td class="font-bold text-slate-900">@r.CategoryName</td>
+                                        <td class="text-center font-semibold text-slate-800">@r.TotalApplications</td>
+                                        <td class="text-center font-bold text-emerald-600">@r.ApprovedApplications</td>
+                                        <td class="text-center font-bold text-rose-600">@r.DeclinedApplications</td>
+                                        <td class="text-center font-bold text-emerald-700">@r.ApprovalPercentage.ToString("F1")%</td>
+                                        <td class="text-center text-rose-600">@r.DeclinePercentage.ToString("F1")%</td>
+                                        <td class="font-semibold text-slate-800">R @r.AverageLoanAmount.ToString("N2")</td>
+                                        <td class="text-slate-600">R @r.AverageNettIncome.ToString("N2")</td>
+                                        <td class="text-center font-semibold text-slate-700">@r.AverageCreditScore.ToString("F0")</td>
+                                        <td class="text-center font-medium text-slate-700">@r.RepeatCustomersCount</td>
+                                        <td class="font-bold text-indigo-700">R @r.TotalInterestEarned.ToString("N2")</td>
+                                        <td class="font-bold text-emerald-800">R @r.GrossProfit.ToString("N2")</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <!-- Add / Edit Category Modal -->
+        @if (showCategoryModal)
+        {
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+                <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200">
+                    <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <h3 class="font-bold text-slate-800 text-lg flex items-center gap-2">
+                            <i class="material-icons text-blue-600">@(editCategoryModel.CategoryID.HasValue ? "edit" : "add_circle")</i>
+                            @(editCategoryModel.CategoryID.HasValue ? "Edit Goods Category" : "New Goods Category")
+                        </h3>
+                        <button type="button" @onclick="CloseCategoryModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                            <i class="material-icons">close</i>
+                        </button>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Category Name *</label>
+                            <input type="text" @bind="editCategoryModel.CategoryName" placeholder="e.g. Hardware, Solar, Motorbikes"
+                                   class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Description</label>
+                            <textarea @bind="editCategoryModel.Description" rows="2" placeholder="Category purpose or notes..."
+                                      class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Interest Rate Profile *</label>
+                            <select @bind="editCategoryModel.ProfileID"
+                                    class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white font-medium">
+                                <option value="0">-- Select Interest Rate Profile --</option>
+                                @if (profiles != null)
+                                {
+                                    @foreach (var p in profiles)
+                                    {
+                                        <option value="@p.ProfileID">@p.ProfileName (@p.RuleType)</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-3 pt-2">
+                            <input type="checkbox" id="isActiveCheckCat" @bind="editCategoryModel.IsActive" class="w-4 h-4 text-blue-600 rounded cursor-pointer" />
+                            <label for="isActiveCheckCat" class="text-sm font-semibold text-slate-700 cursor-pointer">Category Active</label>
+                        </div>
+                    </div>
+
+                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+                        <button type="button" @onclick="CloseCategoryModal"
+                                class="px-5 py-2 text-xs font-bold text-slate-600 uppercase hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="button" @onclick="SaveCategory" disabled="@isSaving"
+                                class="btn-primary-action flex items-center gap-2">
+                            @if (isSaving)
+                            {
+                                <span class="w-4 h-4 border-2 border-blue-900 border-t-transparent rounded-full animate-spin"></span>
+                                <span>Saving...</span>
+                            }
+                            else
+                            {
+                                <i class="material-icons text-base">save</i>
+                                <span>Save Category</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- Add / Edit Profile Modal -->
+        @if (showProfileModal)
+        {
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+                <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200">
+                    <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                        <h3 class="font-bold text-slate-800 text-lg flex items-center gap-2">
+                            <i class="material-icons text-blue-600">settings_suggest</i>
+                            @(editProfileModel.ProfileID > 0 ? "Edit Interest Profile" : "New Interest Profile")
+                        </h3>
+                        <button type="button" @onclick="CloseProfileModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+                            <i class="material-icons">close</i>
+                        </button>
+                    </div>
+                    <div class="p-6 space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Profile Code *</label>
+                            <input type="text" @bind="editProfileModel.ProfileCode" placeholder="e.g. STANDARD, DEVELOPMENTAL"
+                                   class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium uppercase" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Profile Name *</label>
+                            <input type="text" @bind="editProfileModel.ProfileName" placeholder="e.g. Standard Rate Profile (Repo + 21%)"
+                                   class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Rule Type *</label>
+                            <select @bind="editProfileModel.RuleType"
+                                    class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white font-medium">
+                                <option value="Standard">Standard (Repo + Base Margin)</option>
+                                <option value="Developmental">Developmental (Repo + Low Income / Standard Margin)</option>
+                                <option value="Fixed">Fixed / Promotional</option>
+                                <option value="Custom">Custom</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Standard Margin (%) *</label>
+                                <input type="number" step="0.01" @bind="editProfileModel.BaseMargin" placeholder="21.00"
+                                       class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium" />
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Low Income Margin (%)</label>
+                                <input type="number" step="0.01" @bind="editProfileModel.LowIncomeMargin" placeholder="27.00"
+                                       class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium" />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Low Income Threshold (ZAR)</label>
+                            <input type="number" step="100" @bind="editProfileModel.IncomeThreshold" placeholder="7500.00"
+                                   class="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium" />
+                        </div>
+
+                        <div class="flex items-center gap-3 pt-2">
+                            <input type="checkbox" id="isActiveCheckProf" @bind="editProfileModel.IsActive" class="w-4 h-4 text-blue-600 rounded cursor-pointer" />
+                            <label for="isActiveCheckProf" class="text-sm font-semibold text-slate-700 cursor-pointer">Profile Active</label>
+                        </div>
+                    </div>
+
+                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-3">
+                        <button type="button" @onclick="CloseProfileModal"
+                                class="px-5 py-2 text-xs font-bold text-slate-600 uppercase hover:bg-slate-200 rounded-xl transition-colors cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="button" @onclick="SaveProfile" disabled="@isSaving"
+                                class="btn-secondary-action flex items-center gap-2">
+                            @if (isSaving)
+                            {
+                                <span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                <span>Saving...</span>
+                            }
+                            else
+                            {
+                                <i class="material-icons text-base">save</i>
+                                <span>Save Profile</span>
+                            }
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .goods-cat-container {
+        font-family: 'Montserrat', sans-serif !important;
+        background-color: #f8fafc !important;
+        min-height: 100vh;
+        width: 100%;
+        padding-top: 2rem;
+        padding-bottom: 5rem;
+    }
+
+    .page-header {
+        position: relative;
+        padding-bottom: 1rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 2rem;
+        padding-top: 1.5rem;
+    }
+
+    .page-header::after {
+        content: "";
+        position: absolute;
+        bottom: -2px;
+        left: 0;
+        width: 60px;
+        height: 3px;
+        background-color: #facc15;
+        border-radius: 2px;
+    }
+
+    .page-title {
+        font-size: 1.875rem !important;
+        font-weight: 800 !important;
+        color: #0c2b4c !important;
+        letter-spacing: -0.02em !important;
+        margin-bottom: 0.25rem !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .page-subtitle {
+        font-size: 0.95rem !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+        font-family: 'Montserrat', sans-serif !important;
+    }
+
+    .goods-cat-card {
+        border-radius: 1.25rem !important;
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -1px rgba(0, 0, 0, 0.006) !important;
+        overflow: hidden !important;
+    }
+
+    .custom-table th {
+        background-color: #f8fafc !important;
+        color: #475569 !important;
+        font-weight: 700 !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        padding: 0.75rem 1rem !important;
+        border-bottom: 2px solid #e2e8f0 !important;
+    }
+
+    .custom-table td {
+        font-size: 0.8rem !important;
+        color: #334155 !important;
+        font-weight: 600 !important;
+        padding: 0.75rem 1rem !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+
+    .custom-table tr:hover {
+        background-color: #f8fafc !important;
+    }
+
+    .profile-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.75rem;
+        border-radius: 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background-color: #eff6ff;
+        color: #1d4ed8;
+        border: 1px solid #bfdbfe;
+    }
+
+    .rule-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.125rem 0.625rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background-color: #f1f5f9;
+        color: #334155;
+    }
+
+    .status-badge-active {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.625rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background-color: #d1fae5;
+        color: #065f46;
+    }
+
+    .status-badge-inactive {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.625rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background-color: #f1f5f9;
+        color: #64748b;
+    }
+
+    .btn-primary-action {
+        background-color: #facc15 !important;
+        color: #0c2b4c !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(250, 204, 21, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-primary-action:hover {
+        background-color: #eab308 !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-secondary-action {
+        background-color: #0e6aba !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(14, 106, 186, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-secondary-action:hover {
+        background-color: #0b4e8c !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .btn-success-action {
+        background-color: #10b981 !important;
+        color: white !important;
+        padding: 0.625rem 1.25rem !important;
+        border-radius: 0.75rem !important;
+        font-weight: 700 !important;
+        font-family: 'Montserrat', sans-serif !important;
+        box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.1) !important;
+        transition: all 0.2s !important;
+        border: none !important;
+        font-size: 0.75rem !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        cursor: pointer !important;
+    }
+
+    .btn-success-action:hover {
+        background-color: #059669 !important;
+        transform: translateY(-1px) !important;
+    }
+</style>
+
+@code {
+    private string activeTab = "categories";
+    private List<GoodsCategoryDto> categories = new();
+    private List<InterestRateProfileDto> profiles = new();
+    private List<GoodsCategoryPerformanceReportDto> performanceReports = new();
+
+    private CreateGoodsCategoryDto editCategoryModel = new();
+    private InterestRateProfileDto editProfileModel = new();
+
+    private DateTime? reportStartDate;
+    private DateTime? reportEndDate;
+
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private bool showCategoryModal = false;
+    private bool showProfileModal = false;
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        var tokenRes = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (!tokenRes.Success || tokenRes.Value == null)
+        {
+            navigationManager.NavigateTo("/account/login");
+            return;
+        }
+
+        string token = tokenRes.Value.Token;
+
+        try
+        {
+            // Load Categories
+            var catReq = new RestRequest("GoodsCategory", Method.Get);
+            catReq.AddHeader("Authorization", "Bearer " + token);
+            var catRes = await _restClient.ExecuteAsync<ServiceResponse<List<GoodsCategoryDto>>>(catReq);
+            if (catRes.IsSuccessful && catRes.Data?.Success == true)
+            {
+                categories = catRes.Data.Data ?? new();
+            }
+
+            // Load Profiles
+            var profReq = new RestRequest("GoodsCategory/profiles", Method.Get);
+            profReq.AddHeader("Authorization", "Bearer " + token);
+            var profRes = await _restClient.ExecuteAsync<ServiceResponse<List<InterestRateProfileDto>>>(profReq);
+            if (profRes.IsSuccessful && profRes.Data?.Success == true)
+            {
+                profiles = profRes.Data.Data ?? new();
+            }
+
+            // Load Reports
+            await LoadPerformanceReport();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading configuration data: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadPerformanceReport()
+    {
+        try
+        {
+            var tokenRes = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            string token = tokenRes.Value?.Token ?? "";
+
+            string url = "GoodsCategory/reports/performance";
+            var queryParams = new List<string>();
+            if (reportStartDate.HasValue) queryParams.Add($"startDate={reportStartDate.Value:yyyy-MM-dd}");
+            if (reportEndDate.HasValue) queryParams.Add($"endDate={reportEndDate.Value:yyyy-MM-dd}");
+
+            if (queryParams.Any()) url += "?" + string.Join("&", queryParams);
+
+            var req = new RestRequest(url, Method.Get);
+            req.AddHeader("Authorization", "Bearer " + token);
+
+            var res = await _restClient.ExecuteAsync<ServiceResponse<List<GoodsCategoryPerformanceReportDto>>>(req);
+            if (res.IsSuccessful && res.Data?.Success == true)
+            {
+                performanceReports = res.Data.Data ?? new();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading performance analytics: {ex.Message}";
+        }
+    }
+
+    private async Task DownloadExcelReport()
+    {
+        try
+        {
+            var tokenRes = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            string token = tokenRes.Value?.Token ?? "";
+
+            string baseUrl = _restClient.Options.BaseUrl?.ToString() ?? "";
+            if (!baseUrl.EndsWith("/")) baseUrl += "/";
+
+            string downloadUrl = $"{baseUrl}GoodsCategory/reports/export-excel";
+            var queryParams = new List<string>();
+            if (reportStartDate.HasValue) queryParams.Add($"startDate={reportStartDate.Value:yyyy-MM-dd}");
+            if (reportEndDate.HasValue) queryParams.Add($"endDate={reportEndDate.Value:yyyy-MM-dd}");
+
+            if (queryParams.Any()) downloadUrl += "?" + string.Join("&", queryParams);
+
+            await js.InvokeVoidAsync("open", downloadUrl, "_blank");
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error initiating Excel download: {ex.Message}");
+        }
+    }
+
+    private void OpenAddCategoryModal()
+    {
+        editCategoryModel = new CreateGoodsCategoryDto
+        {
+            IsActive = true,
+            ProfileID = profiles.FirstOrDefault()?.ProfileID ?? 0
+        };
+        showCategoryModal = true;
+    }
+
+    private void OpenEditCategoryModal(GoodsCategoryDto cat)
+    {
+        editCategoryModel = new CreateGoodsCategoryDto
+        {
+            CategoryID = cat.CategoryID,
+            CategoryName = cat.CategoryName,
+            Description = cat.Description,
+            ProfileID = cat.ProfileID,
+            IsActive = cat.IsActive
+        };
+        showCategoryModal = true;
+    }
+
+    private void CloseCategoryModal()
+    {
+        showCategoryModal = false;
+    }
+
+    private void OpenAddProfileModal()
+    {
+        editProfileModel = new InterestRateProfileDto
+        {
+            RuleType = "Standard",
+            BaseMargin = 21.00m,
+            LowIncomeMargin = 27.00m,
+            IncomeThreshold = 7500.00m,
+            IsActive = true
+        };
+        showProfileModal = true;
+    }
+
+    private void OpenEditProfileModal(InterestRateProfileDto profile)
+    {
+        editProfileModel = new InterestRateProfileDto
+        {
+            ProfileID = profile.ProfileID,
+            ProfileCode = profile.ProfileCode,
+            ProfileName = profile.ProfileName,
+            RuleType = profile.RuleType,
+            BaseMargin = profile.BaseMargin,
+            LowIncomeMargin = profile.LowIncomeMargin,
+            IncomeThreshold = profile.IncomeThreshold,
+            IsActive = profile.IsActive
+        };
+        showProfileModal = true;
+    }
+
+    private void CloseProfileModal()
+    {
+        showProfileModal = false;
+    }
+
+    private async Task SaveCategory()
+    {
+        if (string.IsNullOrWhiteSpace(editCategoryModel.CategoryName))
+        {
+            await js.InvokeVoidAsync("alert", "Please enter a valid Category Name.");
+            return;
+        }
+
+        if (editCategoryModel.ProfileID <= 0)
+        {
+            await js.InvokeVoidAsync("alert", "Please select an Interest Rate Profile.");
+            return;
+        }
+
+        isSaving = true;
+        var tokenRes = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        string token = tokenRes.Value?.Token ?? "";
+
+        try
+        {
+            RestRequest req;
+            if (editCategoryModel.CategoryID.HasValue && editCategoryModel.CategoryID.Value > 0)
+            {
+                req = new RestRequest($"GoodsCategory/{editCategoryModel.CategoryID.Value}", Method.Put);
+            }
+            else
+            {
+                req = new RestRequest("GoodsCategory", Method.Post);
+            }
+
+            req.AddHeader("Authorization", "Bearer " + token);
+            req.AddJsonBody(editCategoryModel);
+
+            var res = await _restClient.ExecuteAsync<ServiceResponse<GoodsCategoryDto>>(req);
+            if (res.IsSuccessful && res.Data?.Success == true)
+            {
+                successMessage = $"Goods Category '{editCategoryModel.CategoryName}' saved successfully.";
+                showCategoryModal = false;
+                await LoadData();
+            }
+            else
+            {
+                errorMessage = res.Data?.Message ?? "Failed to save Goods Category.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving category: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        if (string.IsNullOrWhiteSpace(editProfileModel.ProfileCode) || string.IsNullOrWhiteSpace(editProfileModel.ProfileName))
+        {
+            await js.InvokeVoidAsync("alert", "Please enter a valid Profile Code and Profile Name.");
+            return;
+        }
+
+        isSaving = true;
+        var tokenRes = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        string token = tokenRes.Value?.Token ?? "";
+
+        try
+        {
+            RestRequest req;
+            if (editProfileModel.ProfileID > 0)
+            {
+                req = new RestRequest($"GoodsCategory/profiles/{editProfileModel.ProfileID}", Method.Put);
+            }
+            else
+            {
+                req = new RestRequest("GoodsCategory/profiles", Method.Post);
+            }
+
+            req.AddHeader("Authorization", "Bearer " + token);
+            req.AddJsonBody(editProfileModel);
+
+            var res = await _restClient.ExecuteAsync<ServiceResponse<InterestRateProfileDto>>(req);
+            if (res.IsSuccessful && res.Data?.Success == true)
+            {
+                successMessage = $"Interest Rate Profile '{editProfileModel.ProfileName}' saved successfully.";
+                showProfileModal = false;
+                await LoadData();
+            }
+            else
+            {
+                errorMessage = res.Data?.Message ?? "Failed to save Interest Rate Profile.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving profile: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ToggleCategoryStatus(GoodsCategoryDto cat)
+    {
+        bool confirm = await js.InvokeAsync<bool>("confirm", $"Are you sure you want to {(cat.IsActive ? "deactivate" : "activate")} category '{cat.CategoryName}'?");
+        if (!confirm) return;
+
+        var tokenRes = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        string token = tokenRes.Value?.Token ?? "";
+
+        try
+        {
+            var dto = new CreateGoodsCategoryDto
+            {
+                CategoryID = cat.CategoryID,
+                CategoryName = cat.CategoryName,
+                Description = cat.Description,
+                ProfileID = cat.ProfileID,
+                IsActive = !cat.IsActive
+            };
+
+            var req = new RestRequest($"GoodsCategory/{cat.CategoryID}", Method.Put);
+            req.AddHeader("Authorization", "Bearer " + token);
+            req.AddJsonBody(dto);
+
+            var res = await _restClient.ExecuteAsync<ServiceResponse<GoodsCategoryDto>>(req);
+            if (res.IsSuccessful && res.Data?.Success == true)
+            {
+                successMessage = $"Status updated for '{cat.CategoryName}'.";
+                await LoadData();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error updating status: {ex.Message}";
+        }
+    }
+}

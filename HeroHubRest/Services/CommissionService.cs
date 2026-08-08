@@ -78,9 +78,13 @@ namespace HeroHubRest.Services
         {
             var response = new ServiceResponse<IEnumerable<CommissionProfileDto>>();
             const string sql = @"
-                SELECT cp.*, p.PName AS RecipientName
-                FROM [dbo].[CommissionProfiles] cp
-                LEFT JOIN [dbo].[PWords] p ON cp.RecipientID = p.ID";
+                SELECT cp.*,
+                    CASE 
+                        WHEN cp.RecipientType IN ('Branch', 'PartnerBranch', 'Partner Branch') THEN COALESCE((SELECT BranchName FROM dbo.PartnerBranches WHERE CAST(BranchID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT pb.BranchName FROM dbo.PartnerBranches pb INNER JOIN dbo.PWords pw ON pw.PartnerBranchID = CAST(pb.BranchID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(cp.RecipientID))), (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), 'Partner Branch')
+                        WHEN cp.RecipientType IN ('Organisation', 'PartnerOrganisation', 'Partner Organisation') THEN COALESCE((SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT po.OrgName FROM dbo.PartnerOrganisations po INNER JOIN dbo.PWords pw ON pw.PartnerOrganisationID = CAST(po.OrganisationID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(cp.RecipientID))), (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), 'Partner Organisation')
+                        ELSE COALESCE((SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))))
+                    END AS RecipientName
+                FROM [dbo].[CommissionProfiles] cp";
 
             try
             {
@@ -110,9 +114,13 @@ namespace HeroHubRest.Services
         {
             var response = new ServiceResponse<CommissionProfileDto>();
             const string sql = @"
-                SELECT cp.*, p.PName AS RecipientName
+                SELECT cp.*,
+                    CASE 
+                        WHEN cp.RecipientType IN ('Branch', 'PartnerBranch', 'Partner Branch') THEN COALESCE((SELECT BranchName FROM dbo.PartnerBranches WHERE CAST(BranchID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT pb.BranchName FROM dbo.PartnerBranches pb INNER JOIN dbo.PWords pw ON pw.PartnerBranchID = CAST(pb.BranchID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(cp.RecipientID))), (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), 'Partner Branch')
+                        WHEN cp.RecipientType IN ('Organisation', 'PartnerOrganisation', 'Partner Organisation') THEN COALESCE((SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT po.OrgName FROM dbo.PartnerOrganisations po INNER JOIN dbo.PWords pw ON pw.PartnerOrganisationID = CAST(po.OrganisationID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(cp.RecipientID))), (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), 'Partner Organisation')
+                        ELSE COALESCE((SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))))
+                    END AS RecipientName
                 FROM [dbo].[CommissionProfiles] cp
-                LEFT JOIN [dbo].[PWords] p ON cp.RecipientID = p.ID
                 WHERE cp.ProfileID = @ProfileID";
 
             try
@@ -145,10 +153,14 @@ namespace HeroHubRest.Services
         {
             var response = new ServiceResponse<CommissionProfileDto>();
             const string sql = @"
-                SELECT cp.*, p.PName AS RecipientName
+                SELECT cp.*,
+                    CASE 
+                        WHEN cp.RecipientType IN ('Branch', 'PartnerBranch', 'Partner Branch') THEN COALESCE((SELECT BranchName FROM dbo.PartnerBranches WHERE CAST(BranchID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT pb.BranchName FROM dbo.PartnerBranches pb INNER JOIN dbo.PWords pw ON pw.PartnerBranchID = CAST(pb.BranchID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(cp.RecipientID))), (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), 'Partner Branch')
+                        WHEN cp.RecipientType IN ('Organisation', 'PartnerOrganisation', 'Partner Organisation') THEN COALESCE((SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT po.OrgName FROM dbo.PartnerOrganisations po INNER JOIN dbo.PWords pw ON pw.PartnerOrganisationID = CAST(po.OrganisationID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(cp.RecipientID))), (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), 'Partner Organisation')
+                        ELSE COALESCE((SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(cp.RecipientID))), (SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = RTRIM(LTRIM(cp.RecipientID))))
+                    END AS RecipientName
                 FROM [dbo].[CommissionProfiles] cp
-                LEFT JOIN [dbo].[PWords] p ON cp.RecipientID = p.ID
-                WHERE cp.RecipientID = @RecipientID";
+                WHERE RTRIM(LTRIM(cp.RecipientID)) = RTRIM(LTRIM(@RecipientID))";
 
             try
             {
@@ -186,6 +198,17 @@ namespace HeroHubRest.Services
                 {
                     try
                     {
+                        // Prevent individual profile if recipient belongs to a partner organization/branch
+                        if (profileDto.RecipientType == "Dealer" || profileDto.RecipientType == "Consultant" || profileDto.RecipientType == "DealerAndConsultant")
+                        {
+                            const string partnerCheckSql = "SELECT PartnerOrganisationID, PartnerBranchID FROM [dbo].[PWords] WHERE ID = @ID";
+                            var userPartner = await conn.QueryFirstOrDefaultAsync<dynamic>(partnerCheckSql, new { ID = profileDto.RecipientID }, trans);
+                            if (userPartner != null && (!string.IsNullOrEmpty(userPartner.PartnerOrganisationID?.ToString()) || !string.IsNullOrEmpty(userPartner.PartnerBranchID?.ToString())))
+                            {
+                                throw new Exception("This user belongs to a Partner Organisation/Branch. Individual commission profiles are disabled for partner-associated users to prevent double commissions. Please configure commission rules at the Partner Organisation or Partner Branch level.");
+                            }
+                        }
+
                         // Check if a profile already exists for this recipient
                         const string checkSql = "SELECT ProfileID FROM [dbo].[CommissionProfiles] WHERE RecipientID = @RecipientID";
                         var existingId = await conn.QueryFirstOrDefaultAsync<int?>(checkSql, new { RecipientID = profileDto.RecipientID }, trans);
@@ -233,6 +256,17 @@ namespace HeroHubRest.Services
                 {
                     try
                     {
+                        // Prevent individual profile if recipient belongs to a partner organization/branch
+                        if (profileDto.RecipientType == "Dealer" || profileDto.RecipientType == "Consultant" || profileDto.RecipientType == "DealerAndConsultant")
+                        {
+                            const string partnerCheckSql = "SELECT PartnerOrganisationID, PartnerBranchID FROM [dbo].[PWords] WHERE ID = @ID";
+                            var userPartner = await conn.QueryFirstOrDefaultAsync<dynamic>(partnerCheckSql, new { ID = profileDto.RecipientID }, trans);
+                            if (userPartner != null && (!string.IsNullOrEmpty(userPartner.PartnerOrganisationID?.ToString()) || !string.IsNullOrEmpty(userPartner.PartnerBranchID?.ToString())))
+                            {
+                                throw new Exception("This user belongs to a Partner Organisation/Branch. Individual commission profiles are disabled for partner-associated users to prevent double commissions. Please configure commission rules at the Partner Organisation or Partner Branch level.");
+                            }
+                        }
+
                         const string updateProfileSql = @"
                             UPDATE [dbo].[CommissionProfiles]
                             SET RecipientType = @RecipientType,
@@ -397,10 +431,11 @@ namespace HeroHubRest.Services
                     string? consultantUserId = null;
                     string? consultantName = null;
                     string? dealerName = null;
+                    dynamic? parentDealerObj = null;
 
                     // Fetch submitter user profile
                     const string userSql = @"
-                        SELECT ID, PName, Role, DealerID, ConsultentID
+                        SELECT ID, PName, Role, DealerID, ConsultentID, PartnerOrganisationID, PartnerBranchID
                         FROM [dbo].[PWords]
                         WHERE CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) = @DealerCode";
                     
@@ -419,30 +454,30 @@ namespace HeroHubRest.Services
 
                             // Find Parent Dealer
                             const string parentSql = @"
-                                SELECT TOP 1 parent.ID, parent.PName
+                                SELECT TOP 1 parent.ID, parent.PName, parent.PartnerOrganisationID, parent.PartnerBranchID
                                 FROM dbo.PWords child
                                 INNER JOIN dbo.UserHierarchy uh ON child.ID = uh.ChildID
                                 INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
                                 WHERE child.ID = @ChildID AND parent.Role = 'Dealer'";
 
-                            var parentDealer = await conn.QueryFirstOrDefaultAsync<dynamic>(parentSql, new { ChildID = submitterId });
-                            if (parentDealer != null)
+                            parentDealerObj = await conn.QueryFirstOrDefaultAsync<dynamic>(parentSql, new { ChildID = submitterId });
+                            if (parentDealerObj != null)
                             {
-                                dealerUserId = (string)parentDealer.ID;
-                                dealerName = (string)parentDealer.PName;
+                                dealerUserId = (string)parentDealerObj.ID;
+                                dealerName = (string)parentDealerObj.PName;
                             }
                             else
                             {
                                 // Fallback: find Dealer by matching DealerID
                                 const string fallbackDealerSql = @"
-                                    SELECT TOP 1 ID, PName 
+                                    SELECT TOP 1 ID, PName, PartnerOrganisationID, PartnerBranchID 
                                     FROM dbo.PWords 
                                     WHERE DealerID = @DealerID AND Role = 'Dealer'";
-                                var fallbackDealer = await conn.QueryFirstOrDefaultAsync<dynamic>(fallbackDealerSql, new { DealerID = (string)submitter.DealerID });
-                                if (fallbackDealer != null)
+                                parentDealerObj = await conn.QueryFirstOrDefaultAsync<dynamic>(fallbackDealerSql, new { DealerID = (string)submitter.DealerID });
+                                if (parentDealerObj != null)
                                 {
-                                    dealerUserId = (string)fallbackDealer.ID;
-                                    dealerName = (string)fallbackDealer.PName;
+                                    dealerUserId = (string)parentDealerObj.ID;
+                                    dealerName = (string)parentDealerObj.PName;
                                 }
                             }
                         }
@@ -462,23 +497,87 @@ namespace HeroHubRest.Services
                     // 3. Process Tier Payouts
                     List<CommissionLedgerDto> tempLedgers = new List<CommissionLedgerDto>();
 
-                    // Load parent Dealer profile only
-                    CommissionProfileDto? dealerProfile = dealerUserId != null ? (await GetProfileByRecipientIdAsync(dealerUserId)).Data : null;
+                    // Resolve Partner/Dealer Profile Fallback
+                    CommissionProfileDto? activeProfile = null;
+                    string resolvedRecipientId = "";
+                    string resolvedRecipientName = "";
+                    string resolvedRecipientType = "";
 
-                    if (dealerProfile != null && dealerProfile.IsActive)
+                    string? branchId = submitter != null ? submitter.PartnerBranchID?.ToString() : null;
+                    string? orgId = submitter != null ? submitter.PartnerOrganisationID?.ToString() : null;
+                    if (parentDealerObj != null)
                     {
-                        // 1. Dealer Rules: where ConsultantID is null or empty
-                        var dealerRules = dealerProfile.Rules.Where(r => string.IsNullOrEmpty(r.ConsultantID) && r.IsActive).ToList();
-                        if (dealerRules.Any())
+                        if (string.IsNullOrEmpty(branchId)) branchId = parentDealerObj.PartnerBranchID?.ToString();
+                        if (string.IsNullOrEmpty(orgId)) orgId = parentDealerObj.PartnerOrganisationID?.ToString();
+                    }
+
+                    // 3.1 Partner Branch Profile
+                    if (!string.IsNullOrEmpty(branchId))
+                    {
+                        var pRes = await GetProfileByRecipientIdAsync(branchId);
+                        if (pRes.Success && pRes.Data != null && pRes.Data.IsActive && pRes.Data.RecipientType.Equals("Branch", StringComparison.OrdinalIgnoreCase))
                         {
-                            var ledger = CalculateSinglePayout(applicationId, dealerUserId!, dealerName ?? "Dealer Store", "Dealer", period, dealValue, hasGoods, goodsAmount, dealerRules);
-                            tempLedgers.Add(ledger);
+                            activeProfile = pRes.Data;
+                            resolvedRecipientId = branchId;
+                            resolvedRecipientName = activeProfile.RecipientName;
+                            resolvedRecipientType = "Branch";
+                        }
+                    }
+
+                    // 3.2 Partner Organisation Profile
+                    if (activeProfile == null && !string.IsNullOrEmpty(orgId))
+                    {
+                        var pRes = await GetProfileByRecipientIdAsync(orgId);
+                        if (pRes.Success && pRes.Data != null && pRes.Data.IsActive && pRes.Data.RecipientType.Equals("Organisation", StringComparison.OrdinalIgnoreCase))
+                        {
+                            activeProfile = pRes.Data;
+                            resolvedRecipientId = orgId;
+                            resolvedRecipientName = activeProfile.RecipientName;
+                            resolvedRecipientType = "Organisation";
+                        }
+                    }
+
+                    // 3.3 Independent Dealer Profile (Only if they do not belong to any partner)
+                    bool isPartnerAssociated = !string.IsNullOrEmpty(branchId) || !string.IsNullOrEmpty(orgId);
+                    if (activeProfile == null && !isPartnerAssociated && dealerUserId != null)
+                    {
+                        var pRes = await GetProfileByRecipientIdAsync(dealerUserId);
+                        if (pRes.Success && pRes.Data != null && pRes.Data.IsActive)
+                        {
+                            activeProfile = pRes.Data;
+                            resolvedRecipientId = dealerUserId;
+                            resolvedRecipientName = dealerName ?? "Dealer Store";
+                            resolvedRecipientType = "Dealer";
+                        }
+                    }
+
+                    if (activeProfile != null)
+                    {
+                        string recType = activeProfile.RecipientType; // "Dealer", "Consultant", "DealerAndConsultant", "Branch", "Organisation"
+                        bool runBaseRules = recType.Equals("Dealer", StringComparison.OrdinalIgnoreCase) || 
+                                            recType.Equals("Branch", StringComparison.OrdinalIgnoreCase) || 
+                                            recType.Equals("Organisation", StringComparison.OrdinalIgnoreCase) || 
+                                            recType.Equals("DealerAndConsultant", StringComparison.OrdinalIgnoreCase);
+                        
+                        bool runConsultantRules = recType.Equals("Consultant", StringComparison.OrdinalIgnoreCase) || 
+                                                  recType.Equals("DealerAndConsultant", StringComparison.OrdinalIgnoreCase) ||
+                                                  (activeProfile.Rules.Any(r => !string.IsNullOrEmpty(r.ConsultantID)) && consultantUserId != null);
+
+                        // A. Base / Dealer / Partner Rules (where ConsultantID is null or empty)
+                        if (runBaseRules)
+                        {
+                            var baseRules = activeProfile.Rules.Where(r => string.IsNullOrEmpty(r.ConsultantID) && r.IsActive).ToList();
+                            if (baseRules.Any())
+                            {
+                                var ledger = CalculateSinglePayout(applicationId, resolvedRecipientId, resolvedRecipientName, resolvedRecipientType, period, dealValue, hasGoods, goodsAmount, baseRules);
+                                tempLedgers.Add(ledger);
+                            }
                         }
 
-                        // 2. Consultant Rules: where ConsultantID matches consultantUserId
-                        if (consultantUserId != null)
+                        // B. Consultant Rules (where ConsultantID matches consultantUserId)
+                        if (runConsultantRules && consultantUserId != null)
                         {
-                            var consultantRules = dealerProfile.Rules.Where(r => r.ConsultantID == consultantUserId && r.IsActive).ToList();
+                            var consultantRules = activeProfile.Rules.Where(r => r.ConsultantID == consultantUserId && r.IsActive).ToList();
                             if (consultantRules.Any())
                             {
                                 var ledger = CalculateSinglePayout(applicationId, consultantUserId, consultantName ?? "Consultant", "Consultant", period, dealValue, hasGoods, goodsAmount, consultantRules);
@@ -631,7 +730,15 @@ namespace HeroHubRest.Services
                     }
 
                     // 2. Fetch all active commission profiles
-                    const string getProfilesSql = "SELECT * FROM [dbo].[CommissionProfiles] WHERE IsActive = 1";
+                    const string getProfilesSql = @"
+                        SELECT cp.*,
+                            CASE 
+                                WHEN cp.RecipientType IN ('Branch', 'PartnerBranch', 'Partner Branch') THEN COALESCE((SELECT BranchName FROM dbo.PartnerBranches WHERE CAST(BranchID AS VARCHAR(50)) = TRIM(cp.RecipientID)), (SELECT pb.BranchName FROM dbo.PartnerBranches pb INNER JOIN dbo.PWords pw ON pw.PartnerBranchID = CAST(pb.BranchID AS VARCHAR(50)) WHERE pw.ID = TRIM(cp.RecipientID)), (SELECT PName FROM dbo.PWords WHERE TRIM(ID) = TRIM(cp.RecipientID)), 'Partner Branch')
+                                WHEN cp.RecipientType IN ('Organisation', 'PartnerOrganisation', 'Partner Organisation') THEN COALESCE((SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = TRIM(cp.RecipientID)), (SELECT po.OrgName FROM dbo.PartnerOrganisations po INNER JOIN dbo.PWords pw ON pw.PartnerOrganisationID = CAST(po.OrganisationID AS VARCHAR(50)) WHERE pw.ID = TRIM(cp.RecipientID)), (SELECT PName FROM dbo.PWords WHERE TRIM(ID) = TRIM(cp.RecipientID)), 'Partner Organisation')
+                                ELSE COALESCE((SELECT PName FROM dbo.PWords WHERE TRIM(ID) = TRIM(cp.RecipientID)), (SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = TRIM(cp.RecipientID)))
+                            END AS RecipientName
+                        FROM [dbo].[CommissionProfiles] cp 
+                        WHERE cp.IsActive = 1";
                     var activeProfiles = (await conn.QueryAsync<CommissionProfileDto>(getProfilesSql)).ToList();
 
                     // Load rules for each active profile
@@ -641,7 +748,7 @@ namespace HeroHubRest.Services
                     }
 
                     // Mapping profiles by RecipientID
-                    var profileMap = activeProfiles.ToDictionary(p => p.RecipientID, p => p);
+                    var profileMap = activeProfiles.ToDictionary(p => p.RecipientID.Trim(), p => p);
 
                     // 3. Clear any existing finalized or non-finalized ledger rows for this period
                     const string deleteOldPeriodLedger = "DELETE FROM [dbo].[CommissionLedger] WHERE Period = @Period";
@@ -650,9 +757,11 @@ namespace HeroHubRest.Services
                     // List to store compiled ledger rows
                     var finalizedLedger = new List<CommissionLedgerDto>();
 
-                    // 4. Map deals to parent Dealers and compile
-                    var dealerDeals = new Dictionary<string, List<dynamic>>(); // DealerUserID -> list of deals
-                    var recipientNames = new Dictionary<string, string>(); // UserID -> Name
+                    // 4. Map deals to resolved recipients and compile
+                    var recipientDeals = new Dictionary<string, List<dynamic>>(); // RecipientID -> list of deals
+                    var recipientProfiles = new Dictionary<string, CommissionProfileDto>(); // RecipientID -> Profile
+                    var recipientNames = new Dictionary<string, string>(); // RecipientID -> Name
+                    var recipientTypes = new Dictionary<string, string>(); // RecipientID -> Type
 
                     foreach (var deal in approvedDeals)
                     {
@@ -660,7 +769,7 @@ namespace HeroHubRest.Services
 
                         // Lookup submitter in PWords
                         const string userSql = @"
-                            SELECT ID, PName, Role, DealerID, ConsultentID
+                            SELECT ID, PName, Role, DealerID, ConsultentID, PartnerOrganisationID, PartnerBranchID
                             FROM [dbo].[PWords]
                             WHERE CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) = @DealerCode";
 
@@ -673,34 +782,35 @@ namespace HeroHubRest.Services
 
                         string? dealerUserId = null;
                         string? dealerStoreName = null;
+                        dynamic? parentDealerObj = null;
 
                         if (role.Equals("Consultant", StringComparison.OrdinalIgnoreCase))
                         {
                             // Find Parent Dealer
                             const string parentSql = @"
-                                SELECT TOP 1 parent.ID, parent.PName
+                                SELECT TOP 1 parent.ID, parent.PName, parent.PartnerOrganisationID, parent.PartnerBranchID
                                 FROM dbo.PWords child
                                 INNER JOIN dbo.UserHierarchy uh ON child.ID = uh.ChildID
                                 INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
                                 WHERE child.ID = @ChildID AND parent.Role = 'Dealer'";
 
-                            var parentDealer = await conn.QueryFirstOrDefaultAsync<dynamic>(parentSql, new { ChildID = submitterId });
-                            if (parentDealer != null)
+                            parentDealerObj = await conn.QueryFirstOrDefaultAsync<dynamic>(parentSql, new { ChildID = submitterId });
+                            if (parentDealerObj != null)
                             {
-                                dealerUserId = (string)parentDealer.ID;
-                                dealerStoreName = (string)parentDealer.PName;
+                                dealerUserId = (string)parentDealerObj.ID;
+                                dealerStoreName = (string)parentDealerObj.PName;
                             }
                             else
                             {
                                 const string fallbackDealerSql = @"
-                                    SELECT TOP 1 ID, PName 
+                                    SELECT TOP 1 ID, PName, PartnerOrganisationID, PartnerBranchID 
                                     FROM dbo.PWords 
                                     WHERE DealerID = @DealerID AND Role = 'Dealer'";
-                                var fallbackDealer = await conn.QueryFirstOrDefaultAsync<dynamic>(fallbackDealerSql, new { DealerID = (string)submitter.DealerID });
-                                if (fallbackDealer != null)
+                                parentDealerObj = await conn.QueryFirstOrDefaultAsync<dynamic>(fallbackDealerSql, new { DealerID = (string)submitter.DealerID });
+                                if (parentDealerObj != null)
                                 {
-                                    dealerUserId = (string)fallbackDealer.ID;
-                                    dealerStoreName = (string)fallbackDealer.PName;
+                                    dealerUserId = (string)parentDealerObj.ID;
+                                    dealerStoreName = (string)parentDealerObj.PName;
                                 }
                             }
                         }
@@ -710,58 +820,129 @@ namespace HeroHubRest.Services
                             dealerStoreName = submitterName;
                         }
 
-                        if (dealerUserId != null)
+                        if (dealerUserId == null) continue;
+
+                        // Map submitter/dealer to potential partner settings
+                        string? branchId = submitter.PartnerBranchID?.ToString();
+                        string? orgId = submitter.PartnerOrganisationID?.ToString();
+                        if (parentDealerObj != null)
                         {
-                            recipientNames[submitterId] = submitterName;
-                            recipientNames[dealerUserId] = dealerStoreName ?? "Dealer Store";
-
-                            deal.SubmitterID = submitterId;
-                            deal.SubmitterName = submitterName;
-                            deal.SubmitterRole = role;
-                            deal.ParentDealerID = dealerUserId;
-                            deal.ParentDealerName = dealerStoreName ?? "Dealer Store";
-
-                            if (!dealerDeals.ContainsKey(dealerUserId))
-                            {
-                                dealerDeals[dealerUserId] = new List<dynamic>();
-                            }
-                            dealerDeals[dealerUserId].Add(deal);
+                            if (string.IsNullOrEmpty(branchId)) branchId = parentDealerObj.PartnerBranchID?.ToString();
+                            if (string.IsNullOrEmpty(orgId)) orgId = parentDealerObj.PartnerOrganisationID?.ToString();
                         }
+
+                        // Resolve profile fallback: Branch -> Organisation -> Dealer
+                        CommissionProfileDto? resolvedProfile = null;
+                        string resolvedRecipientId = "";
+                        string resolvedRecipientName = "";
+                        string resolvedRecipientType = "";
+
+                        // 1. Partner Branch Profile
+                        if (!string.IsNullOrEmpty(branchId) && profileMap.ContainsKey(branchId.Trim()) && (profileMap[branchId.Trim()].RecipientType.Equals("Branch", StringComparison.OrdinalIgnoreCase) || profileMap[branchId.Trim()].RecipientType.Equals("PartnerBranch", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            resolvedProfile = profileMap[branchId.Trim()];
+                            resolvedRecipientId = branchId.Trim();
+                            resolvedRecipientType = "Branch";
+                            var bName = await conn.QueryFirstOrDefaultAsync<string>(@"
+                                SELECT COALESCE(
+                                    (SELECT BranchName FROM dbo.PartnerBranches WHERE CAST(BranchID AS VARCHAR(50)) = RTRIM(LTRIM(@ID))),
+                                    (SELECT pb.BranchName FROM dbo.PartnerBranches pb INNER JOIN dbo.PWords pw ON pw.PartnerBranchID = CAST(pb.BranchID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(@ID))),
+                                    (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(@ID)))
+                                )", new { ID = resolvedRecipientId });
+                            resolvedRecipientName = !string.IsNullOrWhiteSpace(bName) ? bName : (!string.IsNullOrWhiteSpace(resolvedProfile.RecipientName) ? resolvedProfile.RecipientName : "Partner Branch");
+                        }
+                        // 2. Partner Organisation Profile
+                        else if (!string.IsNullOrEmpty(orgId) && profileMap.ContainsKey(orgId.Trim()) && (profileMap[orgId.Trim()].RecipientType.Equals("Organisation", StringComparison.OrdinalIgnoreCase) || profileMap[orgId.Trim()].RecipientType.Equals("PartnerOrganisation", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            resolvedProfile = profileMap[orgId.Trim()];
+                            resolvedRecipientId = orgId.Trim();
+                            resolvedRecipientType = "Organisation";
+                            var oName = await conn.QueryFirstOrDefaultAsync<string>(@"
+                                SELECT COALESCE(
+                                    (SELECT OrgName FROM dbo.PartnerOrganisations WHERE CAST(OrganisationID AS VARCHAR(50)) = RTRIM(LTRIM(@ID))),
+                                    (SELECT po.OrgName FROM dbo.PartnerOrganisations po INNER JOIN dbo.PWords pw ON pw.PartnerOrganisationID = CAST(po.OrganisationID AS VARCHAR(50)) WHERE pw.ID = RTRIM(LTRIM(@ID))),
+                                    (SELECT PName FROM dbo.PWords WHERE RTRIM(LTRIM(ID)) = RTRIM(LTRIM(@ID)))
+                                )", new { ID = resolvedRecipientId });
+                            resolvedRecipientName = !string.IsNullOrWhiteSpace(oName) ? oName : (!string.IsNullOrWhiteSpace(resolvedProfile.RecipientName) ? resolvedProfile.RecipientName : "Partner Organisation");
+                        }
+                        // 3. Independent Dealer Profile (Only if they do not belong to any partner)
+                        else if (string.IsNullOrEmpty(branchId) && string.IsNullOrEmpty(orgId) && profileMap.ContainsKey(dealerUserId.Trim()))
+                        {
+                            resolvedProfile = profileMap[dealerUserId.Trim()];
+                            resolvedRecipientId = dealerUserId.Trim();
+                            resolvedRecipientName = dealerStoreName ?? "Dealer Store";
+                            resolvedRecipientType = "Dealer";
+                        }
+
+                        // If no profile found, skip this deal!
+                        if (resolvedProfile == null) continue;
+
+                        recipientNames[submitterId] = submitterName;
+                        recipientNames[resolvedRecipientId] = resolvedRecipientName;
+                        recipientTypes[resolvedRecipientId] = resolvedRecipientType;
+                        recipientProfiles[resolvedRecipientId] = resolvedProfile;
+
+                        deal.SubmitterID = submitterId;
+                        deal.SubmitterName = submitterName;
+                        deal.SubmitterRole = role;
+                        deal.ParentDealerID = dealerUserId;
+                        deal.ParentDealerName = dealerStoreName ?? "Dealer Store";
+
+                        if (!recipientDeals.ContainsKey(resolvedRecipientId))
+                        {
+                            recipientDeals[resolvedRecipientId] = new List<dynamic>();
+                        }
+                        recipientDeals[resolvedRecipientId].Add(deal);
                     }
 
-                    // 5. Process rules and compile ledgers for each dealer group
-                    foreach (var pair in dealerDeals)
+                    // 5. Process rules and compile ledgers for each recipient group
+                    foreach (var pair in recipientDeals)
                     {
-                        string dealerId = pair.Key;
+                        string recId = pair.Key;
                         var deals = pair.Value;
+                        var profile = recipientProfiles[recId];
+                        string recType = recipientTypes[recId];
+                        string recName = recipientNames[recId];
 
-                        if (!profileMap.ContainsKey(dealerId)) continue;
-                        var profile = profileMap[dealerId];
+                        bool runBaseRules = recType.Equals("Dealer", StringComparison.OrdinalIgnoreCase) || 
+                                            recType.Equals("Branch", StringComparison.OrdinalIgnoreCase) || 
+                                            recType.Equals("Organisation", StringComparison.OrdinalIgnoreCase) || 
+                                            recType.Equals("DealerAndConsultant", StringComparison.OrdinalIgnoreCase);
+                        
+                        bool runConsultantRules = recType.Equals("Consultant", StringComparison.OrdinalIgnoreCase) || 
+                                                  recType.Equals("DealerAndConsultant", StringComparison.OrdinalIgnoreCase) ||
+                                                  profile.Rules.Any(r => !string.IsNullOrEmpty(r.ConsultantID));
 
-                        // A. Dealer Payouts (where ConsultantID is null or empty)
-                        var dealerRules = profile.Rules.Where(r => string.IsNullOrEmpty(r.ConsultantID) && r.IsActive).ToList();
-                        if (dealerRules.Any())
+                        // A. Base / Dealer / Partner Payouts (where ConsultantID is null or empty)
+                        if (runBaseRules)
                         {
-                            var dealerLedgers = ProcessRulesForRecipient(deals, dealerRules, dealerId, recipientNames[dealerId], "Dealer", period);
-                            finalizedLedger.AddRange(dealerLedgers);
+                            var baseRules = profile.Rules.Where(r => string.IsNullOrEmpty(r.ConsultantID) && r.IsActive).ToList();
+                            if (baseRules.Any())
+                            {
+                                var baseLedgers = ProcessRulesForRecipient(deals, baseRules, recId, recName, recType, period);
+                                finalizedLedger.AddRange(baseLedgers);
+                            }
                         }
 
-                        // B. Consultant Payouts (where ConsultantID is configured under this dealer)
-                        var consultantRulesGrouped = profile.Rules
-                            .Where(r => !string.IsNullOrEmpty(r.ConsultantID) && r.IsActive)
-                            .GroupBy(r => r.ConsultantID!)
-                            .ToDictionary(g => g.Key, g => g.ToList());
-
-                        foreach (var consultantGroup in consultantRulesGrouped)
+                        // B. Consultant Payouts (where ConsultantID is configured under this profile)
+                        if (runConsultantRules)
                         {
-                            string consultantId = consultantGroup.Key;
-                            var consRules = consultantGroup.Value;
+                            var consultantRulesGrouped = profile.Rules
+                                .Where(r => !string.IsNullOrEmpty(r.ConsultantID) && r.IsActive)
+                                .GroupBy(r => r.ConsultantID!)
+                                .ToDictionary(g => g.Key, g => g.ToList());
 
-                            var consDeals = deals.Where(d => (string)d.SubmitterID == consultantId).ToList();
-                            if (consDeals.Any())
+                            foreach (var consultantGroup in consultantRulesGrouped)
                             {
-                                var consultantLedgers = ProcessRulesForRecipient(consDeals, consRules, consultantId, recipientNames[consultantId], "Consultant", period);
-                                finalizedLedger.AddRange(consultantLedgers);
+                                string consultantId = consultantGroup.Key;
+                                var consRules = consultantGroup.Value;
+
+                                var consDeals = deals.Where(d => (string)d.SubmitterID == consultantId).ToList();
+                                if (consDeals.Any())
+                                {
+                                    var consultantLedgers = ProcessRulesForRecipient(consDeals, consRules, consultantId, recipientNames[consultantId], "Consultant", period);
+                                    finalizedLedger.AddRange(consultantLedgers);
+                                }
                             }
                         }
                     }
@@ -979,12 +1160,47 @@ namespace HeroHubRest.Services
             {
                 using (IDbConnection conn = new SqlConnection(_db.ConnectionString()))
                 {
-                    string sql = "SELECT * FROM [dbo].[CommissionLedger] WHERE Period = @Period";
+                    string sql = @"
+                        SELECT 
+                            l.LedgerID,
+                            l.ApplicationID,
+                            l.RecipientID,
+                            l.RecipientType,
+                            l.Period,
+                            l.DealTotalValue,
+                            l.HasGoods,
+                            l.GoodsAmount,
+                            l.RuleApplied,
+                            l.CalculatedPayout,
+                            l.BonusPayout,
+                            l.TotalPaid,
+                            l.IsFinalized,
+                            l.CalculatedAt,
+                            l.FinalizedAt,
+                            COALESCE(
+                                NULLIF(NULLIF(RTRIM(LTRIM(l.RecipientName)), 'Partner Organisation'), ''),
+                                po.OrgName,
+                                po2.OrgName,
+                                pb.BranchName,
+                                pb2.BranchName,
+                                pw.PName,
+                                CONCAT(l.RecipientType, ' (', RTRIM(LTRIM(l.RecipientID)), ')')
+                            ) AS RecipientName
+                        FROM [dbo].[CommissionLedger] l
+                        LEFT JOIN dbo.PartnerOrganisations po ON (l.RecipientType IN ('Organisation', 'Partner Organisation', 'PartnerOrganisation') AND RTRIM(LTRIM(l.RecipientID)) = CAST(po.OrganisationID AS VARCHAR(50)))
+                        LEFT JOIN dbo.PWords pwOrg ON (l.RecipientType IN ('Organisation', 'Partner Organisation', 'PartnerOrganisation') AND RTRIM(LTRIM(l.RecipientID)) = pwOrg.ID)
+                        LEFT JOIN dbo.PartnerOrganisations po2 ON (l.RecipientType IN ('Organisation', 'Partner Organisation', 'PartnerOrganisation') AND pwOrg.PartnerOrganisationID = CAST(po2.OrganisationID AS VARCHAR(50)))
+                        LEFT JOIN dbo.PartnerBranches pb ON (l.RecipientType IN ('Branch', 'PartnerBranch', 'Partner Branch') AND RTRIM(LTRIM(l.RecipientID)) = CAST(pb.BranchID AS VARCHAR(50)))
+                        LEFT JOIN dbo.PWords pwBranch ON (l.RecipientType IN ('Branch', 'PartnerBranch', 'Partner Branch') AND RTRIM(LTRIM(l.RecipientID)) = pwBranch.ID)
+                        LEFT JOIN dbo.PartnerBranches pb2 ON (l.RecipientType IN ('Branch', 'PartnerBranch', 'Partner Branch') AND pwBranch.PartnerBranchID = CAST(pb2.BranchID AS VARCHAR(50)))
+                        LEFT JOIN dbo.PWords pw ON (l.RecipientType IN ('Rep', 'Consultant', 'Dealer', 'User') AND RTRIM(LTRIM(l.RecipientID)) = pw.ID)
+                        WHERE RTRIM(LTRIM(l.Period)) = RTRIM(LTRIM(@Period))";
+
                     if (!string.IsNullOrEmpty(recipientId))
                     {
-                        sql += " AND RecipientID = @RecipientID";
+                        sql += " AND RTRIM(LTRIM(l.RecipientID)) = RTRIM(LTRIM(@RecipientID))";
                     }
-                    sql += " ORDER BY RecipientName, ApplicationID";
+                    sql += " ORDER BY RecipientName, l.ApplicationID";
 
                     var data = await conn.QueryAsync<CommissionLedgerDto>(sql, new { Period = period, RecipientID = recipientId });
                     response.Data = data;
@@ -1010,6 +1226,44 @@ namespace HeroHubRest.Services
                 // Retrieve Ledger details
                 var ledgerData = (await GetLedgerAsync(period)).Data?.ToList() ?? new List<CommissionLedgerDto>();
 
+                // Build fallback map for any missing/generic names
+                using (IDbConnection conn = new SqlConnection(_db.ConnectionString()))
+                {
+                    var orgs = (await conn.QueryAsync<dynamic>("SELECT OrganisationID, OrgName FROM dbo.PartnerOrganisations")).ToDictionary(x => ((int)x.OrganisationID).ToString(), x => (string)x.OrgName);
+                    var branches = (await conn.QueryAsync<dynamic>("SELECT BranchID, BranchName FROM dbo.PartnerBranches")).ToDictionary(x => ((int)x.BranchID).ToString(), x => (string)x.BranchName);
+                    var pwords = (await conn.QueryAsync<dynamic>("SELECT ID, PName FROM dbo.PWords")).ToDictionary(x => (string)x.ID, x => (string)x.PName);
+
+                    foreach (var l in ledgerData)
+                    {
+                        string recIdTrim = (l.RecipientID ?? "").Trim();
+                        bool isGenericName = string.IsNullOrWhiteSpace(l.RecipientName) 
+                            || l.RecipientName.Equals("Partner Organisation", StringComparison.OrdinalIgnoreCase) 
+                            || l.RecipientName.Equals("Partner Branch", StringComparison.OrdinalIgnoreCase)
+                            || l.RecipientName.Equals("Organisation", StringComparison.OrdinalIgnoreCase)
+                            || l.RecipientName.Equals("Branch", StringComparison.OrdinalIgnoreCase);
+
+                        if (isGenericName)
+                        {
+                            if ((l.RecipientType.Equals("Organisation", StringComparison.OrdinalIgnoreCase) || l.RecipientType.Equals("PartnerOrganisation", StringComparison.OrdinalIgnoreCase) || l.RecipientType.Equals("Partner Organisation", StringComparison.OrdinalIgnoreCase)) && orgs.ContainsKey(recIdTrim))
+                            {
+                                l.RecipientName = orgs[recIdTrim];
+                            }
+                            else if ((l.RecipientType.Equals("Branch", StringComparison.OrdinalIgnoreCase) || l.RecipientType.Equals("PartnerBranch", StringComparison.OrdinalIgnoreCase) || l.RecipientType.Equals("Partner Branch", StringComparison.OrdinalIgnoreCase)) && branches.ContainsKey(recIdTrim))
+                            {
+                                l.RecipientName = branches[recIdTrim];
+                            }
+                            else if (pwords.ContainsKey(recIdTrim))
+                            {
+                                l.RecipientName = pwords[recIdTrim];
+                            }
+                            else
+                            {
+                                l.RecipientName = $"{l.RecipientType} ({l.RecipientID})";
+                            }
+                        }
+                    }
+                }
+
                 // ==================== TAB 1: SUMMARY ====================
                 var wsSummary = workbook.Worksheets.Add("Summary");
                 
@@ -1034,7 +1288,11 @@ namespace HeroHubRest.Services
 
                 // Compile summary calculations
                 var summaryRows = ledgerData
-                    .GroupBy(l => new { l.RecipientID, l.RecipientName, l.RecipientType })
+                    .GroupBy(l => new { 
+                        RecipientID = (l.RecipientID ?? "").Trim(), 
+                        RecipientName = string.IsNullOrWhiteSpace(l.RecipientName) || l.RecipientName == "Partner Organisation" || l.RecipientName == "Partner Branch" ? $"{l.RecipientType} ({l.RecipientID})" : l.RecipientName, 
+                        l.RecipientType 
+                    })
                     .Select(g => new
                     {
                         g.Key.RecipientType,

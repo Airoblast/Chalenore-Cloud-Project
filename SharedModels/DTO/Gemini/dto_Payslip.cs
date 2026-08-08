@@ -15,6 +15,7 @@ namespace SharedModels.DTO.Gemini
             public string message { get; set; }
             public string human_explanation { get; set; }
             public bool is_correct_document_type { get; set; }
+            public string document_quality { get; set; }
         }
 
         public class Checks_Payslip

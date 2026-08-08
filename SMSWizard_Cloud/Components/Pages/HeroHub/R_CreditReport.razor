@@ -237,43 +237,11 @@
 
                
                     @* --- 1. IDENTITY DETAILS --- *@
-                    @if (definiteMatch == null)
+                    @if (definiteMatch != null)
                     {
                         <div class="mb-8 p-0 sm:p-4 border border-gray-100 rounded-xl">
                             <h2 class="text-xl font-bold p-3 mb-4 text-white bg-blue-700 rounded-lg shadow-md flex items-center gap-2">
-                                <span>👤</span> Definite Match / Search Criteria
-                            </h2>
-                            <div class="overflow-x-auto">
-                                <table class="min-w-full divide-y divide-gray-200">
-                                    <thead class="bg-gray-50">
-                                        <tr>
-                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">ID/Passport No.</th>
-                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
-                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Surname</th>
-                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Identification Status</th>
-                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Deceased Date</th>
-                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Country</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="bg-white divide-y divide-gray-200">
-                                        <tr>
-                                            <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-900">@definiteMatch.ID_NUMBER</td>
-                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.NAME</td>
-                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.SURNAME</td>
-                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.STATUS</td>
-                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@FormatDate(definiteMatch.DECEASED_DATE, "yyyy-MM-dd")</td>
-                                        <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatch.COUNTRY_CODE</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    }
-                else
-                    {
-                        <div class="mb-8 p-0 sm:p-4 border border-gray-100 rounded-xl">
-                            <h2 class="text-xl font-bold p-3 mb-4 text-white bg-blue-700 rounded-lg shadow-md flex items-center gap-2">
-                                <span>👤</span> Definite Match / Search Criteria
+                                <span>👤</span> Definite Match
                             </h2>
                             <div class="overflow-x-auto">
                                 <table class="min-w-full divide-y divide-gray-200">
@@ -301,6 +269,36 @@
                             </div>
                         </div>
                     }
+                    else if (definiteMatchOld != null)
+                    {
+                        <div class="mb-8 p-0 sm:p-4 border border-gray-100 rounded-xl">
+                            <h2 class="text-xl font-bold p-3 mb-4 text-white bg-blue-700 rounded-lg shadow-md flex items-center gap-2">
+                                <span>🔍</span> Search Criteria
+                            </h2>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-gray-200">
+                                    <thead class="bg-gray-50">
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">ID/Passport No.</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Surname</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Gender</th>
+                                            <th class="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Date of Birth</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="bg-white divide-y divide-gray-200">
+                                        <tr>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm font-bold text-gray-900">@definiteMatchOld.CRIT_IDNUMBER</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatchOld.CRIT_NAME</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatchOld.CRIT_SURNAME</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@definiteMatchOld.GENDER</td>
+                                            <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">@FormatDate(definiteMatchOld.DOB, "yyyy-MM-dd")</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
                 
                 
 
@@ -311,7 +309,7 @@
                 {
                     <div class="mb-8 p-4 border border-gray-200 rounded-xl shadow-md">
                         <h2 class="text-xl font-bold p-2 mb-4 text-white bg-orange-500 rounded-lg">🔍 Previous Enquiries</h2>
-                        <DxGrid Data="@previousEnquiries.OrderByDescending(e => e.ENQUIRY_DATE)"
+                        <DxGrid Data="@previousEnquiries"
                                 PageSize="99" ShowSearchBox="true">
                             <Columns>
                                 <DxGridDataColumn FieldName="@nameof(EnqCCPREVENQ.ENQUIRY_DATE)" Caption="Enquiry Date" DisplayFormat="g" />
@@ -454,6 +452,47 @@
                         </DxFormLayoutItem>
                         <DxFormLayoutItem Caption="Date Created:" ColSpanMd="6">
                             <span class="text-gray-800">@FormatDate(adverse.DATE_CREATED, "dd-MM-yyyy")</span>
+                        </DxFormLayoutItem>
+                    </DxFormLayout>
+                </div>
+            </DetailRowTemplate>
+        </DxGrid>
+    </div>
+}
+
+              @* --- PUBLIC DEFAULTS SECTION --- *@
+@if (publicDefaults?.Any() == true)
+{
+    <div class="mb-8 p-4 border border-red-300 rounded-xl shadow-md bg-white">
+        <h2 class="text-xl font-bold p-2 mb-4 text-white bg-red-800 rounded-lg flex items-center gap-2">
+            <span>⚖️</span> Public Defaults Detail
+        </h2>
+        <DxGrid Data="@publicDefaults"
+                PageSize="100"
+                ShowSearchBox="true"
+                FilterMenuButtonDisplayMode="GridFilterMenuButtonDisplayMode.Always">
+            <Columns>
+                <DxGridDataColumn FieldName="@nameof(EnqCCPUBLICDEFAULT.BRANCH_NAME)" Caption="Data Provider / Branch" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCPUBLICDEFAULT.ACCOUNT_REF_NUMBER)" Caption="Account Ref No." />
+                <DxGridDataColumn FieldName="@nameof(EnqCCPUBLICDEFAULT.DEFAULT_AMOUNT)" Caption="Default Amount" DisplayFormat="C" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCPUBLICDEFAULT.DEFAULT_DATE)" Caption="Default Date" DisplayFormat="d" />
+                <DxGridDataColumn FieldName="@nameof(EnqCCPUBLICDEFAULT.LEGAL_ACTION_DESC)" Caption="Legal Action" />
+            </Columns>
+            
+            <DetailRowTemplate Context="PublicDefaultContext">
+                @{
+                    var pDefault = (EnqCCPUBLICDEFAULT)PublicDefaultContext.DataItem;
+                }
+                <div class="p-4 bg-red-50 border-t border-red-100">
+                    <DxFormLayout ItemLabelAlignment="ItemLabelAlignment.Left">
+                        <DxFormLayoutItem Caption="Subscriber Code:" ColSpanMd="6">
+                            <span class="text-gray-800 font-semibold">@pDefault.FK_SUBSCR_CODE</span>
+                        </DxFormLayoutItem>
+                        <DxFormLayoutItem Caption="Legal Action Code:" ColSpanMd="6">
+                            <span class="text-gray-800 font-semibold">@pDefault.LEGAL_ACTION_CODE</span>
+                        </DxFormLayoutItem>
+                        <DxFormLayoutItem Caption="Date Created:" ColSpanMd="6">
+                            <span class="text-gray-800">@FormatDate(pDefault.DATE_CREATED, "dd-MM-yyyy")</span>
                         </DxFormLayoutItem>
                     </DxFormLayout>
                 </div>
@@ -851,6 +890,7 @@
     private List<EnqCCEMPLOYER> employmentHistory;
     private List<EnqCCWarning> warnings;
     private List<EnqCCADVERSE> adverseAccounts;
+    private List<EnqCCPUBLICDEFAULT> publicDefaults;
     private Summary accountsSummary;
 
     private string ApplicationId;
@@ -921,7 +961,7 @@
                 }
 
                 // Assign all new sections directly from the DTO
-                previousEnquiries = report?.CC_RESULTS?.EnqCC_PREVENQ;
+                previousEnquiries = report?.CC_RESULTS?.EnqCC_PREVENQ?.OrderByDescending(e => e.ENQUIRY_DATE).ToList();
                 cpaAccounts = report?.CC_RESULTS?.EnqCC_CPA_ACCOUNTS;
                 nlrAccounts = report?.CC_RESULTS?.EnqCC_NLR_ACCOUNTS;
                 telephoneNumbers = report?.CC_RESULTS?.EnqCC_TELEPHONE;
@@ -931,6 +971,7 @@
                 definiteMatchOld = report?.CC_RESULTS?.EnqCC_SRCHCRITERIA?.FirstOrDefault();
                 warnings = report?.CC_RESULTS?.EnqCC_Warnings;
                 adverseAccounts = report?.CC_RESULTS?.EnqCC_ADVERSE;
+                publicDefaults = report?.CC_RESULTS?.EnqCC_PUBLIC_DEFAULTS;
 
             }
             else

@@ -13,8 +13,13 @@ namespace HeroHubRest.Interfaces
         Task<dto_ApplicationsHomeScreenStats> getHomeScreen(string UserID);
         Task<dto_ApplicationsHomeScreenStats> getHomeScreenPreviousMonth(string UserID, string? monthEnd = null);
         Task<IEnumerable<ApplicationStatusDto>> GetApplicationStatusAsync(string userId);
-        Task<ServiceResponse<bool>> CancelApplicationAsync(int applicationId, string reason, string? userId = null);
-        Task<ServiceResponse<bool>> DeclineApplicationAsync(int applicationId, string reason, string? userId = null, string? declineBy = null);
+        Task<ServiceResponse<bool>> CancelApplicationAsync(int applicationId, string reason, string? category = null, string? userId = null);
+        Task<ServiceResponse<bool>> DeclineApplicationAsync(int applicationId, string reason, string? category = null, string? secondaryReason = null, string? userId = null, string? declineBy = null);
+        Task<ServiceResponse<List<dto_ApplicationReason>>> GetApplicationReasonsAsync(string? type = null);
+        Task<ServiceResponse<List<dto_ApplicationReason>>> GetAllApplicationReasonsAsync();
+        Task<ServiceResponse<bool>> SaveApplicationReasonAsync(dto_ApplicationReason reason);
+        Task<ServiceResponse<bool>> ToggleApplicationReasonStatusAsync(int reasonId);
+        Task<ServiceResponse<bool>> DeleteApplicationReasonAsync(int reasonId);
 
         Task<AdditionalInfoFormDto> GetApplicationDetailsAsync(int applicationId);
         Task<AdditionalInfoFormDtoWizard> GetApplicationDetailsWizardAsync(int applicationId);
@@ -147,6 +152,7 @@ namespace HeroHubRest.Interfaces
 
         Task<ServiceResponse<bool>> ReinstateApplicationAsync(int applicationId, decimal additionalIncome, string notes, string? userId = null);
         Task<ServiceResponse<bool>> UpdateReinstateApplicationAsync(AdditionalInfoFormDto applicationDetails);
+        Task<ServiceResponse<bool>> AutomateReinstateApplicationAsync(int applicationId, decimal additionalIncome, string notes, string? userId = null);
 
         Task<decimal> GetAllExperianExpensysAsync(string applicationId);
 
@@ -166,11 +172,12 @@ namespace HeroHubRest.Interfaces
         Task<IEnumerable<HeroHubApplicationGridDto>> GetReassignableApplicationsAsync(string userId);
         Task<ServiceResponse<int>> ProcessAllInProgressApplicationsAsync();
         Task<dto_ApplicationMonthEndReportData> GetApplicationMonthEndReportDataAsync();
-        Task<ServiceResponse<bool>> OverrideFileErrorAsync(long fileId);
+        Task<ServiceResponse<bool>> OverrideFileErrorAsync(long fileId, string? userId = null);
         Task<ServiceResponse<bool>> ResubmitApplicationFileAsync(long fileId);
         Task<IEnumerable<ApplicationGridDto>> GetStaffLoanApplicationsAsync();
         Task<ServiceResponse<bool>> SaveStaffLoanAffordabilityReportAsync(AffordabilityReportDto reportDto);
         Task<IEnumerable<ApplicationHistoryDto>> GetApplicationsHistoryAsync();
         Task<ServiceResponse<int>> ProcessStaffLoanWorkflowAsync(SubmitApplicationRequestDto request);
+        Task<ServiceResponse<DeclineOvercommittedResultDto>> DeclineOvercommittedApplicationsAsync();
     }
 }

@@ -5721,7 +5721,7 @@ VALUES        (@Owner, 3,@EntryID, '6');";
 
 
             ssql =
-           @"SELECT        ID, PName, PWord, Email, Teams, Role, MailBoxUsername, MailBoxPassword, ChallenorSystemUsername, PBXUserToUsername, UserGroup, WhatsAppLink, approvertype
+           @"SELECT        ID, PName, PWord, Email, Teams, Role, MailBoxUsername, MailBoxPassword, ChallenorSystemUsername, PBXUserToUsername, UserGroup, WhatsAppLink, approvertype, CrCtrlr
 FROM            PWords
 Where (PName  LIKE '%" + Search + @"%') AND (Platform IS NULL OR Platform <> 'HeroHub')";
 
@@ -5763,6 +5763,7 @@ Where (PName  LIKE '%" + Search + @"%') AND (Platform IS NULL OR Platform <> 'He
                     users.UserGroup = dt.Rows[i]["UserGroup"].ToString();
                     users.WhatsAppLink = dt.Rows[i]["WhatsAppLink"].ToString();
                     users.approverType = dt.Rows[i]["approverType"].ToString();
+                    users.CrCtrlr = dt.Rows[i]["CrCtrlr"].ToString();
 
                     _WhatsAppMessage.Add(users);
                 }
@@ -5894,7 +5895,7 @@ VALUES        (@AccountID, @PName, @Password, 'Manager')";
 
             ssql =
          @"UPDATE       PWords
-SET                PName = @PName, Role = @Role, Email = @EMail, MailBoxUsername = @MailBoxUsername, MailBoxPassword = @MailBoxPassword, ChallenorSystemUsername = @ChallenorSystemUsername, PBXUserToUsername = @PBXUserToUsername, UserGroup = @UserGroup, WhatsAppLink = @WhatsAppLink, approvertype = @approvertype
+SET                PName = @PName, Role = @Role, Email = @EMail, MailBoxUsername = @MailBoxUsername, MailBoxPassword = @MailBoxPassword, ChallenorSystemUsername = @ChallenorSystemUsername, PBXUserToUsername = @PBXUserToUsername, UserGroup = @UserGroup, WhatsAppLink = @WhatsAppLink, approvertype = @approvertype, CrCtrlr = @CrCtrlr
 WHERE        (ID = @AccountID)";
 
             SqlDataAdapter da = new SqlDataAdapter();
@@ -5915,6 +5916,7 @@ WHERE        (ID = @AccountID)";
                 cmd.Parameters.Add("@UserGroup", SqlDbType.NVarChar).Value = _account.UserGroup;
                 cmd.Parameters.Add("@WhatsAppLink", SqlDbType.NVarChar).Value = object.ReferenceEquals(_account.WhatsAppLink, null) ? DBNull.Value : _account.WhatsAppLink;
                 cmd.Parameters.Add("@approvertype", SqlDbType.NVarChar).Value = object.ReferenceEquals(_account.approverType, null) ? DBNull.Value : _account.approverType;
+                cmd.Parameters.Add("@CrCtrlr", SqlDbType.NVarChar).Value = object.ReferenceEquals(_account.CrCtrlr, null) ? DBNull.Value : _account.CrCtrlr;
 
                 try
                 {

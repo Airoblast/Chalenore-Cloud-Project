@@ -96,6 +96,8 @@ namespace HeroHubRest.Classes
 
             RuleEngineResult finalResult = new RuleEngineResult { Passed = true, Outcome = "Continue" };
 
+            string? previousDeclineReason = await GetPreviousDeclineReasonAsync((int)applicationID);
+
             foreach (var ruleGroup in groupedRules)
             {
                 foreach (var ruleData in ruleGroup.OrderBy(r => r.Rule.RuleID)) // Order by RuleID within category
@@ -112,6 +114,21 @@ namespace HeroHubRest.Classes
 
                     if (ruleResult.Outcome != "Continue")
                     {
+                        if (ruleResult.Outcome == "Decline" && !string.IsNullOrEmpty(previousDeclineReason) && IsSameDeclineReason(previousDeclineReason, ruleResult.Reason))
+                        {
+                            _logger.LogInformation($"Bypassing decline rule {ruleData.Rule.RuleID} ({ruleData.Rule.RuleName}) for application {applicationID} because it matches previous decline reason: '{previousDeclineReason}'");
+                            
+                            await _applicationsService.CreateProgressLogEntryAsync(new ApplicationProgressLogDto
+                            {
+                                ApplicationID = applicationID,
+                                StepName = $"{CheckName} Bypass",
+                                StartDate = DateTime.Now,
+                                Status = "Inprogress",
+                                Notes = $"Bypassed decline rule '{ruleData.Rule.RuleName}' due to matching previous decline: '{previousDeclineReason}'"
+                            });
+                            continue;
+                        }
+
                         finalResult = ruleResult; // Store the first termination result
                         break; // Exit the inner rule loop
                     }
@@ -406,7 +423,7 @@ namespace HeroHubRest.Classes
 
                 case "SELF_EMPLOYED_ASSET_CHECK":
                     // Rule: If Self Employed, must have a Home Loan or Vehicle Finance
-                    if (application.Permanent_contract.Contains("Self Employed", StringComparison.OrdinalIgnoreCase))
+                    if (application.Permanent_contract.Contains("Self-employed", StringComparison.OrdinalIgnoreCase))
                     {
                         bool hasAssetFinance = await CheckSelfEmployedAssetsAsync(application.ApplicationID);
                         if (!hasAssetFinance)
@@ -596,17 +613,19 @@ namespace HeroHubRest.Classes
         }
         private async Task<bool> CheckSelfEmployedAssetsAsync(decimal applicationId)
         {
-            // Define keywords that indicate home or vehicle finance
-            var assetKeywords = new List<string> { "Vehicle", "Bond", "Home" };
+            // 1. Keep keywords lowercase for easier, safer comparison
+            var assetKeywords = new List<string> { "vehicle", "bond", "home" };
 
             // Query to pull account providers for the specific application
             string sql = @"
-       SELECT        CPA_Accounts.SUBSCRIBER_NAME, CPA_Accounts.ACCOUNT_TYPE_DESC AS DataProvider
-FROM            CPA_Accounts INNER JOIN
-                         CreditReport ON CPA_Accounts.CC_ENQUIRY_ID = CreditReport.CC_ENQUIRY_ID
-WHERE        (CreditReport.ApplicationID = @ApplicationID)
+        SELECT CPA_Accounts.ACCOUNT_TYPE_DESC AS DataProvider
+        FROM CPA_Accounts 
+        INNER JOIN CreditReport ON CPA_Accounts.CC_ENQUIRY_ID = CreditReport.CC_ENQUIRY_ID
+        WHERE CreditReport.ApplicationID = @ApplicationID
+
         UNION ALL
-        SELECT NLR_Accounts.SUBSCRIBER_NAME, NLR_Accounts.ACCOUNT_TYPE_DESC AS DataProvider
+
+        SELECT NLR_Accounts.ACCOUNT_TYPE_DESC AS DataProvider
         FROM NLR_Accounts 
         INNER JOIN CreditReport ON NLR_Accounts.CC_ENQUIRY_ID = CreditReport.CC_ENQUIRY_ID 
         WHERE CreditReport.ApplicationID = @ApplicationID";
@@ -624,7 +643,7 @@ WHERE        (CreditReport.ApplicationID = @ApplicationID)
                         {
                             string provider = reader["DataProvider"]?.ToString() ?? "";
 
-                            // If any account provider contains our asset keywords, the condition is satisfied
+                            // 2. Perform a robust, case-insensitive check
                             if (assetKeywords.Any(kw => provider.Contains(kw, StringComparison.OrdinalIgnoreCase)))
                             {
                                 return true; // Found an asset (Pass)
@@ -640,7 +659,7 @@ WHERE        (CreditReport.ApplicationID = @ApplicationID)
 
         private async Task<bool> CheckBankHighOverdueAsync(decimal applicationId)
         {
-            var banks = new List<string> { "FNB", "ABSA", "STANDARD", "CAPITEC", "TYME", "DISCOVERY", "NEDBANK", "African Bank", "Investec" };
+            var banks = new List<string> { "FNB", "ABSA", "STANDARD", "CAPITEC", "TYME", "DISCOVERY", "NEDBANK", "African Bank", "Investec", "STD", "WesBank", "CapFin", "FinBond" };
 
             string sql = @"
         SELECT OVERDUE_AMOUNT, SUBSCRIBER_NAME as DataProvider
@@ -895,7 +914,7 @@ WHERE        (CreditReport.ApplicationID = @ApplicationID)
             {
                 // More than 4 accounts: "Not more than 3 is allowed"
                 // This means 0, 1, 2, 3 are OK. 4 or more is a DECLINE.
-                if (riskyAccounts > 3) return true;
+                if (riskyAccounts >= 3) return true;
             }
 
             // Default: If total accounts are 0, 1, or 2, or criteria not met -> Pass
@@ -1054,7 +1073,7 @@ WHERE        (CreditReport.ApplicationID = @ApplicationID)
                 CreditReport ON AdverseAccounts.CC_ENQUIRY_ID = CreditReport.CC_ENQUIRY_ID
                 WHERE (CreditReport.ApplicationID = @ApplicationID)";
 
-            var banks = new List<string> { "FNB", "ABSA", "STANDARD", "CAPITEC", "TYME", "DISCOVERY", "NEDBANK", "African Bank", "Investec" };
+            var banks = new List<string> { "FNB", "ABSA", "STANDARD", "CAPITEC", "TYME", "DISCOVERY", "NEDBANK", "African Bank", "Investec", "STD", "WesBank", "CapFin", "FinBond" };
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
             {
@@ -1091,7 +1110,7 @@ WHERE        (CreditReport.ApplicationID = @ApplicationID)
                 FROM AdverseAccounts INNER JOIN
                 CreditReport ON AdverseAccounts.CC_ENQUIRY_ID = CreditReport.CC_ENQUIRY_ID
                 WHERE CreditReport.ApplicationID = @ApplicationID
-                AND (UPPER(AdverseAccounts.ADVERSE_CODE_DESC) LIKE '%HANDED OVER%' OR UPPER(AdverseAccounts.ADVERSE_CODE_DESC) LIKE '%WRITTEN OFF%')
+                AND (UPPER(AdverseAccounts.ADVERSE_CODE_DESC) LIKE '%HANDED OVER%' OR UPPER(AdverseAccounts.ADVERSE_CODE_DESC) LIKE '%WRITTEN OFF%' OR UPPER(AdverseAccounts.ADVERSE_CODE_DESC) LIKE '%CREDIT FACILITY REVOKED%')
                 AND AdverseAccounts.CURRENT_BAL > 0";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
@@ -1225,6 +1244,59 @@ WHERE        (PersonScoreReport.ApplicationID = @ApplicationID) AND (PersonScore
             }
             return 0;
 
+        }
+
+        private async Task<string?> GetPreviousDeclineReasonAsync(int applicationId)
+        {
+            string sqlLog = @"
+                SELECT TOP 1 Notes 
+                FROM ApplicationProgressLog 
+                WHERE ApplicationID = @ApplicationID 
+                  AND (Status = 'Declined' OR Status = 'Decline' OR StepName = 'Application Declined')
+                  AND StartDate < (
+                      SELECT ISNULL(MAX(StartDate), '1900-01-01') 
+                      FROM ApplicationProgressLog 
+                      WHERE ApplicationID = @ApplicationID 
+                        AND StepName = 'Application Reinstated'
+                  )
+                ORDER BY StartDate DESC";
+
+            using (var connection = new SqlConnection(_db.ConnectionString()))
+            {
+                await connection.OpenAsync();
+                string? logReason = await connection.QueryFirstOrDefaultAsync<string>(sqlLog, new { ApplicationID = applicationId });
+                
+                if (!string.IsNullOrEmpty(logReason))
+                {
+                    return logReason;
+                }
+
+                string sqlCurrent = "SELECT Appr_Decl, Reason FROM ApplicationData WHERE ApplicationID = @ApplicationID";
+                var current = await connection.QueryFirstOrDefaultAsync(sqlCurrent, new { ApplicationID = applicationId });
+                if (current != null && current.Appr_Decl == "D" && !string.IsNullOrEmpty(current.Reason))
+                {
+                    return current.Reason;
+                }
+            }
+            return null;
+        }
+
+        private bool IsSameDeclineReason(string previousReason, string newReason)
+        {
+            if (string.IsNullOrEmpty(previousReason) || string.IsNullOrEmpty(newReason))
+                return false;
+
+            string cleanPrev = previousReason.Trim().ToLowerInvariant();
+            string cleanNew = newReason.Trim().ToLowerInvariant();
+
+            if (cleanPrev == cleanNew)
+                return true;
+
+            if (cleanPrev.Contains(cleanNew) || cleanNew.Contains(cleanPrev))
+                return true;
+
+            string Normalize(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            return Normalize(cleanPrev) == Normalize(cleanNew);
         }
     }
 }

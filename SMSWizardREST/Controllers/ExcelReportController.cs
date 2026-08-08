@@ -101,6 +101,22 @@ namespace SMSWizardREST.Controllers
                 var resolvedMonth = !string.IsNullOrEmpty(monthEnd) ? monthEnd : "Current";
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"SalesActivitySummaryByRep_{resolvedMonth}.xlsx");
             }
+            if (p.ReportName == "Incomplete Installments Report")
+            {
+                var startDateStr = p.Par1;
+                var endDateStr = p.Par2;
+                var crCtrlr = p.Par3;
+                byte[] fileBytes = await _reportService.GenerateIncompleteInstallmentsReportAsync(startDateStr, endDateStr, crCtrlr);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"IncompleteInstallmentsReport_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
+            }
+            if (p.ReportName == "Tracking Manifests Report")
+            {
+                var startDateStr = p.Par1;
+                var endDateStr = p.Par2;
+                var crCtrlr = p.Par3;
+                byte[] fileBytes = await _reportService.GenerateTrackingManifestsReportAsync(startDateStr, endDateStr, crCtrlr);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"TrackingManifestsReport_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
+            }
             if (p.ReportName == "Sales by Consultant (Over 3 Mths)")
             {
                 var monthEnd = !string.IsNullOrEmpty(p.Par1) ? p.Par1 : "Current";
@@ -143,7 +159,7 @@ namespace SMSWizardREST.Controllers
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OutstandingDealsBalance_{startDateStr}_to_{endDateStr}.xlsx");
             }
 
-            if (p.ReportName == "Vetting Dept. Action Report")
+            if (p.ReportName == "Vetting Dept. Action Monthly Report")
             {
                 var startDateStr = p.Par1;
                 var endDateStr = p.Par2;
@@ -151,7 +167,73 @@ namespace SMSWizardREST.Controllers
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"VettingDeptActionReport.xlsx");
             }
 
+            if (p.ReportName == "Weekly Communication Sales Office")
+            {
+                var dateFrom = p.Par1;
+                var dateTo = p.Par2;
+                var userGroup = p.Par3;
+                byte[] fileBytes = await _reportService.GenerateWeeklyCommunicationSalesOfficeReportAsync(dateFrom, dateTo, userGroup);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"WeeklyCommunicationSalesOffice_{dateFrom}_to_{dateTo}.xlsx");
+            }
+
+            if (p.ReportName == "Sales Stats by Area Code")
+            {
+                try
+                {
+                    var monthEnd = !string.IsNullOrEmpty(p.Par1) ? p.Par1 : "Current";
+                    byte[] fileBytes = await _reportService.GenerateSalesStatsByAreaCodeReportAsync(monthEnd);
+                    return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"SalesStatsByAreaCode_{monthEnd}.xlsx");
+                }
+                catch (Exception ex)
+                {
+                    return StatusCode(500, $"Error generating report: {ex.Message}\nStack trace: {ex.StackTrace}");
+                }
+            }
+
+            if (p.ReportName == "Month End Full Report")
+            {
+                try
+                {
+                    var monthEnd = p.Par1 ?? "Current";
+                    byte[] fileBytes = await _reportService.GenerateMonthEndFullReportAsync(monthEnd);
+                    return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"MonthEndFullReport_{monthEnd}.xlsx");
+                }
+                catch (Exception ex)
+                {
+                    return StatusCode(500, $"Error generating report: {ex.Message}\nStack trace: {ex.StackTrace}");
+                }
+            }
+
+            if (p.ReportName == "Goods Category Performance Report")
+            {
+                try
+                {
+                    var startDateStr = p.Par1;
+                    var endDateStr = p.Par2;
+                    byte[] fileBytes = await _reportService.GenerateGoodsCategoryPerformanceReportAsync(startDateStr, endDateStr);
+                    return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"GoodsCategoryPerformanceReport_{DateTime.Now:yyyyMMdd}.xlsx");
+                }
+                catch (Exception ex)
+                {
+                    return StatusCode(500, $"Error generating Goods Category Performance report: {ex.Message}\nStack trace: {ex.StackTrace}");
+                }
+            }
+
             return BadRequest($"Excel generation for {p.ReportName} is not implemented.");
+        }
+
+        [HttpPost("PopulateDealTotalValues")]
+        public async Task<IActionResult> PopulateDealTotalValues()
+        {
+            try
+            {
+                int count = await _reportService.PopulateDealTotalValuesAsync();
+                return Ok(new { Message = $"Successfully calculated and updated {count} deals.", Count = count });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, $"Error populating values: {ex.Message}");
+            }
         }
     }
 }

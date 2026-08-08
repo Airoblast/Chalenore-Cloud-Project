@@ -177,15 +177,15 @@ namespace HeroHubRest.Controllers.Users
 
                 if (!result)
                 {
-                    return BadRequest("Failed to update user.");
+                    return BadRequest("Failed to update user: Database operation returned false.");
                 }
 
                 return Ok(true);
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"An error occurred in the controller: {ex.Message}");
-                return StatusCode(500, "Internal server error. Please check the logs for details.");
+                Console.WriteLine($"An error occurred in UpdateUserAsync controller: {ex}");
+                return BadRequest(ex.Message);
             }
         }
         [Route("/ValidateResetToken")]

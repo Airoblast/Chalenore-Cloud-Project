@@ -570,7 +570,7 @@ namespace HeroHubRest.Services.Amplifin
                         InstAmt = Convert.ToDecimal(result.inst_amt) / 100, // Cents to Rand
                         TotAmt = Convert.ToDecimal(result.total_amt) / 100,
                         Status = "ACTIVE",
-                        AuthenticationStatus = "AUTHENTICATED",
+                        AuthenticationStatus = "Authenticated",
                         RepCode = "207",
                         RepStr = "Manual Bypass",
                         FirstDate = result.first_dt,
@@ -1049,11 +1049,11 @@ FROM            MailingListTemplates WHERE Name = @Name";
                             _msgPar.Add(_tpar2);
                             mod_TemplateParameters _tpar3 = new mod_TemplateParameters();
                             _tpar3.Id = "3";
-                            _tpar3.Description = item.Acc;
+                            _tpar3.Description = item.InstalmentAmount.ToString();
                             _msgPar.Add(_tpar3);
                             mod_TemplateParameters _tpar4 = new mod_TemplateParameters();
                             _tpar4.Id = "4";
-                            _tpar4.Description = item.InstalmentAmount.ToString();
+                            _tpar4.Description = item.Acc;
                             _msgPar.Add(_tpar4);
 
                             var waPayload = new
@@ -1453,7 +1453,12 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                 // --- 4. Create Mandate ---
                 // Calculate Amounts (Cents)
                 long instAmtCents = (long)(appData.FinalInstallment * 100);
-                decimal totalVal = Convert.ToDecimal(appData.FinalInstallment) * (decimal)(appData.FinalTerm ?? 1);
+                decimal totalVal = appData.DealTotalValue ?? SharedModels.Classes.LoanCalculator.GetDealTotalValue(
+                    appData.FinalLoanAmount.GetValueOrDefault(),
+                    appData.IntrestRate.GetValueOrDefault(),
+                    Convert.ToInt32(appData.FinalTerm ?? 0),
+                    appData.FinalInstallment.GetValueOrDefault()
+                );
                 long totalAmtCents = (long)(totalVal * 100);
 
                 // Calculate First Date
@@ -1517,7 +1522,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
 
                 bool enableDual = false;
                 bool.TryParse(configuration["AppSettings:EnableDecemberDebiCheckDualMandate"], out enableDual);
-                bool isQualifying = enableDual && (appData.MandateFequincy == "2") && (collectionDay >= 15) && !(appData.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                bool isQualifying = enableDual && (appData.DualMandate == true);
                 
                 if (isQualifying)
                 {
@@ -1529,8 +1534,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                         DateTime dt = fdd.AddMonths(i);
                         if (dt.Month == 12)
                         {
-                            DateTime secondFriday = GetSecondFridayOfDecember(dt.Year);
-                            decembers.Add(secondFriday);
+                            decembers.Add(new DateTime(dt.Year, 12, 14));
                         }
                     }
 
@@ -1538,7 +1542,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                     {
                         DateTime nextDec = fdd;
                         while (nextDec.Month != 12) nextDec = nextDec.AddMonths(1);
-                        decembers.Add(GetSecondFridayOfDecember(nextDec.Year));
+                        decembers.Add(new DateTime(nextDec.Year, 12, 14));
                     }
 
                     var mandateReqA = new CreateMandateRequest
@@ -1555,7 +1559,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                         inst_amt = instAmtCents.ToString(),
                         max_inst_amt = Math.Round(instAmtCents * 1.5).ToString(),
                         status = "1",
-                        account_type = appData.AccountType == "Savings" ? "0" : "1",
+                        account_type = appData.AccountType == "2" ? "0" : "1",
                         bank_acc_no = appData.AccountNo.ToString(),
                         bank_branch_cd = finalBranchCode,
                         pmt_stream = "ACOL",
@@ -1587,7 +1591,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                         inst_amt = instAmtCents.ToString(),
                         max_inst_amt = Math.Round(instAmtCents * 1.5).ToString(),
                         status = "1",
-                        account_type = appData.AccountType == "Savings" ? "0" : "1",
+                        account_type = appData.AccountType == "2" ? "0" : "1",
                         bank_acc_no = appData.AccountNo.ToString(),
                         bank_branch_cd = finalBranchCode,
                         pmt_stream = "ACOL",
@@ -1655,7 +1659,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                         inst_amt = instAmtCents.ToString(),
                         max_inst_amt = Math.Round(instAmtCents * 1.5).ToString(),
                         status = "1",
-                        account_type = appData.AccountType == "Savings" ? "0" : "1",
+                        account_type = appData.AccountType == "2" ? "0" : "1",
                         bank_acc_no = appData.AccountNo.ToString(),
                         bank_branch_cd = finalBranchCode,
                         pmt_stream = "ACOL",
@@ -2135,7 +2139,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                                             DateTime dt = fdd.AddMonths(i);
                                             if (dt.Month == 12)
                                             {
-                                                decembers.Add(GetSecondFridayOfDecember(dt.Year));
+                                                decembers.Add(new DateTime(dt.Year, 12, 14));
                                             }
                                         }
 
@@ -2143,7 +2147,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                                         {
                                             DateTime nextDec = fdd;
                                             while (nextDec.Month != 12) nextDec = nextDec.AddMonths(1);
-                                            decembers.Add(GetSecondFridayOfDecember(nextDec.Year));
+                                            decembers.Add(new DateTime(nextDec.Year, 12, 14));
                                         }
 
                                         for (int idx = 0; idx < decembers.Count; idx++)
@@ -2772,7 +2776,8 @@ WHERE        NOT((Amplifin_Mandates.RecordID IS NULL))";
                     data.Cell, 
                     data.Tel_Home AS TelHome, 
                     data.Tel_Work AS TelWork,
-                    data.Acc
+                    data.Acc,
+                    data.CrCtrlr
                 FROM Amplifin_Mandates 
                 INNER JOIN Amplifin_Instalments ON Amplifin_Mandates.RecordID = Amplifin_Instalments.RecordID 
                 LEFT OUTER JOIN data ON Amplifin_Mandates.LoanRefNo = data.Auth_No
@@ -2781,7 +2786,7 @@ WHERE        NOT((Amplifin_Mandates.RecordID IS NULL))";
                     Amplifin_Mandates.InstalmentAmount, Amplifin_Mandates.TotalAmount, Amplifin_Mandates.FirstDate, 
                     Amplifin_Mandates.Status, Amplifin_Instalments.Status, Amplifin_Instalments.InstalmentNumber, 
                     Amplifin_Instalments.ActionDate, data.Name, data.[Full First Name], data.Surname, 
-                    data.ID_No, data.Cell, data.Tel_Home, data.Tel_Work, data.Acc
+                    data.ID_No, data.Cell, data.Tel_Home, data.Tel_Work, data.Acc, data.CrCtrlr
                 HAVING 
                     (Amplifin_Mandates.Status <> 'CANCELLED') AND 
                     (Amplifin_Mandates.Status <> 'STOPPED') AND 
@@ -2829,7 +2834,8 @@ WHERE        NOT((Amplifin_Mandates.RecordID IS NULL))";
                     data.Cell, 
                     data.Tel_Home AS TelHome, 
                     data.Tel_Work AS TelWork,
-                    data.Acc
+                    data.Acc,
+                    data.CrCtrlr
                 FROM Amplifin_Mandates 
                 INNER JOIN Amplifin_Instalments ON Amplifin_Mandates.RecordID = Amplifin_Instalments.RecordID 
                 LEFT OUTER JOIN data ON Amplifin_Mandates.LoanRefNo = data.Auth_No
@@ -2839,7 +2845,7 @@ WHERE        NOT((Amplifin_Mandates.RecordID IS NULL))";
                     Amplifin_Mandates.InstalmentAmount, Amplifin_Mandates.TotalAmount, Amplifin_Mandates.FirstDate, 
                     Amplifin_Mandates.Status, Amplifin_Instalments.Status, Amplifin_Instalments.InstalmentNumber, 
                     Amplifin_Instalments.ActionDate, data.Name, data.[Full First Name], data.Surname, 
-                    data.ID_No, data.Cell, data.Tel_Home, data.Tel_Work, data.Acc
+                    data.ID_No, data.Cell, data.Tel_Home, data.Tel_Work, data.Acc, data.CrCtrlr
                 HAVING 
                     (Amplifin_Mandates.Status <> 'CANCELLED') AND 
                     (Amplifin_Mandates.Status <> 'STOPPED') AND 

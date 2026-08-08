@@ -509,6 +509,48 @@ namespace SMSWizardREST.Controllers
             return Ok(response);
         }
 
+        [Route("/UpdateProFlash/{fileId}/{proFlash}")]
+        [HttpPost]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status400BadRequest)]
+        public async Task<IActionResult> UpdateProFlash(long fileId, string proFlash)
+        {
+            if (fileId <= 0 || string.IsNullOrWhiteSpace(proFlash))
+            {
+                return BadRequest(new ServiceResponse<bool> { Success = false, Message = "Invalid parameters." });
+            }
+
+            var response = await _applicationsService.UpdateProFlashAsync(fileId, proFlash);
+
+            if (!response.Success)
+            {
+                return BadRequest(response);
+            }
+
+            return Ok(response);
+        }
+
+        [Route("/CreateManualAffordabilityReport/{applicationId}")]
+        [HttpPost]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status400BadRequest)]
+        public async Task<IActionResult> CreateManualAffordabilityReport(long applicationId)
+        {
+            if (applicationId <= 0)
+            {
+                return BadRequest(new ServiceResponse<bool> { Success = false, Message = "Invalid Application ID." });
+            }
+
+            var response = await _applicationsService.CreateManualAffordabilityReportAsync(applicationId);
+
+            if (!response.Success)
+            {
+                return BadRequest(response);
+            }
+
+            return Ok(response);
+        }
+
         [Route("/SubmitApproval")]
         [HttpPost]
         public async Task<IActionResult> SubmitApproval([FromBody] ApprovalRequestDto request)
@@ -677,6 +719,51 @@ namespace SMSWizardREST.Controllers
         {
             var result = await _applicationsService.GetApplicationsHistoryAsync();
             return Ok(result);
+        }
+
+        [Route("/GetApplicationReasons")]
+        [HttpGet]
+        [ProducesResponseType(typeof(ServiceResponse<List<dto_ApplicationReason>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetApplicationReasons([FromQuery] string? type = null)
+        {
+            var response = await _applicationsService.GetApplicationReasonsAsync(type);
+            return Ok(response);
+        }
+
+        [Route("/GetAllApplicationReasons")]
+        [HttpGet]
+        [ProducesResponseType(typeof(ServiceResponse<List<dto_ApplicationReason>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAllApplicationReasons()
+        {
+            var response = await _applicationsService.GetAllApplicationReasonsAsync();
+            return Ok(response);
+        }
+
+        [Route("/SaveApplicationReason")]
+        [HttpPost]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> SaveApplicationReason([FromBody] dto_ApplicationReason reason)
+        {
+            var response = await _applicationsService.SaveApplicationReasonAsync(reason);
+            return Ok(response);
+        }
+
+        [Route("/ToggleApplicationReasonStatus/{id:int}")]
+        [HttpPost]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ToggleApplicationReasonStatus(int id)
+        {
+            var response = await _applicationsService.ToggleApplicationReasonStatusAsync(id);
+            return Ok(response);
+        }
+
+        [Route("/DeleteApplicationReason/{id:int}")]
+        [HttpDelete]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> DeleteApplicationReason(int id)
+        {
+            var response = await _applicationsService.DeleteApplicationReasonAsync(id);
+            return Ok(response);
         }
     }
 }

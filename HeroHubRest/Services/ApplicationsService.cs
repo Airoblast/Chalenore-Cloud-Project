@@ -262,11 +262,8 @@ CROSS JOIN (SELECT TOP 1 Role FROM dbo.PWords WHERE ID = @UserID) viewer
 
 WHERE 
     ad.Firstname1 <> 'Test' 
-    AND (
-        ad.Appr_Decl IS NULL 
-        OR ad.MonthEnd IS NULL
-    )
-    -- Applied the exact security hierarchy filter pattern from the working script
+    AND ad.MonthEnd IS NULL
+    AND (ad.isStaffLoan IS NULL OR ad.isStaffLoan = 0)
     AND (
         viewer.Role IN ('Admin', 'Support')
         OR EXISTS (
@@ -392,9 +389,9 @@ CROSS JOIN (SELECT TOP 1 Role FROM dbo.PWords WHERE ID = @UserID) viewer
 
 WHERE 
     ad.Firstname1 <> 'Test' 
+    AND (ad.isStaffLoan IS NULL OR ad.isStaffLoan = 0)
     AND (
         viewer.Role IN ('Admin', 'Support')
-        OR ad.CreatedByUserID IN (SELECT UserID FROM RecursiveUserHierarchy)
         OR startingUser.ID IN (SELECT UserID FROM RecursiveUserHierarchy) 
     )
     AND ad.MonthEnd = @PrevMonth;";
@@ -494,10 +491,10 @@ WHERE
 
     WHERE 
         ad.Firstname1 <> 'Test' AND 
+        (ad.isStaffLoan IS NULL OR ad.isStaffLoan = 0) AND
         (
             -- Mirror Hierarchy Security
             viewer.Role IN ('Admin', 'Support')
-            OR ad.CreatedByUserID IN (SELECT UserID FROM RecursiveUserHierarchy)
             OR startingUser.ID IN (SELECT UserID FROM RecursiveUserHierarchy) 
         )
         AND (
@@ -774,11 +771,13 @@ CROSS JOIN (SELECT TOP 1 Role FROM dbo.PWords WHERE ID = @UserID) viewer
 
 WHERE 
     (
-        viewer.Role = 'Admin' 
+        viewer.Role IN ('Admin', 'Support')
         OR 
-        ad.CreatedByUserID IN (SELECT UserID FROM RecursiveUserHierarchy)
-        -- Fallback to support legacy entries not created by the hierarchy
-        OR (ad.Dealer_code IN (SELECT UserID FROM RecursiveUserHierarchy))
+        EXISTS (
+            SELECT 1 FROM RecursiveUserHierarchy ruh
+            INNER JOIN dbo.PWords startingUser ON CAST(COALESCE(NULLIF(startingUser.RepID, ''), NULLIF(startingUser.DealerID, ''), NULLIF(startingUser.ConsultentID, '')) AS VARCHAR(50)) = CAST(ad.Dealer_code AS VARCHAR(50))
+            WHERE ruh.UserID = startingUser.ID
+        )
     )
 
     -- Existing Date Filter (Uncomment if needed)
@@ -820,7 +819,7 @@ WHERE
         FinalInstallment, FinalTerm, FinalLoanAmount, DoM, FDD, MandateFequincy, MAXLoanAmount,
         DateApplyed, peppip as Peppip, AmplifinEmplyer, AuthNo, EmploymentNotes,
         DateEngaged, ContractStartDate, ContractEndDate, ContractType, DataCapturedDate,
-         IsShortTimePending, IsRetrenchmentPending, IsDismissalPending, PayFrequency, PayDayOfWeek, IsQuestionsAsked, ReferrerGuid, AuthForm, CreatedByUserID, PrefAccountID, Extract_Date, ClientconfirmedDateTime
+         IsShortTimePending, IsRetrenchmentPending, IsDismissalPending, PayFrequency, PayDayOfWeek, IsQuestionsAsked, ReferrerGuid, AuthForm, CreatedByUserID, PrefAccountID, Extract_Date, ClientconfirmedDateTime, DualMandate
         FROM [dbo].[ApplicationData] WHERE ApplicationID = @ApplicationID";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
@@ -1993,7 +1992,7 @@ FROM            ApplicationFiles
         DateEngaged = @DateEngaged, ContractStartDate = @ContractStartDate, ContractEndDate = @ContractEndDate,
         IsShortTimePending = @IsShortTimePending, IsRetrenchmentPending = @IsRetrenchmentPending,
         IsDismissalPending = @IsDismissalPending, PayFrequency = @PayFrequency, PayDayOfWeek = @PayDayOfWeek, IsQuestionsAsked = @IsQuestionsAsked, ReferrerGuid = @ReferrerGuid, AuthForm = @AuthForm, PrefAccountID = @PrefAccountID,
-LastUserID = @LastUserID, Modifyed_by = @Modifyed_by, Permanent_contract = @Permanent_contract, ContractType = @ContractType, includeSpouse = @includeSpouse
+LastUserID = @LastUserID, Modifyed_by = @Modifyed_by, Permanent_contract = @Permanent_contract, ContractType = @ContractType, includeSpouse = @includeSpouse, DualMandate = @DualMandate
         WHERE ApplicationID = @ApplicationID";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
@@ -2541,9 +2540,9 @@ VALUES        (@ApplicationID,@DocType,@URL,@FileName, GETDATE(), 0)";
         {
             //clsDatabase _db = new clsDatabase();
             string sql = @"INSERT INTO ApplicationData
-                         (ApplicationID, Id_number, Firstname1, Surname, Nettsalary, AdditionalIncome, DebtReviewYes, DebtReviewNo, Phone_cell, Dealer_code, CreatedByUserID, Date_of_birth, DateApplyed, Address1, Suburb, City, PostCode, Sex)
+                         (ApplicationID, Id_number, Firstname1, Surname, Nettsalary, AdditionalIncome, DebtReviewYes, DebtReviewNo, Phone_cell, Dealer_code, CreatedByUserID, Date_of_birth, DateApplyed, Address1, Suburb, City, PostCode, Sex, PartnerOrganisationID, PartnerBranchID, PartnerConsultantID, SalesAreaID, SalesRepresentativeID)
 VALUES        (@ApplicationID,@IDNumber,@Name,@Surname,@NetSalary,@AdditionalIncome, 'False', 'True',@CellNo,
-        Contact, @Dealer_code, @CreatedByUserID, @Date_of_birth, GETDATE(), @Address1, @Suburb, @City, @PostalCode, @Sex)";
+        Contact, @Dealer_code, @CreatedByUserID, @Date_of_birth, GETDATE(), @Address1, @Suburb, @City, @PostalCode, @Sex, @PartnerOrganisationID, @PartnerBranchID, @PartnerConsultantID, @SalesAreaID, @SalesRepresentativeID)";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
             {
@@ -2567,8 +2566,48 @@ VALUES        (@ApplicationID,@IDNumber,@Name,@Surname,@NetSalary,@AdditionalInc
                     command.Parameters.AddWithValue("@PostalCode", (object)newApplication.PostalCode ?? DBNull.Value);
                     command.Parameters.Add("@Sex", SqlDbType.VarChar).Value = GetGenderFromId(newApplication.IDNo);
 
-
                     await connection.OpenAsync();
+
+                    // Query consultant's partner organization and branch assignments
+                    string snapshotSql = @"
+                        SELECT 
+                            u.ID AS PartnerConsultantID,
+                            u.PartnerOrganisationID,
+                            u.PartnerBranchID,
+                            a.SalesRepUserID AS SalesRepresentativeID,
+                            a.SalesAreaID
+                        FROM dbo.PWords u
+                        LEFT JOIN dbo.PartnerBranchAssignments a ON u.PartnerBranchID = CAST(a.BranchID AS VARCHAR(50)) AND a.IsActive = 1
+                        WHERE u.ID = @UserID";
+
+                    string snapshotOrg = null;
+                    string snapshotBranch = null;
+                    string snapshotConsultant = null;
+                    string snapshotArea = null;
+                    string snapshotRep = null;
+
+                    using (var snapCmd = new SqlCommand(snapshotSql, connection))
+                    {
+                        snapCmd.Parameters.AddWithValue("@UserID", newApplication.CreatedByUserID ?? (object)DBNull.Value);
+                        using (var reader = await snapCmd.ExecuteReaderAsync())
+                        {
+                            if (await reader.ReadAsync())
+                            {
+                                snapshotConsultant = reader["PartnerConsultantID"]?.ToString();
+                                snapshotOrg = reader["PartnerOrganisationID"]?.ToString();
+                                snapshotBranch = reader["PartnerBranchID"]?.ToString();
+                                snapshotRep = reader["SalesRepresentativeID"]?.ToString();
+                                snapshotArea = reader["SalesAreaID"]?.ToString();
+                            }
+                        }
+                    }
+
+                    command.Parameters.AddWithValue("@PartnerOrganisationID", string.IsNullOrEmpty(snapshotOrg) ? (object)DBNull.Value : snapshotOrg);
+                    command.Parameters.AddWithValue("@PartnerBranchID", string.IsNullOrEmpty(snapshotBranch) ? (object)DBNull.Value : snapshotBranch);
+                    command.Parameters.AddWithValue("@PartnerConsultantID", string.IsNullOrEmpty(snapshotConsultant) ? (object)DBNull.Value : snapshotConsultant);
+                    command.Parameters.AddWithValue("@SalesAreaID", string.IsNullOrEmpty(snapshotArea) ? (object)DBNull.Value : snapshotArea);
+                    command.Parameters.AddWithValue("@SalesRepresentativeID", string.IsNullOrEmpty(snapshotRep) ? (object)DBNull.Value : snapshotRep);
+
                     try
                     {
                         int rowsAffected = await command.ExecuteNonQueryAsync();
@@ -3002,22 +3041,23 @@ VALUES        (@ApplicationID,@IDNumber,@Name,@Surname,@NetSalary,@AdditionalInc
             List<ApplicationLogDto> logs = new List<ApplicationLogDto>();
             //clsDatabase _db = new clsDatabase();
             // IMPORTANT: Replace [dbo].[ApplicationLogs] with your actual table name
-            string sql = @"
-            SELECT        ApplicationProgressLog.LogID AS ApplicationLogID, 
-                          ApplicationProgressLog.ApplicationID, 
-                          CASE 
-                              WHEN PWords.PName IS NOT NULL THEN PWords.PName 
-                              ELSE ApplicationProgressLog.UserID 
-                          END AS LoggedByUserName, 
-                          ApplicationProgressLog.UserID AS LoggedByUserID, 
-                          ApplicationProgressLog.StartDate AS DateLogged, 
-                          ApplicationProgressLog.StepName AS LogType, 
-                          ApplicationProgressLog.Notes AS LogDetails, 
-                          ApplicationProgressLog.isWizard
-            FROM          ApplicationProgressLog 
-            LEFT OUTER JOIN PWords ON ApplicationProgressLog.UserID = PWords.ID OR ApplicationProgressLog.UserID = PWords.PName
-            WHERE        (ApplicationProgressLog.ApplicationID = @ApplicationID)
-            ORDER BY DateLogged DESC";
+             string sql = @"
+             SELECT        ApplicationProgressLog.LogID AS ApplicationLogID, 
+                           ApplicationProgressLog.ApplicationID, 
+                           CASE 
+                               WHEN PWords.PName IS NOT NULL AND LTRIM(RTRIM(PWords.PName)) <> '' THEN PWords.PName 
+                               WHEN ApplicationProgressLog.UserID IS NOT NULL AND LTRIM(RTRIM(ApplicationProgressLog.UserID)) <> '' THEN ApplicationProgressLog.UserID 
+                               ELSE 'System' 
+                           END AS LoggedByUserName, 
+                           ApplicationProgressLog.UserID AS LoggedByUserID, 
+                           ApplicationProgressLog.StartDate AS DateLogged, 
+                           ApplicationProgressLog.StepName AS LogType, 
+                           ApplicationProgressLog.Notes AS LogDetails, 
+                           ApplicationProgressLog.isWizard
+             FROM          ApplicationProgressLog 
+             LEFT OUTER JOIN PWords ON ApplicationProgressLog.UserID = PWords.ID OR ApplicationProgressLog.UserID = PWords.PName
+             WHERE        (ApplicationProgressLog.ApplicationID = @ApplicationID)
+             ORDER BY DateLogged DESC";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
             {
@@ -3710,89 +3750,94 @@ WHERE        (ApplicationID = @ApplicationID);
 
         public async Task<ServiceResponse<decimal>> GetInterestRateAsync(string dlrType, decimal nettIncome, string ApplicationID)
         {
-            string dealertype = await GetDealerType(dlrType);
-
             var response = new ServiceResponse<decimal>();
 
             try
             {
-                // 1. Get the current active Repo Rate from your existing function
+                // 1. Get active Repo Rate from ApplicationRepoRate
                 var repoRateResponse = await GetActiveRepoRateAsync();
-                if (!repoRateResponse.Success)
+                if (!repoRateResponse.Success || repoRateResponse.Data == null)
                 {
                     response.Success = false;
                     response.Message = "Could not retrieve the active repo rate. Cannot calculate interest.";
                     return response;
                 }
 
-                // The base rate, e.g., 8.25m
                 decimal repoRate = repoRateResponse.Data.Rate;
 
-                // ---------------------------------------------------------------------------------
-                // TODO: Please CONFIRM these formulas from your "attached" NCA regulations.
-                // These formulas are common, but your document is the final source of truth.
-                //
-                // Example for Item 3 (Other Loans, e.g., Furniture): (Repo * 2.2) + 20%
-                decimal item3_AnnualRate = repoRate + 21;
-                //
-                // Example for Item 4 (Developmental Credit): (Repo * 2.2) + 29%
-                decimal item4_AnnualRate = repoRate + 27;
-                // ---------------------------------------------------------------------------------
+                // 2. Resolve Goods Category for Application Context
+                string branchId = null;
+                string partnerOrgId = null;
+                string userId = null;
+                string appSource = null;
 
-
-                // ---------------------------------------------------------------------------------
-                // TODO: Please CONFIRM the exact string values for 'Dlr_Type' that
-                // identify a "Building Material" or "Building Costs" loan.
-                // I am using examples here.
-                string upperDlrType = dealertype.ToUpper();
-                bool isDevelopmentalLoan = (upperDlrType == "H"); // Add any other relevant types
-                                                                  // ---------------------------------------------------------------------------------
-
-                // Rule: Client is "Low Income" if household nett is less than R7,500
-                bool isLowIncome = (nettIncome < 7500m);
-
-                decimal calculatedRate;
-
-                // --- Special Rule for "SHAVE AND GIBSON" ---
-                string repName = "";
-                string userIdForHierarchy = await GetUserIDFromDealerCode(dlrType);
-                if (!string.IsNullOrEmpty(userIdForHierarchy))
+                if (!string.IsNullOrEmpty(ApplicationID))
                 {
-                    var usersService = _serviceProvider.GetService<IUsersInterface>();
-                    if (usersService != null)
+                    using (IDbConnection conn = new SqlConnection(_db.ConnectionString()))
                     {
-                        repName = await usersService.GetRepNameFromHierarchyAsync(userIdForHierarchy);
+                        var appData = await conn.QueryFirstOrDefaultAsync<dynamic>(
+                            "SELECT PartnerBranchID, PartnerOrganisationID, CreatedByUserID, ApplicationSource FROM dbo.ApplicationData WHERE ApplicationID = @ApplicationID",
+                            new { ApplicationID = ApplicationID });
+
+                        if (appData != null)
+                        {
+                            branchId = appData.PartnerBranchID?.ToString();
+                            partnerOrgId = appData.PartnerOrganisationID?.ToString();
+                            userId = appData.CreatedByUserID?.ToString();
+                            appSource = appData.ApplicationSource?.ToString();
+                        }
                     }
                 }
 
-                bool isShaveAndGibson = !string.IsNullOrEmpty(repName) && repName.ToUpper().Trim() == "SHAVE AND GIBSON";
+                var goodsCategoryService = _serviceProvider.GetService<IGoodsCategoryInterface>();
+                SharedModels.DTO.GoodsCategories.GoodsCategoryDto category = null;
+                if (goodsCategoryService != null)
+                {
+                    var resolvedRes = await goodsCategoryService.ResolveGoodsCategoryAsync(dlrType, branchId, partnerOrgId, userId, appSource);
+                    if (resolvedRes.Success)
+                    {
+                        category = resolvedRes.Data;
+                    }
+                }
 
-                // Apply your rules: ONLY if Dealer Type is H AND NettIncome < 7500
-                if (isShaveAndGibson)
+                decimal calculatedRate;
+                int? categoryId = category?.CategoryID;
+                string categoryName = category?.CategoryName ?? "Unknown";
+
+                if (category != null)
                 {
-                    // Rule for Shave and Gibson: always use item 3
-                    calculatedRate = item3_AnnualRate;
-                    response.Message = $"Special Rate (SHAVE AND GIBSON - Item 3) applied: {calculatedRate:F2}%.";
-                }
-                else if (isDevelopmentalLoan && isLowIncome)
-                {
-                    // Rule for Item 4
-                    calculatedRate = item4_AnnualRate;
-                    response.Message = $"Developmental Rate (Item 4) applied: {calculatedRate:F2}%.";
-                }
-                else if (isLowIncome)
-                {
-                    // Rule for Item 4
-                    calculatedRate = item4_AnnualRate;
-                    response.Message = $"Developmental Rate (Item 4) applied: {calculatedRate:F2}%.";
+                    if (category.RuleType == "Developmental")
+                    {
+                        decimal threshold = category.IncomeThreshold ?? 7500.00m;
+                        decimal devMargin = category.LowIncomeMargin ?? 27.00m;
+                        decimal stdMargin = category.BaseMargin;
+
+                        if (nettIncome < threshold)
+                        {
+                            calculatedRate = repoRate + devMargin;
+                            response.Message = $"{categoryName} Developmental Rate applied (Repo {repoRate:F2}% + {devMargin:F2}% = {calculatedRate:F2}%).";
+                        }
+                        else
+                        {
+                            calculatedRate = repoRate + stdMargin;
+                            response.Message = $"{categoryName} Standard Rate applied (Repo {repoRate:F2}% + {stdMargin:F2}% = {calculatedRate:F2}%).";
+                        }
+                    }
+                    else // Standard or Fixed or Custom
+                    {
+                        decimal stdMargin = category.BaseMargin;
+                        calculatedRate = repoRate + stdMargin;
+                        response.Message = $"{categoryName} Standard Rate applied (Repo {repoRate:F2}% + {stdMargin:F2}% = {calculatedRate:F2}%).";
+                    }
                 }
                 else
                 {
-                    // Rule for Item 3 (all other cases)
-                    calculatedRate = item3_AnnualRate;
-                    response.Message = $"Standard Rate (Item 3) applied: {calculatedRate:F2}%.";
+                    // Fallback to Standard Repo + 21%
+                    calculatedRate = repoRate + 21.00m;
+                    response.Message = $"Standard Rate applied (Repo {repoRate:F2}% + 21.00% = {calculatedRate:F2}%).";
                 }
-                await UpdateRateApplication(ApplicationID, calculatedRate.ToString());
+
+                await UpdateRateApplication(ApplicationID, calculatedRate.ToString(), categoryId);
                 response.Data = calculatedRate;
                 response.Success = true;
                 return response;
@@ -3800,21 +3845,17 @@ WHERE        (ApplicationID = @ApplicationID);
             catch (Exception ex)
             {
                 response.Success = false;
-                response.Message = $"An error occurred while calculating the interest rate: {ex.Message}";
+                response.Message = $"An error occurred while calculating interest rate: {ex.Message}";
                 return response;
             }
         }
 
-
-        private async Task UpdateRateApplication(string applicationId, string Intrest)
+        private async Task UpdateRateApplication(string applicationId, string Intrest, int? categoryId = null)
         {
-            //clsDatabase _db = new clsDatabase();
-            var response = new ServiceResponse<bool>();
-
-            // The CTE-based query to calculate and update the surplus
-            const string sql = @"Update ApplicationData SET IntrestRate = @Intrest
-WHERE ApplicationID = @ApplicationID
-            ";
+            const string sql = @"UPDATE ApplicationData 
+                SET IntrestRate = @Intrest, 
+                    GoodsCategoryID = ISNULL(@GoodsCategoryID, GoodsCategoryID)
+                WHERE ApplicationID = @ApplicationID";
 
             try
             {
@@ -3822,22 +3863,18 @@ WHERE ApplicationID = @ApplicationID
                 {
                     using (var command = new SqlCommand(sql, connection))
                     {
-                        // Use a parameter to prevent SQL injection
                         command.Parameters.AddWithValue("@ApplicationID", applicationId);
                         command.Parameters.AddWithValue("@Intrest", Intrest);
+                        command.Parameters.AddWithValue("@GoodsCategoryID", (object)categoryId ?? DBNull.Value);
 
                         await connection.OpenAsync();
-                        int rowsAffected = await command.ExecuteNonQueryAsync();
-
-
+                        await command.ExecuteNonQueryAsync();
                     }
                 }
-
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-
-
+                // Silent catch
             }
         }
 
@@ -4124,20 +4161,32 @@ WHERE        (ApplicationFiles.ID = @ID)";
 
         public async Task<ServiceResponse<decimal>> GetExperianInstallments(string ApplicationID)
         {
-
-            //clsDatabase _db = new clsDatabase();
             SqlCommand cmd = new SqlCommand();
             DataSet ds = new DataSet();
             DataTable dt = new DataTable();
             var response = new ServiceResponse<decimal>();
-            string ssql = "";
 
-            ssql =
-                @"SELECT        CreditReport.ApplicationID, CPA_Accounts.STATUS_CODE_DESC, SUM(CPA_Accounts.INSTALMENT_AMOUNT) AS Expr1
-FROM            CreditReport INNER JOIN
-                         CPA_Accounts ON CreditReport.CC_ENQUIRY_ID = CPA_Accounts.CC_ENQUIRY_ID
-GROUP BY CreditReport.ApplicationID, CPA_Accounts.STATUS_CODE_DESC
-HAVING        (CreditReport.ApplicationID = " + ApplicationID + @") AND (CPA_Accounts.STATUS_CODE_DESC LIKE '%Open%')
+            string ssql = @"WITH LatestCreditReport AS (
+    SELECT TOP 1 CC_ENQUIRY_ID
+    FROM CreditReport
+    WHERE ApplicationID = @ApplicationID
+    ORDER BY DateCreated DESC -- Change CreatedDate to CC_ENQUIRY_ID or DateCreated as needed
+)
+SELECT ISNULL(SUM(InstalmentAmount), 0) AS TotalInstallments
+FROM (
+    SELECT cpa.INSTALMENT_AMOUNT AS InstalmentAmount
+    FROM LatestCreditReport lcr
+    INNER JOIN CPA_Accounts cpa ON lcr.CC_ENQUIRY_ID = cpa.CC_ENQUIRY_ID
+    WHERE cpa.STATUS_CODE_DESC LIKE '%Open%'
+
+    UNION ALL
+
+    SELECT nlr.INSTALMENT_AMOUNT AS InstalmentAmount
+    FROM LatestCreditReport lcr
+    INNER JOIN NLR_Accounts nlr ON lcr.CC_ENQUIRY_ID = nlr.CC_ENQUIRY_ID
+    WHERE nlr.STATUS_CODE_DESC LIKE '%Open%'
+) AS CombinedAccounts;
+
 ";
 
             SqlDataAdapter da = new SqlDataAdapter();
@@ -4146,6 +4195,7 @@ HAVING        (CreditReport.ApplicationID = " + ApplicationID + @") AND (CPA_Acc
                 connection.Open();
                 cmd.Connection = connection;
                 cmd.CommandText = ssql;
+                cmd.Parameters.AddWithValue("@ApplicationID", ApplicationID);
                 da.SelectCommand = cmd;
                 da.Fill(ds);
 
@@ -4153,7 +4203,14 @@ HAVING        (CreditReport.ApplicationID = " + ApplicationID + @") AND (CPA_Acc
             }
 
             response.Success = true;
-            response.Data = Convert.ToDecimal(dt.Rows[0][2].ToString());
+            if (dt.Rows.Count > 0 && dt.Rows[0][0] != DBNull.Value)
+            {
+                response.Data = Convert.ToDecimal(dt.Rows[0][0]);
+            }
+            else
+            {
+                response.Data = 0m;
+            }
             response.Message = "";
             return response;
         }
@@ -4560,6 +4617,7 @@ WITH NormalizedPWords AS (
         ConsultentID, 
         DealerID,      
         RepID,         
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode
     FROM dbo.PWords
 ),
@@ -4580,23 +4638,23 @@ RecursiveUserHierarchy AS (
 
 -- 3. Build the upward path (To find Managers/Reps for every user)
 UserHierarchyPaths AS (
-    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, 0 AS Level
+    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, ISNULL(IsSubRep, 0) AS IsSubRep, 0 AS Level
     FROM NormalizedPWords
     
     UNION ALL
     
-    SELECT uhp.StartUserID, parent.ID, parent.Role, uhp.Level + 1
+    SELECT uhp.StartUserID, parent.ID, parent.Role, ISNULL(parent.IsSubRep, 0), uhp.Level + 1
     FROM UserHierarchyPaths uhp
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
     INNER JOIN NormalizedPWords parent ON uh.ParentID = parent.ID
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 
 -- 4. Flatten the hierarchy map
 HierarchyMap AS (
     SELECT 
         StartUserID,
-        MAX(CASE WHEN CurrentRole = 'Rep' THEN CurrentUserID END) AS FoundRepID,
+        MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS FoundRepID,
         MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS FoundDealerID
     FROM UserHierarchyPaths
     GROUP BY StartUserID
@@ -4618,6 +4676,7 @@ LatestMandate AS (
         DateCreated,
         ROW_NUMBER() OVER (PARTITION BY ApplicationID ORDER BY CASE WHEN AuthenticationStatus IN ('Authenticated', 'AUTHENTICATED') THEN 1 ELSE 2 END, DateCreated DESC) as rn
     FROM Amplifin_Mandates
+    where AuthenticationStatus like 'Authenticated'
 )
 
 -- MAIN SELECT
@@ -4680,9 +4739,10 @@ SELECT
     COALESCE(ad.FinalLoanAmount, ar.VettedAmount, ad.ROFinalAmount, ad.CCFinalAmount) AS FinalLoanAmount,
     ad.ApplicationSource,
     CASE WHEN 
-         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL))
+         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL AND ad.EmployerOcupation IS NOT NULL))
      AND ad.RelitiveName1 IS NOT NULL
      AND ad.RelitiveName2 IS NOT NULL
+     AND ad.NumberofDependents IS NOT NULL
     THEN 1 ELSE 0 END AS FieldsCaptured,
     ISNULL(docs.BankStatementsCount, 0) AS BankStatementsCount,
     ISNULL(docs.IDDocumentCount, 0) AS IDDocumentCount,
@@ -4793,6 +4853,7 @@ WITH NormalizedPWords AS (
         ConsultentID, -- Kept for specific output if needed        
         DealerID,      -- Kept for specific output if needed        
         RepID,         -- Kept for specific output if needed        
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode    
     FROM dbo.PWords
 ),
@@ -4809,20 +4870,20 @@ RecursiveUserHierarchy AS (
 ),
 -- 3. Build the upward path (To find Managers/Reps for every user)
 UserHierarchyPaths AS (    
-    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, 0 AS Level    
+    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, ISNULL(IsSubRep, 0) AS IsSubRep, 0 AS Level    
     FROM NormalizedPWords        
     UNION ALL        
-    SELECT uhp.StartUserID, parent.ID, parent.Role, uhp.Level + 1    
+    SELECT uhp.StartUserID, parent.ID, parent.Role, ISNULL(parent.IsSubRep, 0), uhp.Level + 1    
     FROM UserHierarchyPaths uhp    
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID    
     INNER JOIN NormalizedPWords parent ON uh.ParentID = parent.ID    
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 -- 4. Flatten the hierarchy map
 HierarchyMap AS (    
     SELECT         
         StartUserID,        
-        MAX(CASE WHEN CurrentRole = 'Rep' THEN CurrentUserID END) AS FoundRepID,        
+        MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS FoundRepID,        
         MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS FoundDealerID    
     FROM UserHierarchyPaths    
     GROUP BY StartUserID
@@ -4895,9 +4956,10 @@ SELECT
     ad.FinalLoanAmount,
     ad.ApplicationSource,
     CASE WHEN 
-         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL))
+         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL AND ad.EmployerOcupation IS NOT NULL))
      AND ad.RelitiveName1 IS NOT NULL
      AND ad.RelitiveName2 IS NOT NULL
+     AND ad.NumberofDependents IS NOT NULL
     THEN 1 ELSE 0 END AS FieldsCaptured,
     ISNULL(docs.BankStatementsCount, 0) AS BankStatementsCount,
     ISNULL(docs.IDDocumentCount, 0) AS IDDocumentCount,
@@ -4946,7 +5008,6 @@ WHERE
     AND (ad.isStaffLoan IS NULL OR ad.isStaffLoan = 0)
     AND (        
         viewer.Role IN ('Admin', 'Support')        
-        OR ad.CreatedByUserID IN (SELECT UserID FROM RecursiveUserHierarchy)        
         OR startingUser.ID IN (SELECT UserID FROM RecursiveUserHierarchy)     
     )    
     AND ad.MonthEnd = @PrevMonth
@@ -5358,9 +5419,10 @@ ORDER BY ad.DateApplyed DESC;";
             string query = @"
 SELECT 
     CASE WHEN 
-         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL))
+         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL AND ad.EmployerOcupation IS NOT NULL))
      AND ad.RelitiveName1 IS NOT NULL
      AND ad.RelitiveName2 IS NOT NULL
+     AND ad.NumberofDependents IS NOT NULL
     THEN 1 ELSE 0 END AS FieldsCaptured,
     CASE WHEN ad.CustomerSig IS NULL OR ad.CustomerSigDate IS NULL THEN 0 ELSE 1 END AS Signed,
     ad.Permanent_contract,
@@ -5493,6 +5555,7 @@ WHERE ad.ApplicationID = @AppID";
         CellNo,
         Contact,
         Role,
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode
     FROM dbo.PWords
 ),
@@ -5502,6 +5565,7 @@ UserHierarchyPaths AS (
         ID AS StartUserID,
         ID AS CurrentUserID,
         Role AS CurrentRole,
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         0 AS Level
     FROM NormalizedPWords
     
@@ -5511,17 +5575,18 @@ UserHierarchyPaths AS (
         uhp.StartUserID,
         parent.ID AS CurrentUserID,
         parent.Role AS CurrentRole,
+        ISNULL(parent.IsSubRep, 0),
         uhp.Level + 1 AS Level
     FROM UserHierarchyPaths uhp
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
     INNER JOIN NormalizedPWords parent ON uh.ParentID = parent.ID
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 
 HierarchyMap AS (
     SELECT 
         StartUserID,
-        MAX(CASE WHEN CurrentRole = 'Rep' THEN CurrentUserID END) AS FoundRepID,
+        MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS FoundRepID,
         MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS FoundDealerID
     FROM UserHierarchyPaths
     GROUP BY StartUserID
@@ -5636,9 +5701,10 @@ SELECT
     ad.PreApproveSurplus,
     COALESCE(ad.FinalLoanAmount, ar.VettedAmount, ad.ROFinalAmount, ad.CCFinalAmount) AS FinalLoanAmount,
     CASE WHEN 
-         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL))
+         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL AND ad.EmployerOcupation IS NOT NULL))
      AND ad.RelitiveName1 IS NOT NULL
      AND ad.RelitiveName2 IS NOT NULL
+     AND ad.NumberofDependents IS NOT NULL
     THEN 1 ELSE 0 END AS FieldsCaptured,
     ISNULL(docs.BankStatementsCount, 0) AS BankStatementsCount,
     ISNULL(docs.IDDocumentCount, 0) AS IDDocumentCount,
@@ -5710,6 +5776,7 @@ ORDER BY ad.DateApplyed DESC;";
         ID AS StartUserID,
         ID AS CurrentUserID,
         Role AS CurrentRole,
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         0 AS Level
     FROM dbo.PWords
     
@@ -5720,16 +5787,17 @@ ORDER BY ad.DateApplyed DESC;";
         uhp.StartUserID,
         parent.ID AS CurrentUserID,
         parent.Role AS CurrentRole,
+        ISNULL(parent.IsSubRep, 0),
         uhp.Level + 1 AS Level
     FROM UserHierarchyPaths uhp
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
     INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 HierarchyMap AS (
     SELECT 
         StartUserID,
-        MAX(CASE WHEN CurrentRole = 'Rep' THEN CurrentUserID END) AS RepID,
+        MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepID,
         MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS DealerID
     FROM UserHierarchyPaths
     GROUP BY StartUserID
@@ -5899,33 +5967,21 @@ ORDER BY ad.DateApplyed DESC;";
         {
             var stats = new HeroHubVettingStatsDto();
 
-            // Calculate Period (Financial Month: 20th to 19th)
-            DateTime now = DateTime.Now;
+            DateTime today = DateTime.Today;
             DateTime start;
             DateTime end;
-            if (now.Day >= 20)
-            {
-                start = new DateTime(now.Year, now.Month, 20);
-                end = start.AddMonths(1).AddDays(-1).AddHours(23).AddMinutes(59);
-            }
-            else
-            {
-                start = new DateTime(now.Year, now.Month, 20).AddMonths(-1);
-                end = new DateTime(now.Year, now.Month, 19).AddHours(23).AddMinutes(59);
-            }
-            stats.MonthRange = $"{start:dd MMM} - {end:dd MMM}";
 
             // SQL Shared logic for Hierarchy
             string hierarchySql = @"
 WITH UserHierarchyPaths AS (
-    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, 0 AS Level
+    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, ISNULL(IsSubRep, 0) AS IsSubRep, 0 AS Level
     FROM dbo.PWords
     UNION ALL
-    SELECT uhp.StartUserID, parent.ID, parent.Role, uhp.Level + 1
+    SELECT uhp.StartUserID, parent.ID, parent.Role, ISNULL(parent.IsSubRep, 0), uhp.Level + 1
     FROM UserHierarchyPaths uhp
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
     INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 HierarchyMap AS (
     SELECT StartUserID FROM UserHierarchyPaths GROUP BY StartUserID
@@ -5961,6 +6017,44 @@ WHERE ad.Appr_Decl = 'A' AND ad.ApprovedDatetime IS NOT NULL AND ar.VettingDateT
 
             using (IDbConnection connection = new SqlConnection(_db.ConnectionString()))
             {
+                var monthDatesSql = @"
+                    SELECT TOP 1 [ID], [MonthName], [ShortCode], [DateFrom], [EndDate]
+                    FROM [dbo].[MonthEndDates]
+                    WHERE @today >= [DateFrom] AND @today <= [EndDate]";
+
+                var currentMonthDates = await connection.QueryFirstOrDefaultAsync<MonthEndDates>(monthDatesSql, new { today });
+                if (currentMonthDates == null)
+                {
+                    var fallbackSql = @"
+                        SELECT TOP 1 [ID], [MonthName], [ShortCode], [DateFrom], [EndDate]
+                        FROM [dbo].[MonthEndDates]
+                        ORDER BY [EndDate] DESC";
+                    currentMonthDates = await connection.QueryFirstOrDefaultAsync<MonthEndDates>(fallbackSql);
+                }
+
+                if (currentMonthDates != null)
+                {
+                    start = currentMonthDates.DateFrom.Date;
+                    end = currentMonthDates.EndDate.Date.AddHours(23).AddMinutes(59).AddSeconds(59);
+                }
+                else
+                {
+                    // Fallback to hardcoded logic if database has no month end dates setup
+                    DateTime now = DateTime.Now;
+                    if (now.Day >= 20)
+                    {
+                        start = new DateTime(now.Year, now.Month, 20);
+                        end = start.AddMonths(1).AddDays(-1).AddHours(23).AddMinutes(59);
+                    }
+                    else
+                    {
+                        start = new DateTime(now.Year, now.Month, 20).AddMonths(-1);
+                        end = new DateTime(now.Year, now.Month, 19).AddHours(23).AddMinutes(59);
+                    }
+                }
+
+                stats.MonthRange = $"{start:dd MMM} - {end:dd MMM}";
+
                 var monthSeconds = await connection.ExecuteScalarAsync<double?>(monthSql, new { UserID = userId, Start = start, End = end });
                 var allTimeSeconds = await connection.ExecuteScalarAsync<double?>(allTimeSql);
 
@@ -5979,6 +6073,7 @@ WHERE ad.Appr_Decl = 'A' AND ad.ApprovedDatetime IS NOT NULL AND ar.VettingDateT
         ID AS StartUserID,
         ID AS CurrentUserID,
         Role AS CurrentRole,
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         0 AS Level
     FROM dbo.PWords
     
@@ -5989,17 +6084,18 @@ WHERE ad.Appr_Decl = 'A' AND ad.ApprovedDatetime IS NOT NULL AND ar.VettingDateT
         uhp.StartUserID,
         parent.ID AS CurrentUserID,
         parent.Role AS CurrentRole,
+        ISNULL(parent.IsSubRep, 0),
         uhp.Level + 1 AS Level
     FROM UserHierarchyPaths uhp
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
     INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 HierarchyMap AS (
     -- Pivot the recursive path to extract BOTH Rep and Dealer for every starting user
     SELECT 
         StartUserID,
-        MAX(CASE WHEN CurrentRole = 'Rep' THEN CurrentUserID END) AS RepID,
+        MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepID,
         MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS DealerID
     FROM UserHierarchyPaths
     GROUP BY StartUserID
@@ -6629,21 +6725,40 @@ WHERE        (PersonScoreReport.ApplicationID = @ApplicationID) AND (PersonScore
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
             {
-                string duplicateCheckSql = @"
-            SELECT TOP 1 ApplicationID 
-            FROM ApplicationData 
-            WHERE Id_number = @IDNo 
-            AND DateApplyed > DATEADD(second, -60, GETDATE())";
+                bool isWebsiteApp = request.ApplicationData?.ApplicationSource == "W" || !string.IsNullOrEmpty(request.WixPayload);
+                string duplicateCheckSql;
+                object queryParams;
 
-                var existingId = await connection.QueryFirstOrDefaultAsync<int?>(duplicateCheckSql,
-                    new { IDNo = request.ApplicationData.IDNo });
+                if (isWebsiteApp)
+                {
+                    int websiteDupHours = _configuration.GetValue<int?>("AppSettings:WebsiteDuplicatePreventionHours") ?? 24;
+                    duplicateCheckSql = @"
+                        SELECT TOP 1 ApplicationID 
+                        FROM ApplicationData 
+                        WHERE Id_number = @IDNo 
+                        AND DateApplyed > DATEADD(hour, -@Hours, GETDATE())";
+                    queryParams = new { IDNo = request.ApplicationData.IDNo, Hours = websiteDupHours };
+                }
+                else
+                {
+                    duplicateCheckSql = @"
+                        SELECT TOP 1 ApplicationID 
+                        FROM ApplicationData 
+                        WHERE Id_number = @IDNo 
+                        AND DateApplyed > DATEADD(second, -60, GETDATE())";
+                    queryParams = new { IDNo = request.ApplicationData.IDNo };
+                }
+
+                var existingId = await connection.QueryFirstOrDefaultAsync<int?>(duplicateCheckSql, queryParams);
 
                 if (existingId.HasValue)
                 {
                     return new ServiceResponse<int>
                     {
                         Success = false,
-                        Message = "A submission is already in progress for this ID. Please wait a moment."
+                        Message = isWebsiteApp 
+                            ? "A submission has already been received for this ID number recently. Please wait."
+                            : "A submission is already in progress for this ID. Please wait a moment."
                     };
                 }
             }
@@ -6679,7 +6794,7 @@ WHERE        (PersonScoreReport.ApplicationID = @ApplicationID) AND (PersonScore
                         if (!repoRateResponse.Success) throw new Exception("Active Repo Rate not found");
 
                         var intrestrate = await GetInterestRateAsync(request.DealerCode, request.ApplicationData.Salary, appId.ToString());
-                        decimal calculatedRate = repoRateResponse.Data.Rate + intrestrate.Data;
+                        decimal calculatedRate = intrestrate.Data;
 
                         // Pass null for transaction
                         await UpdateInterestRateTx(appId, calculatedRate, connection, null);
@@ -6805,7 +6920,7 @@ WHERE        (PersonScoreReport.ApplicationID = @ApplicationID) AND (PersonScore
                         if (!repoRateResponse.Success) throw new Exception("Active Repo Rate not found");
 
                         var intrestrate = await GetInterestRateAsync(request.DealerCode, request.ApplicationData.Salary, appId.ToString());
-                        decimal calculatedRate = repoRateResponse.Data.Rate + intrestrate.Data;
+                        decimal calculatedRate = intrestrate.Data;
 
                         // Pass null for transaction
                         await UpdateInterestRateTx(appId, calculatedRate, connection, null);
@@ -7412,16 +7527,36 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
                 try
                 {
                     return Convert.ToInt32(dt.Rows[0]["SCORE"]);
-                    //income = Convert.ToDecimal(dt.Rows[0]["income"]);
-                    //  decimal rentAmount = Convert.ToDecimal(dt.Rows[0]["RentAmount"]);
-                    // surplus = (income - totalInstallments) - rentAmount;
                 }
                 catch
                 {
-                    return 0;
                 }
 
             }
+
+            try
+            {
+                using (SqlConnection connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    await connection.OpenAsync();
+                    const string fallbackSql = @"
+                        SELECT TOP 1 cs.SCORE
+                        FROM CreditReport cr
+                        INNER JOIN CompuScores cs ON cr.CC_ENQUIRY_ID = cs.CC_ENQUIRY_ID
+                        WHERE cr.ApplicationID = @ApplicationID AND LOWER(cs.SCORE_TYPE) = 'src'
+                        ORDER BY cr.DateCreated DESC";
+
+                    int? fallbackScore = await connection.QueryFirstOrDefaultAsync<int?>(fallbackSql, new { ApplicationID = applicationId });
+                    if (fallbackScore.HasValue && fallbackScore.Value > 0)
+                    {
+                        return fallbackScore.Value;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
             return 0;
 
 
@@ -7435,13 +7570,47 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
         // Ensure you keep your private transaction helpers from the previous fix here.
         private async Task<int> InsertApplicationDataTx(ClientApplicationModel app, string userId, string dealerCode, SqlConnection conn, SqlTransaction trans)
         {
+            // Fetch snapshot fields
+            string snapshotSql = @"
+                SELECT 
+                    u.ID AS PartnerConsultantID,
+                    u.PartnerOrganisationID,
+                    u.PartnerBranchID,
+                    a.SalesRepUserID AS SalesRepresentativeID,
+                    a.SalesAreaID
+                FROM dbo.PWords u
+                LEFT JOIN dbo.PartnerBranchAssignments a ON u.PartnerBranchID = CAST(a.BranchID AS VARCHAR(50)) AND a.IsActive = 1
+                WHERE u.ID = @UserID";
+
+            string snapshotOrg = null;
+            string snapshotBranch = null;
+            string snapshotConsultant = null;
+            string snapshotArea = null;
+            string snapshotRep = null;
+
+            using (var snapCmd = new SqlCommand(snapshotSql, conn, trans))
+            {
+                snapCmd.Parameters.AddWithValue("@UserID", userId ?? (object)DBNull.Value);
+                using (var reader = await snapCmd.ExecuteReaderAsync())
+                {
+                    if (await reader.ReadAsync())
+                    {
+                        snapshotConsultant = reader["PartnerConsultantID"]?.ToString();
+                        snapshotOrg = reader["PartnerOrganisationID"]?.ToString();
+                        snapshotBranch = reader["PartnerBranchID"]?.ToString();
+                        snapshotRep = reader["SalesRepresentativeID"]?.ToString();
+                        snapshotArea = reader["SalesAreaID"]?.ToString();
+                    }
+                }
+            }
+
             //clsDatabase _clsDatabase = new clsDatabase();
             string newAppID = _clsDatabase.Get_NextNo("ApplicationID", "", 3);
 
             string sql = @"INSERT INTO ApplicationData
-                  (ApplicationID, Id_number, Firstname1, Surname, Nettsalary, AdditionalIncome, DebtReviewYes, DebtReviewNo, Phone_cell, Dealer_code, CreatedByUserID, Date_of_birth, DateApplyed, Address1, Suburb, City, PostCode, Sex, RentAmount, Permanent_contract, ReferrerGuid, NumberofDependents, ApplicationSource, isStaffLoan, PreApproveSurplus, Loan_amount)
+                  (ApplicationID, Id_number, Firstname1, Surname, Nettsalary, AdditionalIncome, DebtReviewYes, DebtReviewNo, Phone_cell, Dealer_code, CreatedByUserID, Date_of_birth, DateApplyed, Address1, Suburb, City, PostCode, Sex, RentAmount, Permanent_contract, ReferrerGuid, NumberofDependents, ApplicationSource, isStaffLoan, PreApproveSurplus, Loan_amount, PartnerOrganisationID, PartnerBranchID, PartnerConsultantID, SalesAreaID, SalesRepresentativeID)
                   VALUES 
-                  (@ApplicationID, @IDNumber, @Name, @Surname, @NetSalary, @AdditionalIncome, 'False', 'True', @CellNo, @Dealer_code, @CreatedByUserID, @Date_of_birth, GETDATE(), @Address1, @Suburb, @City, @PostalCode, @Sex, @RentAmount, @Permanent_contract, @ReferrerGuid, @NumberofDependents, @ApplicationSource, @isStaffLoan, @PreApproveSurplus, @Loan_amount)";
+                  (@ApplicationID, @IDNumber, @Name, @Surname, @NetSalary, @AdditionalIncome, 'False', 'True', @CellNo, @Dealer_code, @CreatedByUserID, @Date_of_birth, GETDATE(), @Address1, @Suburb, @City, @PostalCode, @Sex, @RentAmount, @Permanent_contract, @ReferrerGuid, @NumberofDependents, @ApplicationSource, @isStaffLoan, @PreApproveSurplus, @Loan_amount, @PartnerOrganisationID, @PartnerBranchID, @PartnerConsultantID, @SalesAreaID, @SalesRepresentativeID)";
 
             using (var command = new SqlCommand(sql, conn, trans))
             {
@@ -7471,6 +7640,11 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
                 command.Parameters.AddWithValue("@isStaffLoan", app.isStaffLoan);
                 command.Parameters.AddWithValue("@PreApproveSurplus", (object)app.PreApproveSurplus ?? DBNull.Value);
                 command.Parameters.AddWithValue("@Loan_amount", (object)app.Loan_amount ?? DBNull.Value);
+                command.Parameters.AddWithValue("@PartnerOrganisationID", string.IsNullOrEmpty(snapshotOrg) ? (object)DBNull.Value : snapshotOrg);
+                command.Parameters.AddWithValue("@PartnerBranchID", string.IsNullOrEmpty(snapshotBranch) ? (object)DBNull.Value : snapshotBranch);
+                command.Parameters.AddWithValue("@PartnerConsultantID", string.IsNullOrEmpty(snapshotConsultant) ? (object)DBNull.Value : snapshotConsultant);
+                command.Parameters.AddWithValue("@SalesAreaID", string.IsNullOrEmpty(snapshotArea) ? (object)DBNull.Value : snapshotArea);
+                command.Parameters.AddWithValue("@SalesRepresentativeID", string.IsNullOrEmpty(snapshotRep) ? (object)DBNull.Value : snapshotRep);
 
                 await command.ExecuteNonQueryAsync();
             }
@@ -7479,13 +7653,47 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
 
         private async Task<int> InsertApplicationDataTxDemo(ClientApplicationModel app, string userId, string dealerCode, SqlConnection conn, SqlTransaction trans)
         {
+            // Fetch snapshot fields
+            string snapshotSql = @"
+                SELECT 
+                    u.ID AS PartnerConsultantID,
+                    u.PartnerOrganisationID,
+                    u.PartnerBranchID,
+                    a.SalesRepUserID AS SalesRepresentativeID,
+                    a.SalesAreaID
+                FROM dbo.PWords u
+                LEFT JOIN dbo.PartnerBranchAssignments a ON u.PartnerBranchID = CAST(a.BranchID AS VARCHAR(50)) AND a.IsActive = 1
+                WHERE u.ID = @UserID";
+
+            string snapshotOrg = null;
+            string snapshotBranch = null;
+            string snapshotConsultant = null;
+            string snapshotArea = null;
+            string snapshotRep = null;
+
+            using (var snapCmd = new SqlCommand(snapshotSql, conn, trans))
+            {
+                snapCmd.Parameters.AddWithValue("@UserID", userId ?? (object)DBNull.Value);
+                using (var reader = await snapCmd.ExecuteReaderAsync())
+                {
+                    if (await reader.ReadAsync())
+                    {
+                        snapshotConsultant = reader["PartnerConsultantID"]?.ToString();
+                        snapshotOrg = reader["PartnerOrganisationID"]?.ToString();
+                        snapshotBranch = reader["PartnerBranchID"]?.ToString();
+                        snapshotRep = reader["SalesRepresentativeID"]?.ToString();
+                        snapshotArea = reader["SalesAreaID"]?.ToString();
+                    }
+                }
+            }
+
             //clsDatabase _clsDatabase = new clsDatabase();
             string newAppID = _clsDatabase.Get_NextNo("ApplicationID", "", 3);
 
             string sql = @"INSERT INTO ApplicationData
-                  (ApplicationID, Id_number, Firstname1, Surname, Nettsalary, AdditionalIncome, DebtReviewYes, DebtReviewNo, Phone_cell, Dealer_code, CreatedByUserID, Date_of_birth, DateApplyed, Address1, Suburb, City, PostCode, Sex, RentAmount, Permanent_contract, ReferrerGuid, NumberofDependents, ApplicationSource, isStaffLoan)
+                  (ApplicationID, Id_number, Firstname1, Surname, Nettsalary, AdditionalIncome, DebtReviewYes, DebtReviewNo, Phone_cell, Dealer_code, CreatedByUserID, Date_of_birth, DateApplyed, Address1, Suburb, City, PostCode, Sex, RentAmount, Permanent_contract, ReferrerGuid, NumberofDependents, ApplicationSource, isStaffLoan, PartnerOrganisationID, PartnerBranchID, PartnerConsultantID, SalesAreaID, SalesRepresentativeID)
                   VALUES 
-                  (@ApplicationID, @IDNumber, @Name, @Surname, @NetSalary, @AdditionalIncome, 'False', 'True', @CellNo,  @Dealer_code, @CreatedByUserID, @Date_of_birth, GETDATE(), @Address1, @Suburb, @City, @PostalCode, @Sex, @RentAmount, @Permanent_contract, @ReferrerGuid, @NumberofDependents, @ApplicationSource, @isStaffLoan)";
+                  (@ApplicationID, @IDNumber, @Name, @Surname, @NetSalary, @AdditionalIncome, 'False', 'True', @CellNo, @Dealer_code, @CreatedByUserID, @Date_of_birth, GETDATE(), @Address1, @Suburb, @City, @PostalCode, @Sex, @RentAmount, @Permanent_contract, @ReferrerGuid, @NumberofDependents, @ApplicationSource, @isStaffLoan, @PartnerOrganisationID, @PartnerBranchID, @PartnerConsultantID, @SalesAreaID, @SalesRepresentativeID)";
 
             using (var command = new SqlCommand(sql, conn, trans))
             {
@@ -7513,6 +7721,11 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
                 command.Parameters.AddWithValue("@RentAmount", (object)app.RentAmount ?? DBNull.Value);
                 command.Parameters.AddWithValue("@NumberofDependents", app.NumberofDependents);
                 command.Parameters.AddWithValue("@isStaffLoan", app.isStaffLoan);
+                command.Parameters.AddWithValue("@PartnerOrganisationID", string.IsNullOrEmpty(snapshotOrg) ? (object)DBNull.Value : snapshotOrg);
+                command.Parameters.AddWithValue("@PartnerBranchID", string.IsNullOrEmpty(snapshotBranch) ? (object)DBNull.Value : snapshotBranch);
+                command.Parameters.AddWithValue("@PartnerConsultantID", string.IsNullOrEmpty(snapshotConsultant) ? (object)DBNull.Value : snapshotConsultant);
+                command.Parameters.AddWithValue("@SalesAreaID", string.IsNullOrEmpty(snapshotArea) ? (object)DBNull.Value : snapshotArea);
+                command.Parameters.AddWithValue("@SalesRepresentativeID", string.IsNullOrEmpty(snapshotRep) ? (object)DBNull.Value : snapshotRep);
 
                 await command.ExecuteNonQueryAsync();
             }
@@ -7659,7 +7872,7 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
             return null; // Parsing failed for any reason
         }
 
-        public async Task<ServiceResponse<bool>> CancelApplicationAsync(int applicationId, string reason, string? userId = null)
+        public async Task<ServiceResponse<bool>> CancelApplicationAsync(int applicationId, string reason, string? category = null, string? userId = null)
         {
             //clsDatabase _db = new clsDatabase();
             var response = new ServiceResponse<bool>();
@@ -7669,6 +7882,7 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
         UPDATE [dbo].[ApplicationData]
         SET Appr_Decl = 'C',
             Reason = @Reason,
+            DeclineCategory = ISNULL(@Category, DeclineCategory),
             ApprovedDatetime = GETDATE()
         WHERE ApplicationID = @ApplicationID";
 
@@ -7680,6 +7894,7 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
                     {
                         command.Parameters.AddWithValue("@ApplicationID", applicationId);
                         command.Parameters.AddWithValue("@Reason", (object)reason ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@Category", (object)category ?? DBNull.Value);
 
                         await connection.OpenAsync();
                         int rowsAffected = await command.ExecuteNonQueryAsync();
@@ -7753,7 +7968,7 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
             }
         }
 
-        public async Task<ServiceResponse<bool>> DeclineApplicationAsync(int applicationId, string reason, string? userId = null, string? declineBy = null) // Added userId
+        public async Task<ServiceResponse<bool>> DeclineApplicationAsync(int applicationId, string reason, string? category = null, string? secondaryReason = null, string? userId = null, string? declineBy = null)
         {
             var response = new ServiceResponse<bool>();
 
@@ -7762,6 +7977,8 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
 UPDATE [dbo].[ApplicationData]
 SET Appr_Decl = 'D',
     Reason = @Reason,
+    DeclineCategory = @Category,
+    SecondaryReason = @SecondaryReason,
     DeclineBy = @DeclineBy,
     ApprovedDatetime = GETDATE()
 WHERE ApplicationID = @ApplicationID";
@@ -7774,6 +7991,8 @@ WHERE ApplicationID = @ApplicationID";
                     {
                         command.Parameters.AddWithValue("@ApplicationID", applicationId);
                         command.Parameters.AddWithValue("@Reason", (object)reason ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@Category", (object)category ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@SecondaryReason", (object)secondaryReason ?? DBNull.Value);
                         command.Parameters.AddWithValue("@DeclineBy", (object)declineBy ?? DBNull.Value);
 
                         await connection.OpenAsync();
@@ -7781,7 +8000,6 @@ WHERE ApplicationID = @ApplicationID";
 
                         response.Success = rowsAffected > 0;
                         response.Data = rowsAffected > 0;
-                        // Fixed the message text here as well!
                         response.Message = rowsAffected > 0 ? "Application declined successfully." : "Application not found or already updated.";
 
                         if (rowsAffected > 0)
@@ -7792,18 +8010,18 @@ WHERE ApplicationID = @ApplicationID";
                                 "HeroHubRest",
                                 applicationId,
                                 user: userId ?? declineBy ?? "System",
-                                details: Newtonsoft.Json.JsonConvert.SerializeObject(new { reason, declineBy }));
+                                details: Newtonsoft.Json.JsonConvert.SerializeObject(new { reason, category, secondaryReason, declineBy }));
                         }
 
                         // Log the decline in the progress log
                         ApplicationProgressLogDto declineLog = new ApplicationProgressLogDto
                         {
                             ApplicationID = applicationId,
-                            StepName = "Application Declined", // Fixed copy-paste bug
+                            StepName = "Application Declined",
                             StartDate = DateTime.Now,
-                            Status = "Declined",               // Fixed copy-paste bug
-                            Notes = reason,
-                            UserID = userId                    // Added userId tracking
+                            Status = "Declined",
+                            Notes = $"{reason}{(string.IsNullOrWhiteSpace(secondaryReason) ? "" : $" | Secondary: {secondaryReason}")}",
+                            UserID = userId
                         };
                         await CreateProgressLogEntryAsync(declineLog);
                     }
@@ -7817,6 +8035,155 @@ WHERE ApplicationID = @ApplicationID";
                 response.Message = $"An error occurred while declining the application: {ex.Message}";
                 return response;
             }
+        }
+
+        public async Task<ServiceResponse<List<dto_ApplicationReason>>> GetApplicationReasonsAsync(string? type = null)
+        {
+            var response = new ServiceResponse<List<dto_ApplicationReason>>();
+            try
+            {
+                using (var connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"
+                        SELECT ReasonID, ReasonType, Category, ReasonText, RequiresComments, DisplayOrder, IsActive
+                        FROM [dbo].[ApplicationReasons]
+                        WHERE IsActive = 1
+                          AND (@Type IS NULL OR ReasonType = @Type)
+                        ORDER BY Category, DisplayOrder, ReasonText";
+
+                    var reasons = (await connection.QueryAsync<dto_ApplicationReason>(sql, new { Type = type })).ToList();
+                    response.Data = reasons;
+                    response.Success = true;
+                    response.Message = "Reasons retrieved successfully.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = new List<dto_ApplicationReason>();
+                response.Message = $"Error retrieving application reasons: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<List<dto_ApplicationReason>>> GetAllApplicationReasonsAsync()
+        {
+            var response = new ServiceResponse<List<dto_ApplicationReason>>();
+            try
+            {
+                using (var connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"
+                        SELECT ReasonID, ReasonType, Category, ReasonText, RequiresComments, DisplayOrder, IsActive
+                        FROM [dbo].[ApplicationReasons]
+                        ORDER BY ReasonType, Category, DisplayOrder, ReasonText";
+
+                    var reasons = (await connection.QueryAsync<dto_ApplicationReason>(sql)).ToList();
+                    response.Data = reasons;
+                    response.Success = true;
+                    response.Message = "All reasons retrieved successfully.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = new List<dto_ApplicationReason>();
+                response.Message = $"Error retrieving application reasons: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<bool>> SaveApplicationReasonAsync(dto_ApplicationReason reason)
+        {
+            var response = new ServiceResponse<bool>();
+            try
+            {
+                using (var connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    if (reason.ReasonID > 0)
+                    {
+                        string sql = @"
+                            UPDATE [dbo].[ApplicationReasons]
+                            SET ReasonType = @ReasonType,
+                                Category = @Category,
+                                ReasonText = @ReasonText,
+                                RequiresComments = @RequiresComments,
+                                DisplayOrder = @DisplayOrder,
+                                IsActive = @IsActive
+                            WHERE ReasonID = @ReasonID";
+                        int rows = await connection.ExecuteAsync(sql, reason);
+                        response.Success = rows > 0;
+                        response.Data = rows > 0;
+                        response.Message = rows > 0 ? "Reason updated successfully." : "Reason not found.";
+                    }
+                    else
+                    {
+                        string sql = @"
+                            INSERT INTO [dbo].[ApplicationReasons] (ReasonType, Category, ReasonText, RequiresComments, DisplayOrder, IsActive)
+                            VALUES (@ReasonType, @Category, @ReasonText, @RequiresComments, @DisplayOrder, @IsActive)";
+                        int rows = await connection.ExecuteAsync(sql, reason);
+                        response.Success = rows > 0;
+                        response.Data = rows > 0;
+                        response.Message = rows > 0 ? "Reason created successfully." : "Failed to create reason.";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = false;
+                response.Message = $"Error saving reason: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<bool>> ToggleApplicationReasonStatusAsync(int reasonId)
+        {
+            var response = new ServiceResponse<bool>();
+            try
+            {
+                using (var connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"
+                        UPDATE [dbo].[ApplicationReasons]
+                        SET IsActive = CASE WHEN IsActive = 1 THEN 0 ELSE 1 END
+                        WHERE ReasonID = @ReasonId";
+                    int rows = await connection.ExecuteAsync(sql, new { ReasonId = reasonId });
+                    response.Success = rows > 0;
+                    response.Data = rows > 0;
+                    response.Message = rows > 0 ? "Reason status updated." : "Reason not found.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = false;
+                response.Message = $"Error updating reason status: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<bool>> DeleteApplicationReasonAsync(int reasonId)
+        {
+            var response = new ServiceResponse<bool>();
+            try
+            {
+                using (var connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"DELETE FROM [dbo].[ApplicationReasons] WHERE ReasonID = @ReasonId";
+                    int rows = await connection.ExecuteAsync(sql, new { ReasonId = reasonId });
+                    response.Success = rows > 0;
+                    response.Data = rows > 0;
+                    response.Message = rows > 0 ? "Reason deleted." : "Reason not found.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = false;
+                response.Message = $"Error deleting reason: {ex.Message}";
+            }
+            return response;
         }
 
         public async Task<byte[]> GetApplicationExportCsvAsync()
@@ -9476,6 +9843,23 @@ WHERE        (Name = '" + Selectedtemplate + @"')
 
         public async Task<ServiceResponse<bool>> UpdateCustomerConfirmationFinalsAsync(AdditionalInfoFormDto applicationDetails)
         {
+            decimal interestRate = 0m;
+            using (var connection = new SqlConnection(_db.ConnectionString()))
+            {
+                await connection.OpenAsync();
+                interestRate = await connection.QueryFirstOrDefaultAsync<decimal>(
+                    "SELECT ISNULL(IntrestRate, 0) FROM dbo.ApplicationData WHERE ApplicationID = @ApplicationID",
+                    new { ApplicationID = applicationDetails.ApplicationID }
+                );
+            }
+
+            decimal dealTotalValue = SharedModels.Classes.LoanCalculator.GetDealTotalValue(
+                applicationDetails.FinalLoanAmount.GetValueOrDefault(),
+                interestRate,
+                Convert.ToInt32(applicationDetails.FinalTerm.GetValueOrDefault()),
+                applicationDetails.FinalInstallment.GetValueOrDefault()
+            );
+
             // 5. Logic to save new Finals and move old ones to CC columns
             string sql = @"UPDATE [dbo].[ApplicationData] SET 
                     CCFinalInstallment = FinalInstallment, 
@@ -9483,7 +9867,8 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                     CCFinalAmount = FinalLoanAmount,
                     FinalInstallment = @FinalInstallment,
                     FinalTerm = @FinalTerm,
-                    FinalLoanAmount = @FinalLoanAmount
+                    FinalLoanAmount = @FinalLoanAmount,
+                    DealTotalValue = @DealTotalValue
                     WHERE ApplicationID = @ApplicationID";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
@@ -9493,7 +9878,8 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                     ApplicationID = applicationDetails.ApplicationID,
                     FinalInstallment = applicationDetails.FinalInstallment,
                     FinalTerm = applicationDetails.FinalTerm,
-                    FinalLoanAmount = applicationDetails.FinalLoanAmount
+                    FinalLoanAmount = applicationDetails.FinalLoanAmount,
+                    DealTotalValue = dealTotalValue
                 };
 
                 await connection.OpenAsync();
@@ -9578,6 +9964,189 @@ WHERE        (Name = '" + Selectedtemplate + @"')
                 response.Message = $"Error during reinstatement: {ex.Message}";
                 return response;
             }
+        }
+
+        public async Task<ServiceResponse<bool>> AutomateReinstateApplicationAsync(int applicationId, decimal additionalIncome, string notes, string? userId = null)
+        {
+            var response = new ServiceResponse<bool>();
+            var _ruleService = _serviceProvider.GetRequiredService<IRulesDataService>();
+
+            string? previousDeclineReason = await GetPreviousDeclineReasonAsync(applicationId);
+
+            var reinstateInit = await ReinstateApplicationAsync(applicationId, additionalIncome, notes, userId);
+            if (!reinstateInit.Success)
+            {
+                response.Success = false;
+                response.Message = "Failed to initialize reinstatement: " + reinstateInit.Message;
+                return response;
+            }
+
+            try
+            {
+                var preCheckResult = await _ruleService.ProcessApplicationAsync(applicationId, "Pre-Credit Check");
+                if (preCheckResult.Outcome == "Decline")
+                {
+                    response.Success = false;
+                    response.Message = preCheckResult.Reason;
+                    return response;
+                }
+
+                DateTime? latestReportDate = null;
+                const string reportSql = @"
+                    SELECT TOP 1 DateCreated 
+                    FROM CreditReport 
+                    WHERE ApplicationID = @ApplicationID 
+                    ORDER BY DateCreated DESC";
+
+                using (var connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    await connection.OpenAsync();
+                    latestReportDate = await connection.QueryFirstOrDefaultAsync<DateTime?>(reportSql, new { ApplicationID = applicationId });
+                }
+
+                bool isReportValid = latestReportDate.HasValue && (DateTime.Now - latestReportDate.Value).TotalDays < 7;
+                
+                await CreateProgressLogEntryAsync(new ApplicationProgressLogDto
+                {
+                    ApplicationID = applicationId,
+                    StepName = "Credit Report Check",
+                    StartDate = DateTime.Now,
+                    Status = "Inprogress",
+                    Notes = isReportValid 
+                        ? $"Reused existing credit report from {latestReportDate.Value:yyyy/MM/dd HH:mm} (under 7 days old)."
+                        : "Latest credit report was outdated or missing. Pulling a new credit report."
+                });
+
+                if (!isReportValid)
+                {
+                    var pullResult = await RequestNewCreditReport(applicationId.ToString(), userId);
+                    if (pullResult == null || !pullResult.Success)
+                    {
+                        response.Success = false;
+                        response.Message = "Failed to pull new credit report: " + (pullResult?.Message ?? "Unknown error");
+                        return response;
+                    }
+                }
+
+                var scorecardResult = await _ruleService.ProcessApplicationAsync(applicationId, "Scorecard Lookup");
+                if (scorecardResult.Outcome == "Decline")
+                {
+                    response.Success = false;
+                    response.Message = scorecardResult.Reason;
+                    return response;
+                }
+
+                var finalRuleResult = await _ruleService.ProcessApplicationAsync(applicationId, "Credit Bureau (Full)");
+                if (finalRuleResult.Outcome == "Decline")
+                {
+                    response.Success = false;
+                    response.Message = finalRuleResult.Reason;
+                    return response;
+                }
+
+                AdditionalInfoFormDto appDetails = await GetApplicationDetailsAsync(applicationId);
+                
+                CreditCheckRequest _creditCheck = new CreditCheckRequest
+                {
+                    ApplicationID = applicationId.ToString(),
+                    EmploymentType = appDetails.Permanent_contract,
+                    NetIncome = Convert.ToDecimal(appDetails.Nettsalary ?? 0) + Convert.ToDecimal(appDetails.AdditionalIncome ?? "0"),
+                    Rent = Convert.ToDecimal(appDetails.RentAmount ?? 0),
+                    ExistingDebtInstalments = await GetAllExperianExpensysAsync(applicationId.ToString()),
+                    LivingExpenses = CalculateAffordability(Convert.ToDecimal(appDetails.Nettsalary ?? 0) + Convert.ToDecimal(appDetails.AdditionalIncome ?? "0")),
+                    CreditScore = await GetCreditScoreAsync(applicationId.ToString()),
+                    RequestType = "PreCheck"
+                };
+
+                ServiceResponse<CreditCheckResponse> creditCheckResult = await _creditCalculationInterface.CalculateCreditLimitAsync(_creditCheck);
+                
+                bool isCalculatorZeroOrUnqualified = creditCheckResult == null 
+                                                    || creditCheckResult.Data == null 
+                                                    || !creditCheckResult.Data.IsQualified 
+                                                    || creditCheckResult.Data.MaxLoanAmountCap <= 0;
+
+                if (isCalculatorZeroOrUnqualified)
+                {
+                    string declineReason = "Over Commited";
+                    await DeclineApplicationAsync(applicationId, declineReason, userId);
+                    response.Success = false;
+                    response.Message = declineReason;
+                    return response;
+                }
+
+                await CreateProgressLogEntryAsync(new ApplicationProgressLogDto
+                {
+                    ApplicationID = applicationId,
+                    StepName = "Automated Reinstatement Completed",
+                    StartDate = DateTime.Now,
+                    Status = "Completed",
+                    Notes = "Application successfully reinstated and cleared all automated checks."
+                });
+
+                response.Success = true;
+                response.Data = true;
+                response.Message = "Application reinstated and approved successfully.";
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Message = "Error during automated reinstatement: " + ex.Message;
+            }
+
+            return response;
+        }
+
+        private async Task<string?> GetPreviousDeclineReasonAsync(int applicationId)
+        {
+            string sqlLog = @"
+                SELECT TOP 1 Notes 
+                FROM ApplicationProgressLog 
+                WHERE ApplicationID = @ApplicationID 
+                  AND (Status = 'Declined' OR Status = 'Decline' OR StepName = 'Application Declined')
+                  AND StartDate < (
+                      SELECT ISNULL(MAX(StartDate), '1900-01-01') 
+                      FROM ApplicationProgressLog 
+                      WHERE ApplicationID = @ApplicationID 
+                        AND StepName = 'Application Reinstated'
+                  )
+                ORDER BY StartDate DESC";
+
+            using (var connection = new SqlConnection(_db.ConnectionString()))
+            {
+                await connection.OpenAsync();
+                string? logReason = await connection.QueryFirstOrDefaultAsync<string>(sqlLog, new { ApplicationID = applicationId });
+                
+                if (!string.IsNullOrEmpty(logReason))
+                {
+                    return logReason;
+                }
+
+                string sqlCurrent = "SELECT Appr_Decl, Reason FROM ApplicationData WHERE ApplicationID = @ApplicationID";
+                var current = await connection.QueryFirstOrDefaultAsync(sqlCurrent, new { ApplicationID = applicationId });
+                if (current != null && current.Appr_Decl == "D" && !string.IsNullOrEmpty(current.Reason))
+                {
+                    return current.Reason;
+                }
+            }
+            return null;
+        }
+
+        private bool IsSameDeclineReason(string previousReason, string newReason)
+        {
+            if (string.IsNullOrEmpty(previousReason) || string.IsNullOrEmpty(newReason))
+                return false;
+
+            string cleanPrev = previousReason.Trim().ToLowerInvariant();
+            string cleanNew = newReason.Trim().ToLowerInvariant();
+
+            if (cleanPrev == cleanNew)
+                return true;
+
+            if (cleanPrev.Contains(cleanNew) || cleanNew.Contains(cleanPrev))
+                return true;
+
+            string Normalize(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            return Normalize(cleanPrev) == Normalize(cleanNew);
         }
 
         public async Task<ServiceResponse<bool>> ChangeDealerCodeAsync(int applicationId, string NewDealerCode)
@@ -9993,6 +10562,7 @@ WHERE        (Name = '" + Selectedtemplate + @"')
         ConsultentID, 
         DealerID,      
         RepID,         
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode
     FROM dbo.PWords
 ),
@@ -10013,23 +10583,23 @@ RecursiveUserHierarchy AS (
 
 -- 3. Build the upward path (To find Managers/Reps for every user)
 UserHierarchyPaths AS (
-    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, 0 AS Level
+    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, ISNULL(IsSubRep, 0) AS IsSubRep, 0 AS Level
     FROM NormalizedPWords
     
     UNION ALL
     
-    SELECT uhp.StartUserID, parent.ID, parent.Role, uhp.Level + 1
+    SELECT uhp.StartUserID, parent.ID, parent.Role, ISNULL(parent.IsSubRep, 0), uhp.Level + 1
     FROM UserHierarchyPaths uhp
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
     INNER JOIN NormalizedPWords parent ON uh.ParentID = parent.ID
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 
 -- 4. Flatten the hierarchy map
 HierarchyMap AS (
     SELECT 
         StartUserID,
-        MAX(CASE WHEN CurrentRole = 'Rep' THEN CurrentUserID END) AS FoundRepID,
+        MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS FoundRepID,
         MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS FoundDealerID
     FROM UserHierarchyPaths
     GROUP BY StartUserID
@@ -10272,7 +10842,7 @@ ORDER BY ad.DateApplyed DESC;";
             if (index < list.Count) return selector(list[index]);
             return "";
         }
-        public async Task<ServiceResponse<bool>> OverrideFileErrorAsync(long fileId)
+        public async Task<ServiceResponse<bool>> OverrideFileErrorAsync(long fileId, string? userId = null)
         {
             var response = new ServiceResponse<bool>();
             const string sql = @"
@@ -10287,6 +10857,11 @@ ORDER BY ad.DateApplyed DESC;";
                 using (var connection = new SqlConnection(_db.ConnectionString()))
                 {
                     await connection.OpenAsync();
+
+                    // Step 1: Get the ApplicationID and DocumentType for this file
+                    string getFileInfoSql = "SELECT ApplicationID, DocumentType FROM ApplicationFiles WHERE ID = @ID";
+                    var fileInfo = await connection.QueryFirstOrDefaultAsync(getFileInfoSql, new { ID = fileId });
+
                     using (var command = new SqlCommand(sql, connection))
                     {
                         command.Parameters.Add("@FileID", SqlDbType.BigInt).Value = fileId;
@@ -10294,6 +10869,26 @@ ORDER BY ad.DateApplyed DESC;";
                         response.Success = rowsAffected > 0;
                         response.Data = rowsAffected > 0;
                         response.Message = rowsAffected > 0 ? "Error overridden successfully." : "File not found or already updated.";
+                    }
+
+                    // Step 2: Log the override if it's a Bank Statement
+                    if (response.Success && fileInfo != null)
+                    {
+                        decimal applicationId = Convert.ToDecimal(fileInfo.ApplicationID);
+                        string documentType = fileInfo.DocumentType ?? "";
+                        if (documentType.Contains("Bank", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var overrideLog = new ApplicationProgressLogDto
+                            {
+                                ApplicationID = applicationId,
+                                StepName = "Bank Statement Override",
+                                StartDate = DateTime.Now,
+                                Status = "Override",
+                                Notes = $"Bank Statement '{documentType}' error overridden.",
+                                UserID = userId
+                            };
+                            await CreateProgressLogEntryAsync(overrideLog);
+                        }
                     }
                 }
             }
@@ -10400,6 +10995,9 @@ ORDER BY ad.DateApplyed DESC;";
                 SELECT 
                     ApplicationID AS ApplicationId, 
                     Dealer_code AS DealerCode, 
+                    Id_number,
+                    Authno,
+                    ISNULL(Firstname1, '') + ' ' + ISNULL(Surname, '') AS ClientName,
                     CASE 
                         WHEN Appr_Decl = 'A' THEN 'Approved' 
                         WHEN Appr_Decl = 'D' THEN 'Declined' 
@@ -10430,27 +11028,28 @@ WITH NormalizedPWords AS (
         ConsultentID, 
         DealerID,      
         RepID,         
+        ISNULL(IsSubRep, 0) AS IsSubRep,
         CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode
     FROM dbo.PWords
 ),
 
 UserHierarchyPaths AS (
-    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, 0 AS Level
+    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, ISNULL(IsSubRep, 0) AS IsSubRep, 0 AS Level
     FROM NormalizedPWords
     
     UNION ALL
     
-    SELECT uhp.StartUserID, parent.ID, parent.Role, uhp.Level + 1
+    SELECT uhp.StartUserID, parent.ID, parent.Role, ISNULL(parent.IsSubRep, 0), uhp.Level + 1
     FROM UserHierarchyPaths uhp
     INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
     INNER JOIN NormalizedPWords parent ON uh.ParentID = parent.ID
-    WHERE uhp.CurrentRole <> 'Rep' AND uhp.Level < 10
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
 ),
 
 HierarchyMap AS (
     SELECT 
         StartUserID,
-        MAX(CASE WHEN CurrentRole = 'Rep' THEN CurrentUserID END) AS FoundRepID,
+        MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS FoundRepID,
         MAX(CASE WHEN CurrentRole = 'Dealer' THEN CurrentUserID END) AS FoundDealerID
     FROM UserHierarchyPaths
     GROUP BY StartUserID
@@ -10531,9 +11130,10 @@ SELECT
     COALESCE(ad.FinalLoanAmount, ar.VettedAmount, ad.ROFinalAmount, ad.CCFinalAmount) AS FinalLoanAmount,
     ad.ApplicationSource,
     CASE WHEN 
-         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL))
+         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL AND ad.EmployerOcupation IS NOT NULL))
      AND ad.RelitiveName1 IS NOT NULL
      AND ad.RelitiveName2 IS NOT NULL
+     AND ad.NumberofDependents IS NOT NULL
     THEN 1 ELSE 0 END AS FieldsCaptured,
     ISNULL(docs.BankStatementsCount, 0) AS BankStatementsCount,
     ISNULL(docs.IDDocumentCount, 0) AS IDDocumentCount,
@@ -10734,6 +11334,64 @@ ORDER BY ad.DateApplyed DESC;";
             {
                 response.Success = false;
                 response.Message = $"Error submitting staff loan: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<DeclineOvercommittedResultDto>> DeclineOvercommittedApplicationsAsync()
+        {
+            var resultDto = new DeclineOvercommittedResultDto();
+            var response = new ServiceResponse<DeclineOvercommittedResultDto>();
+            string sql = @"
+                SELECT 
+                    ApplicationID, 
+                    ISNULL(TRY_CAST(Nettsalary AS DECIMAL(18,2)), 0) AS NetSalary, 
+                    ISNULL(TRY_CAST(AdditionalIncome AS DECIMAL(18,2)), 0) AS AdditionalIncome 
+                FROM dbo.ApplicationData 
+                WHERE (ISNULL(Appr_Decl, '') NOT IN ('A', 'D', 'C'))";
+
+            try
+            {
+                using (var connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    await connection.OpenAsync();
+                    var applications = (await connection.QueryAsync<dynamic>(sql)).ToList();
+                    resultDto.TotalProcessed = applications.Count;
+
+                    foreach (var app in applications)
+                    {
+                        string appId = Convert.ToString(app.ApplicationID);
+                        decimal netSalary = (decimal)app.NetSalary;
+                        decimal additionalIncome = (decimal)app.AdditionalIncome;
+
+                        // Retrieve the total credit installments using the existing helper method
+                        decimal expenses = await GetAllExperianExpensysAsync(appId);
+
+                        decimal remaining = netSalary + additionalIncome - expenses;
+
+                        if (remaining < 800)
+                        {
+                            if (int.TryParse(appId, out int numericAppId))
+                            {
+                                var declineRes = await DeclineApplicationAsync(numericAppId, "Over Commited", "System", "System");
+                                if (declineRes.Success && declineRes.Data)
+                                {
+                                    resultDto.TotalDeclined++;
+                                    resultDto.DeclinedApplicationIds.Add(appId);
+                                }
+                            }
+                        }
+                    }
+
+                    response.Success = true;
+                    response.Data = resultDto;
+                    response.Message = $"Processed {resultDto.TotalProcessed} in-progress applications. Declined {resultDto.TotalDeclined} overcommitted applications.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Message = $"An error occurred during bulk decline process: {ex.Message}";
             }
             return response;
         }

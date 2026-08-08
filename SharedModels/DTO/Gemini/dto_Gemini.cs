@@ -12,6 +12,7 @@ namespace SharedModels.DTO.Gemini
         public string auditStatus { get; set; }
         public string message { get; set; }
         public bool is_correct_document_type { get; set; }
+        public string document_quality { get; set; }
     }
 
     public class Metadata

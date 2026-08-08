@@ -280,7 +280,52 @@
         await LoadData();
         await LoadDataExperian();
         await LoadCreditScore();
+        
     }
+
+    private decimal CalculateAffordability(decimal income)
+    {
+        // Rule 1: Decline
+        // If income < R 1 500.00 then decline
+        if (income < 1500.00m)
+        {
+            return 0; // Represents the "decline" status
+        }
+
+        // Rule 2: >= R 1 500.00 and < R 6 250.00
+        // We already know income is >= 1500, so we only check the upper bound.
+        if (income < 6250.00m)
+        {
+            // Formula: (( Income ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“ 800.00 ) x 0.0675 ) + 800.00
+            return ((income - 800.00m) * 0.0675m) + 800.00m;
+        }
+
+        // Rule 3: >= R 6 250.00 and < R 25 000.00
+        if (income < 25000.00m)
+        {
+            // Formula: (( Income ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“ 1168.00 ) x 0.0900 ) + 1 168.00
+            // Note: Corrected 0.0900.00 to 0.09m
+            return ((income - 1168.00m) * 0.09m) + 1168.00m;
+        }
+
+        // Rule 4: >= R 25 000.00 and < R 50 000.00
+        if (income < 50000.00m)
+        {
+            // Formula: (( Income ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“ 2855.00 ) x 0.0820 ) + 2855.00
+            // Note: Corrected 0.0820.00 to 0.082m
+            return ((income - 2855.00m) * 0.082m) + 2855.00m;
+        }
+
+        // Rule 5: >= R 50 000.00
+        // If the code reaches this point, the income is >= 50,000.00
+        else
+        {
+            // Formula: (( Income ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“ 4905.00 ) x 0.0675 ) + 4905.00
+            // Note: Corrected 0.0675.00 to 0.0675m
+            return ((income - 4905.00m) * 0.0675m) + 4905.00m;
+        }
+    }
+
     private async Task LoadCreditScore()
     {
         try 
@@ -333,6 +378,7 @@
 
                 Data.Salary = Convert.ToDecimal(additionalInfo.Nettsalary);
                 Data.AdditionalIncome = Convert.ToDecimal(additionalInfo.AdditionalIncome);
+               Data.LivingExpenses = CalculateAffordability(Data.Salary + Data.AdditionalIncome);
                // Data.CalculatedSurplus = Data.Salary + Data.AdditionalIncome - Convert.ToDecimal(Data.ExperianInstallments);
                 if(Data.AcceptedInstallment > 0)
                 {

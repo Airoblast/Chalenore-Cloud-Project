@@ -1,0 +1,735 @@
+@page "/wizard/customer-360/{IDNumber}"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Newtonsoft.Json
+@using RestSharp
+@using SharedModels.DTO
+@using SharedModels.DTO.Customer
+@using SharedModels.Model
+@using SharedModels.Models
+@using System.Globalization
+
+@inject NavigationManager Navigation
+@inject IJSRuntime js
+@inject ProtectedLocalStorage localStorage
+@inject IConfiguration Configuration
+
+<title>Wizard - Customer 360 Profile</title>
+
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            --color-primary-wizard: #004685; /* Deep Royal Blue */
+            --color-accent-wizard: #FFD900; /* Challenger Yellow */
+        }
+
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Forms & Cards */
+        .wizard-card {
+            background-color: #ffffff;
+            border: 2px solid var(--color-primary-wizard);
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+            padding: 2rem;
+        }
+
+        .wizard-kpi-card {
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-top: 4px solid var(--color-primary-wizard);
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);
+            padding: 1.25rem;
+            text-align: center;
+        }
+
+        .wizard-btn-primary {
+            background-color: var(--color-primary-wizard);
+            color: #ffffff;
+            font-weight: 700;
+            padding: 0.65rem 1.5rem;
+            border-radius: 0.375rem;
+            transition: background-color 0.2s;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+        }
+
+        .wizard-btn-primary:hover {
+            background-color: #002d58;
+        }
+
+        .wizard-btn-secondary {
+            background-color: #e5e7eb;
+            color: #374151;
+            font-weight: 700;
+            padding: 0.65rem 1.5rem;
+            border-radius: 0.375rem;
+            transition: background-color 0.2s;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+        }
+
+        .wizard-btn-secondary:hover {
+            background-color: #d1d5db;
+        }
+
+        /* Tabs */
+        .wizard-tab-btn {
+            padding: 0.75rem 1.5rem;
+            font-weight: 800;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            transition: all 0.2s;
+            border-bottom: 3px solid transparent;
+        }
+
+        .wizard-tab-btn-active {
+            color: var(--color-primary-wizard) !important;
+            border-bottom-color: var(--color-accent-wizard) !important;
+        }
+
+        .wizard-tab-btn-inactive {
+            color: #6b7280;
+        }
+
+        .wizard-tab-btn-inactive:hover {
+            color: var(--color-primary-wizard);
+            border-bottom-color: #e5e7eb;
+        }
+
+        /* Inputs */
+        .wizard-input-label {
+            font-weight: 800;
+            font-size: 0.7rem;
+            color: var(--color-primary-wizard);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.35rem;
+            display: block;
+        }
+
+        .wizard-form-input {
+            width: 100%;
+            padding: 0.65rem 0.75rem;
+            font-size: 0.85rem;
+            border: 2px solid #e5e7eb;
+            border-radius: 0.375rem;
+            transition: border-color 0.15s;
+        }
+
+        .wizard-form-input:focus {
+            border-color: var(--color-primary-wizard);
+            outline: none;
+        }
+
+        /* Timeline */
+        .wizard-timeline {
+            position: relative;
+            padding-left: 2rem;
+        }
+
+        .wizard-timeline::before {
+            content: '';
+            position: absolute;
+            left: 8px;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background-color: #e5e7eb;
+        }
+
+        .wizard-timeline-marker {
+            position: absolute;
+            left: 0;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background-color: #ffffff;
+            border: 5px solid #d1d5db;
+        }
+        .marker-high { border-color: #ef4444; }
+        .marker-medium { border-color: var(--color-accent-wizard); }
+        .marker-low { border-color: #3b82f6; }
+    </style>
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header banner -->
+        <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-12 flex flex-col md:flex-row md:items-center md:justify-between transform transition-transform duration-300 hover:scale-[1.01]">
+            <div>
+                <h1 class="header-title text-3xl font-extrabold mb-2">Customer 360 Master Profile</h1>
+                <p class="text-white text-sm font-light">Central single source of truth for Challenor Customer records.</p>
+            </div>
+            <button class="mt-4 md:mt-0 wizard-btn-secondary" @onclick="GoBack">
+                Back to Dashboard
+            </button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="flex items-center justify-center py-20">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+            </div>
+        }
+        else if (summary == null)
+        {
+            <div class="bg-red-50 border-2 border-red-500 rounded-xl p-6 text-center text-red-700 font-bold">
+                Failed to load customer profile details. Please try again later.
+            </div>
+        }
+        else
+        {
+            <!-- Alert Flags -->
+            @if (summary.IsFraudFlagged)
+            {
+                <div class="bg-red-100 border-l-8 border-red-600 text-red-950 px-4 py-3 rounded-r-lg mb-6 flex items-center gap-3 font-extrabold text-sm shadow">
+                    <span>⚠️ ALERT: Fraud flag detected on this ID number. Verification and approval rules must be strictly enforced.</span>
+                </div>
+            }
+            @if (summary.IsDoNotContact)
+            {
+                <div class="bg-yellow-100 border-l-8 border-yellow-500 text-yellow-950 px-4 py-3 rounded-r-lg mb-6 flex items-center gap-3 font-extrabold text-sm shadow">
+                    <span>🛑 STATUS: Do Not Contact flag is active. Respect client privacy preferences.</span>
+                </div>
+            }
+
+            <!-- Summary KPI Grid -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="wizard-kpi-card">
+                    <div class="text-xs font-bold text-gray-500 uppercase">Customer Name</div>
+                    <div class="text-lg font-black text-blue-900 truncate">@summary.Customer.FirstName @summary.Customer.Surname</div>
+                </div>
+                <div class="wizard-kpi-card">
+                    <div class="text-xs font-bold text-gray-500 uppercase">ID Number</div>
+                    <div class="text-lg font-black text-blue-900">@summary.Customer.IDNumber</div>
+                </div>
+                <div class="wizard-kpi-card">
+                    <div class="text-xs font-bold text-gray-500 uppercase">Active Accounts</div>
+                    <div class="text-lg font-black text-blue-900">@summary.TotalLoans</div>
+                </div>
+                <div class="wizard-kpi-card">
+                    <div class="text-xs font-bold text-gray-500 uppercase">Total Balance</div>
+                    <div class="text-lg font-black text-blue-900">R @summary.OutstandingBalance.ToString("N2")</div>
+                </div>
+            </div>
+
+            <!-- Tabs Navigation -->
+            <div class="flex border-b-2 border-gray-200 mb-6 overflow-x-auto whitespace-nowrap">
+                <button class="wizard-tab-btn @(activeTab == "summary" ? "wizard-tab-btn-active" : "wizard-tab-btn-inactive")" @onclick='() => SetActiveTab("summary")'>Profile Information</button>
+                <button class="wizard-tab-btn @(activeTab == "timeline" ? "wizard-tab-btn-active" : "wizard-tab-btn-inactive")" @onclick='() => SetActiveTab("timeline")'>Journey Timeline</button>
+                <button class="wizard-tab-btn @(activeTab == "leads" ? "wizard-tab-btn-active" : "wizard-tab-btn-inactive")" @onclick='() => SetActiveTab("leads")'>Loans & Leads (@applicationsList.Count)</button>
+                <button class="wizard-tab-btn @(activeTab == "preferences" ? "wizard-tab-btn-active" : "wizard-tab-btn-inactive")" @onclick='() => SetActiveTab("preferences")'>Comms Preferences</button>
+            </div>
+
+            <!-- Profile Summary Tab -->
+            @if (activeTab == "summary")
+            {
+                <div class="wizard-card space-y-6">
+                    <h3 class="text-lg font-black text-blue-900 border-b-2 border-yellow-400 pb-1 mb-4 inline-block uppercase">Identity & Contact</h3>
+                    <EditForm Model="@summary.Customer" OnValidSubmit="SaveProfile">
+                        <DataAnnotationsValidator />
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                            <div>
+                                <label class="wizard-input-label">First Name</label>
+                                <InputText @bind-Value="summary.Customer.FirstName" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Surname</label>
+                                <InputText @bind-Value="summary.Customer.Surname" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">RSA ID Number</label>
+                                <InputText @bind-Value="summary.Customer.IDNumber" class="wizard-form-input" disabled />
+                            </div>
+
+                            <div>
+                                <label class="wizard-input-label">Gender</label>
+                                <InputText @bind-Value="summary.Customer.Gender" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Marital Status</label>
+                                <InputText @bind-Value="summary.Customer.MaritalStatus" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">No Of Dependants</label>
+                                <InputNumber @bind-Value="summary.Customer.NoOfDependants" class="wizard-form-input" />
+                            </div>
+
+                            <div>
+                                <label class="wizard-input-label">Primary Cell</label>
+                                <InputText @bind-Value="summary.Customer.PrimaryCell" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Secondary Cell</label>
+                                <InputText @bind-Value="summary.Customer.SecondaryCell" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Email Address</label>
+                                <InputText @bind-Value="summary.Customer.Email" class="wizard-form-input" />
+                            </div>
+                        </div>
+
+                        <h3 class="text-lg font-black text-blue-900 border-b-2 border-yellow-400 pb-1 mb-4 inline-block uppercase">Address & Employment</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                            <div class="md:col-span-2">
+                                <label class="wizard-input-label">Physical Address</label>
+                                <InputText @bind-Value="summary.Customer.PhysicalAddress" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Town</label>
+                                <InputText @bind-Value="summary.Customer.Town" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Province</label>
+                                <InputText @bind-Value="summary.Customer.Province" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Employer</label>
+                                <InputText @bind-Value="summary.Customer.Employer" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Occupation</label>
+                                <InputText @bind-Value="summary.Customer.Occupation" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Nett Salary</label>
+                                <InputNumber @bind-Value="summary.Customer.Salary" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Employment Type</label>
+                                <InputText @bind-Value="summary.Customer.EmploymentType" class="wizard-form-input" />
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Customer Status</label>
+                                <InputSelect @bind-Value="summary.Customer.Status" class="wizard-form-input">
+                                    <option value="Active Lead">Active Lead</option>
+                                    <option value="Current Borrower">Current Borrower</option>
+                                    <option value="Previous Customer">Previous Customer</option>
+                                    <option value="Do Not Contact">Do Not Contact</option>
+                                    <option value="Fraud Flag">Fraud Flag</option>
+                                    <option value="Deceased">Deceased</option>
+                                </InputSelect>
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end gap-3 border-t-2 border-gray-100 pt-4 mt-6">
+                            <button type="submit" class="wizard-btn-primary" disabled="@isSaving">
+                                @(isSaving ? "Saving..." : "Update Master profile")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            }
+
+            <!-- Timeline Journey Tab -->
+            @if (activeTab == "timeline")
+            {
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                    <div class="wizard-card lg:col-span-1 h-fit">
+                        <h3 class="text-sm font-extrabold text-blue-900 mb-4 uppercase">Filter Events</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="wizard-input-label">Category</label>
+                                <select @bind="selectedCategory" @bind:after="LoadTimeline" class="wizard-form-input">
+                                    <option value="All">All Categories</option>
+                                    <option value="Sales">Sales</option>
+                                    <option value="Applications">Applications</option>
+                                    <option value="Vetting">Vetting</option>
+                                    <option value="Lending">Lending</option>
+                                    <option value="Finance">Finance</option>
+                                    <option value="Collections">Collections</option>
+                                    <option value="Customer Updates">Updates</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Importance</label>
+                                <select @bind="selectedImportance" @bind:after="LoadTimeline" class="wizard-form-input">
+                                    <option value="All">All Importance</option>
+                                    <option value="High">High</option>
+                                    <option value="Medium">Medium</option>
+                                    <option value="Low">Low</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="wizard-card lg:col-span-3">
+                        <h3 class="text-lg font-black text-blue-900 border-b-2 border-yellow-400 pb-1 mb-6 inline-block uppercase">Customer Timeline Events</h3>
+
+                        @if (isTimelineLoading)
+                        {
+                            <div class="flex items-center justify-center py-10">
+                                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                            </div>
+                        }
+                        else if (timelineEvents == null || !timelineEvents.Any())
+                        {
+                            <p class="text-center text-gray-500 py-10 font-bold">No timeline logs found matching the selected filters.</p>
+                        }
+                        else
+                        {
+                            <div class="wizard-timeline space-y-8 py-2">
+                                @foreach (var evt in timelineEvents)
+                                {
+                                    <div class="relative">
+                                        <div class="wizard-timeline-marker @(evt.Importance == "High" ? "marker-high" : evt.Importance == "Medium" ? "marker-medium" : "marker-low")" style="top: 2px;"></div>
+                                        
+                                        <div class="bg-gray-50 border-2 border-gray-100 rounded-lg p-5 ml-3 hover:border-blue-400 transition-colors shadow-sm">
+                                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-2">
+                                                <div class="flex items-center gap-2">
+                                                    <span class="text-[9px] font-black px-2 py-0.5 bg-blue-100 text-blue-800 rounded uppercase">
+                                                        @evt.Category
+                                                    </span>
+                                                    <h4 class="font-extrabold text-sm text-blue-900">@evt.Event</h4>
+                                                </div>
+                                                <span class="text-xs text-gray-500 font-bold mt-1 sm:mt-0">
+                                                    @evt.EventDateTime.ToString("g")
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-gray-700 leading-normal font-semibold">@evt.Details</p>
+                                            <div class="flex items-center gap-4 mt-3 text-[10px] text-gray-400 font-bold uppercase">
+                                                <span>User: @evt.User</span>
+                                                <span>Channel: @evt.Source</span>
+                                                @if (evt.ApplicationID.HasValue)
+                                                {
+                                                    <span>Application ID: @evt.ApplicationID</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- Associated Loans / Leads -->
+            @if (activeTab == "leads")
+            {
+                <div class="wizard-card">
+                    <h3 class="text-lg font-black text-blue-900 border-b-2 border-yellow-400 pb-1 mb-6 inline-block uppercase">Associated Contracts & Applications</h3>
+                    <div class="overflow-x-auto border border-gray-200 rounded-lg shadow-sm">
+                        <table class="min-w-full divide-y divide-gray-200 text-left text-xs font-semibold">
+                            <thead class="bg-gray-50 text-blue-900 uppercase font-black">
+                                <tr>
+                                    <th class="px-6 py-3 border-b">Application No</th>
+                                    <th class="px-6 py-3 border-b">Submission Date</th>
+                                    <th class="px-6 py-3 border-b">Approved Amount</th>
+                                    <th class="px-6 py-3 border-b">Workflow Status</th>
+                                    <th class="px-6 py-3 border-b">Rep</th>
+                                    <th class="px-6 py-3 border-b">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-gray-100 bg-white">
+                                @if (!applicationsList.Any())
+                                {
+                                    <tr>
+                                        <td colspan="6" class="px-6 py-8 text-center text-gray-400 font-bold uppercase">No records found.</td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    @foreach (var app in applicationsList)
+                                    {
+                                        <tr class="hover:bg-gray-50 transition-colors">
+                                            <td class="px-6 py-4 font-extrabold text-blue-900">@app.ApplicationID</td>
+                                            <td class="px-6 py-4 text-gray-500">@app.DateApplyed?.ToString("yyyy-MM-dd")</td>
+                                            <td class="px-6 py-4 font-black text-gray-800">R @(app.DealTotalValue?.ToString("N2") ?? "0.00")</td>
+                                            <td class="px-6 py-4">
+                                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide bg-blue-50 text-blue-900 border border-blue-200">
+                                                    @app.Status
+                                                </span>
+                                            </td>
+                                            <td class="px-6 py-4 text-gray-600">@app.SalesRep</td>
+                                            <td class="px-6 py-4">
+                                                <button class="px-3 py-1 bg-blue-900 text-white rounded text-[10px] font-bold uppercase tracking-wider hover:bg-blue-800 transition-colors" @onclick="() => NavigateToApp(app.ApplicationID)">
+                                                    Review Contract
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
+            <!-- Comms Preferences Tab -->
+            @if (activeTab == "preferences")
+            {
+                <div class="wizard-card">
+                    <h3 class="text-lg font-black text-blue-900 border-b-2 border-yellow-400 pb-1 mb-6 inline-block uppercase">Preferences & Contact Configuration</h3>
+                    <EditForm Model="@summary.Customer" OnValidSubmit="SaveProfile">
+                        <DataAnnotationsValidator />
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                            <div>
+                                <label class="wizard-input-label">Preferred Contact Channel</label>
+                                <InputSelect @bind-Value="summary.Customer.PreferredContactMethod" class="wizard-form-input">
+                                    <option value="WhatsApp">WhatsApp</option>
+                                    <option value="SMS">SMS</option>
+                                    <option value="Phone Call">Phone Call</option>
+                                    <option value="Email">Email</option>
+                                </InputSelect>
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Time Window</label>
+                                <InputSelect @bind-Value="summary.Customer.PreferredContactTime" class="wizard-form-input">
+                                    <option value="Morning">Morning (08:00 - 12:00)</option>
+                                    <option value="Afternoon">Afternoon (12:00 - 17:00)</option>
+                                    <option value="Evening">Evening (17:00 - 20:00)</option>
+                                </InputSelect>
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Spoken Language</label>
+                                <InputSelect @bind-Value="summary.Customer.PreferredLanguage" class="wizard-form-input">
+                                    <option value="English">English</option>
+                                    <option value="Afrikaans">Afrikaans</option>
+                                    <option value="Zulu">Zulu</option>
+                                    <option value="Xhosa">Xhosa</option>
+                                    <option value="Sotho">Sotho</option>
+                                </InputSelect>
+                            </div>
+                            <div>
+                                <label class="wizard-input-label">Assigned Representative</label>
+                                <InputText @bind-Value="summary.Customer.AssignedConsultant" class="wizard-form-input" />
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end gap-3 border-t-2 border-gray-100 pt-4 mt-6">
+                            <button type="submit" class="wizard-btn-primary" disabled="@isSaving">
+                                @(isSaving ? "Saving..." : "Save Preferences")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string IDNumber { get; set; } = string.Empty;
+
+    private int CustomerID;
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private bool isTimelineLoading = false;
+    private string activeTab = "summary";
+
+    private dto_Customer360Summary? summary;
+    private IEnumerable<dto_CustomerTimelineEvent>? timelineEvents;
+    private List<ApplicationGridDto> applicationsList = new List<ApplicationGridDto>();
+
+    private string selectedCategory = "All";
+    private string selectedImportance = "All";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCustomerData();
+    }
+
+    private async Task LoadCustomerData()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                var token = session.Value.Token;
+                var serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                var client = new RestClient(new RestClientOptions(serverUrl));
+
+                // 1. Resolve CustomerID from IDNumber
+                var customerReq = new RestRequest($"api/customers/by-idnumber/{IDNumber}", Method.Get);
+                customerReq.AddHeader("Authorization", "Bearer " + token);
+                var customerRes = await client.ExecuteAsync(customerReq);
+
+                if (customerRes.IsSuccessful)
+                {
+                    var customerResult = JsonConvert.DeserializeObject<ServiceResponse<dto_Customer>>(customerRes.Content);
+                    if (customerResult != null && customerResult.Success && customerResult.Data != null)
+                    {
+                        CustomerID = customerResult.Data.CustomerID;
+
+                        // 2. Fetch Summary using CustomerID
+                        var request = new RestRequest($"api/customers/{CustomerID}/summary", Method.Get);
+                        request.AddHeader("Authorization", "Bearer " + token);
+                        var response = await client.ExecuteAsync(request);
+                        
+                        if (response.IsSuccessful)
+                        {
+                            var result = JsonConvert.DeserializeObject<ServiceResponse<dto_Customer360Summary>>(response.Content);
+                            if (result != null && result.Success)
+                            {
+                                summary = result.Data;
+                                
+                                // 3. Fetch Applications
+                                await LoadApplications(client, token);
+                                
+                                // 4. Fetch Timeline
+                                await LoadTimeline();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading customer details: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadApplications(RestClient client, string token)
+    {
+        try
+        {
+            var request = new RestRequest($"GetApplicationsGrid", Method.Get);
+            request.AddHeader("Authorization", "Bearer " + token);
+            var response = await client.ExecuteAsync(request);
+
+            if (response.IsSuccessful)
+            {
+                var list = JsonConvert.DeserializeObject<List<ApplicationGridDto>>(response.Content);
+                if (list != null)
+                {
+                    applicationsList = list.Where(a => string.Equals(a.Id_number, summary?.Customer.IDNumber)).ToList();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading customer applications: {ex.Message}");
+        }
+    }
+
+    private async Task LoadTimeline()
+    {
+        isTimelineLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                var token = session.Value.Token;
+                var serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                var client = new RestClient(new RestClientOptions(serverUrl));
+
+                var request = new RestRequest($"api/customers/{CustomerID}/timeline?category={selectedCategory}&importance={selectedImportance}", Method.Get);
+                request.AddHeader("Authorization", "Bearer " + token);
+                var response = await client.ExecuteAsync(request);
+
+                if (response.IsSuccessful)
+                {
+                    var result = JsonConvert.DeserializeObject<ServiceResponse<IEnumerable<dto_CustomerTimelineEvent>>>(response.Content);
+                    if (result != null && result.Success)
+                    {
+                        timelineEvents = result.Data;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading timeline logs: {ex.Message}");
+        }
+        finally
+        {
+            isTimelineLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        if (summary?.Customer == null) return;
+        
+        isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                var token = session.Value.Token;
+                var serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+                var client = new RestClient(new RestClientOptions(serverUrl));
+
+                var request = new RestRequest("api/customers/update", Method.Post);
+                request.AddHeader("Authorization", "Bearer " + token);
+                request.AddJsonBody(summary.Customer);
+
+                var response = await client.ExecuteAsync(request);
+                if (response.IsSuccessful)
+                {
+                    var result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(response.Content);
+                    if (result != null && result.Success)
+                    {
+                        await js.InvokeVoidAsync("alert", "Customer profile updated successfully!");
+                        await LoadTimeline();
+                    }
+                    else
+                    {
+                        await js.InvokeVoidAsync("alert", $"Update failed: {result?.Message}");
+                    }
+                }
+                else
+                {
+                    await js.InvokeVoidAsync("alert", $"Server error: {response.StatusDescription}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error saving customer: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SetActiveTab(string tab)
+    {
+        activeTab = tab;
+    }
+
+    private void NavigateToApp(int appId)
+    {
+        Navigation.NavigateTo($"/wizard/applications"); // Navigate to review page
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/wizard/applications");
+    }
+}

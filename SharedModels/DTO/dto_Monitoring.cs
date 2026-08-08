@@ -9,6 +9,8 @@ namespace SharedModels.DTO
         public string Role { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string CellNo { get; set; } = string.Empty;
+        public string? Contact { get; set; }
+        public string? ContactNo { get; set; }
         public string? DealerCode { get; set; }
         public string? ParentName { get; set; }
         public string? RepName { get; set; }

@@ -56,7 +56,7 @@ namespace SMSWizardREST.Services
 
             // 1. Build the base query using TOP (5000) to batch the updates
             string sql = @"
-        UPDATE dbo.ApplicationData 
+        UPDATE TOP (5000) dbo.ApplicationData 
         SET MonthEnd = @MonthEnd 
         WHERE MonthEnd IS NULL 
           AND Firstname1 <> 'Test'
@@ -78,12 +78,12 @@ namespace SMSWizardREST.Services
                     // 3. Loop to process in bite-sized pieces until 0 rows match
                     while (currentBatchRows > 0)
                     {
-                        // Set a generous commandTimeout (e.g., 120 seconds) just in case,
+                        // Set a generous commandTimeout (e.g., 600 seconds) just in case,
                         // though 5,000 rows should finish in milliseconds.
                         currentBatchRows = await connection.ExecuteAsync(
                             sql,
                             new { MonthEnd = monthEnd, ExcludedIds = excludedIds },
-                            commandTimeout: 120
+                            commandTimeout: 600
                         );
 
                         totalAffectedRows += currentBatchRows;
@@ -278,9 +278,10 @@ SELECT
     ad.LastUserID,
     ISNULL(ln.TruncatedNote, '') AS LatestNote,
     CASE WHEN 
-         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL))
+         (ad.Permanent_contract = 'SASSA' OR (ad.EmployerName IS NOT NULL AND ad.Phone_work_number IS NOT NULL AND ad.EmployerOcupation IS NOT NULL))
      AND ad.RelitiveName1 IS NOT NULL
      AND ad.RelitiveName2 IS NOT NULL
+     AND ad.NumberofDependents IS NOT NULL
     THEN 1 ELSE 0 END AS FieldsCaptured,
     ISNULL(docs.BankStatementsCount, 0) AS BankStatementsCount,
     ISNULL(docs.IDDocumentCount, 0) AS IDDocumentCount,
@@ -1211,22 +1212,23 @@ FROM [dbo].[ApplicationData] ad
             List<ApplicationLogDto> logs = new List<ApplicationLogDto>();
             clsDatabase _db = new clsDatabase();
             // IMPORTANT: Replace [dbo].[ApplicationLogs] with your actual table name
-            string sql = @"
-            SELECT        ApplicationProgressLog.LogID AS ApplicationLogID, 
-                          ApplicationProgressLog.ApplicationID, 
-                          CASE 
-                              WHEN PWords.PName IS NOT NULL THEN PWords.PName 
-                              ELSE ApplicationProgressLog.UserID 
-                          END AS LoggedByUserName, 
-                          ApplicationProgressLog.UserID AS LoggedByUserID, 
-                          ApplicationProgressLog.StartDate AS DateLogged, 
-                          ApplicationProgressLog.StepName AS LogType, 
-                          ApplicationProgressLog.Notes AS LogDetails, 
-                          ApplicationProgressLog.isWizard
-            FROM          ApplicationProgressLog 
-            LEFT OUTER JOIN PWords ON ApplicationProgressLog.UserID = PWords.ID OR ApplicationProgressLog.UserID = PWords.PName
-            WHERE        (ApplicationProgressLog.ApplicationID = @ApplicationID)
-            ORDER BY DateLogged DESC";
+             string sql = @"
+             SELECT        ApplicationProgressLog.LogID AS ApplicationLogID, 
+                           ApplicationProgressLog.ApplicationID, 
+                           CASE 
+                               WHEN PWords.PName IS NOT NULL AND LTRIM(RTRIM(PWords.PName)) <> '' THEN PWords.PName 
+                               WHEN ApplicationProgressLog.UserID IS NOT NULL AND LTRIM(RTRIM(ApplicationProgressLog.UserID)) <> '' THEN ApplicationProgressLog.UserID 
+                               ELSE 'System' 
+                           END AS LoggedByUserName, 
+                           ApplicationProgressLog.UserID AS LoggedByUserID, 
+                           ApplicationProgressLog.StartDate AS DateLogged, 
+                           ApplicationProgressLog.StepName AS LogType, 
+                           ApplicationProgressLog.Notes AS LogDetails, 
+                           ApplicationProgressLog.isWizard
+             FROM          ApplicationProgressLog 
+             LEFT OUTER JOIN PWords ON ApplicationProgressLog.UserID = PWords.ID OR ApplicationProgressLog.UserID = PWords.PName
+             WHERE        (ApplicationProgressLog.ApplicationID = @ApplicationID)
+             ORDER BY DateLogged DESC";
 
             using (var connection = new SqlConnection(_db.ConnectionString()))
             {
@@ -1697,16 +1699,37 @@ WHERE        (ApplicationID = " + ApplicationId + ")";
 
             try
             {
-
-
-                var sql = @"
-                    UPDATE       ApplicationData
-SET               FinalLoanAmount = AgreedLoanAmount,FinalTerm = AgreedTerm ,FinalInstallment = AgreedInstallment
-WHERE        (ApplicationID = " + ApplicationId + ")";
+                decimal loan = 0m;
+                decimal interestRate = 0m;
+                int term = 0;
+                decimal installment = 0m;
 
                 using (var connection = new SqlConnection(connectionString))
                 {
-                    var affectedRows = await connection.ExecuteAsync(sql, ApplicationId = ApplicationId);
+                    await connection.OpenAsync();
+                    var app = await connection.QueryFirstOrDefaultAsync<dynamic>(
+                        "SELECT ISNULL(AgreedLoanAmount, 0) AS Loan, ISNULL(IntrestRate, 0) AS Rate, ISNULL(AgreedTerm, 0) AS Term, ISNULL(AgreedInstallment, 0) AS Installment FROM dbo.ApplicationData WHERE ApplicationID = @ApplicationID",
+                        new { ApplicationID = Convert.ToInt64(ApplicationId) }
+                    );
+                    if (app != null)
+                    {
+                        loan = Convert.ToDecimal(app.Loan);
+                        interestRate = Convert.ToDecimal(app.Rate);
+                        term = Convert.ToInt32(app.Term);
+                        installment = Convert.ToDecimal(app.Installment);
+                    }
+                }
+
+                decimal dealTotalValue = SharedModels.Classes.LoanCalculator.GetDealTotalValue(loan, interestRate, term, installment);
+
+                var sql = @"
+                    UPDATE       ApplicationData
+SET               FinalLoanAmount = AgreedLoanAmount,FinalTerm = AgreedTerm ,FinalInstallment = AgreedInstallment, DealTotalValue = @DealTotalValue
+WHERE        (ApplicationID = @ApplicationID)";
+
+                using (var connection = new SqlConnection(connectionString))
+                {
+                    var affectedRows = await connection.ExecuteAsync(sql, new { ApplicationID = Convert.ToInt64(ApplicationId), DealTotalValue = dealTotalValue });
                     if (affectedRows > 0)
                     {
 
@@ -1930,7 +1953,7 @@ WHERE        (ApplicationData.ApplicationID = " + ApplicationID + ") AND (Afford
             try
             {
                 const string sql = @"
-               SELECT        ID AS FileId, DocumentType, FileName, DateUploaded, Error, URL, ErrorMessage, AiMessage, IsDeleted
+               SELECT        ID AS FileId, DocumentType, FileName, DateUploaded, Error, URL, ErrorMessage, AiMessage, IsDeleted, Pro_Flash
 FROM            ApplicationFiles
                 WHERE (ApplicationID = @ApplicationID) AND (IsDeleted = 0 OR IsDeleted IS NULL)";
 
@@ -3239,6 +3262,142 @@ ORDER BY ad.DateApplyed DESC";
             return response;
         }
 
+        public async Task<ServiceResponse<bool>> CreateManualAffordabilityReportAsync(long applicationId)
+        {
+            clsDatabase _db = new clsDatabase();
+            var response = new ServiceResponse<bool>();
+
+            using (var connection = new SqlConnection(_db.ConnectionString()))
+            {
+                await connection.OpenAsync();
+
+                using (var transaction = connection.BeginTransaction())
+                {
+                    try
+                    {
+                        // 1. Mark files with DocumentType = 'Bank Statements' as isOCR = 1, IsProcessing = 0, Error = 0, ErrorMessage = NULL
+                        string updateFilesSql = @"
+                            UPDATE ApplicationFiles 
+                            SET isOCR = 1, 
+                                IsProcessing = 0, 
+                                Error = 0, 
+                                ErrorMessage = NULL 
+                            WHERE ApplicationID = @ApplicationId 
+                              AND DocumentType = 'Bank Statements' 
+                              AND (IsDeleted = 0 OR IsDeleted IS NULL)";
+                        
+                        await connection.ExecuteAsync(updateFilesSql, new { ApplicationId = applicationId }, transaction: transaction);
+
+                        // 2. Deactivate any existing active affordability reports for this application
+                        string deactivateSql = @"
+                            UPDATE AffordabilityReport 
+                            SET Active = 0 
+                            WHERE ApplicationId = @ApplicationId 
+                              AND Active = 1";
+                        
+                        await connection.ExecuteAsync(deactivateSql, new { ApplicationId = applicationId }, transaction: transaction);
+
+                        // 3. Generate a new AffordabilityReportId using Get_NextNo
+                        string newReportIdStr = _db.Get_NextNo("AfordabilityR", "", 0);
+                        int newReportId = Convert.ToInt32(newReportIdStr);
+
+                        // 4. Insert the new active affordability report header with Status = 'InProgress'
+                        string insertReportSql = @"
+                            INSERT INTO AffordabilityReport
+                            (AffordabilityReportId, ApplicationId, ReportDate, Status, Active, 
+                             VettedFinalSalary, VettedFinalAdditionalIncome, VettedFinalExpenses, VettedFinalDebitOrders, 
+                             LivingExpenses, FinalSurplus, FinalMaxInstallment, VettingDateTime)
+                            VALUES
+                            (@ReportId, @ApplicationId, GETDATE(), 'InProgress', 1, 
+                             0, 0, 0, 0, 
+                             0, 0, 0, GETDATE())";
+
+                        await connection.ExecuteAsync(insertReportSql, new { ReportId = newReportId, ApplicationId = applicationId }, transaction: transaction);
+
+                        // 5. Copy Experian CPA Accounts
+                        string copyCpaSql = @"
+                            INSERT INTO [dbo].[AffordabilityItem] 
+                            (AffordabilityReportId, ItemType, Source, Date, Description, Amount, isRecurring, isManual, Notes, IsDebit)
+                            SELECT @ReportId, 'ExperianAccount', 'Experian', CPA_Accounts.OPEN_DATE, CPA_Accounts.SUBSCRIBER_NAME, CPA_Accounts.INSTALMENT_AMOUNT, 1, 0, NULL, 0
+                            FROM CreditReport 
+                            INNER JOIN CPA_Accounts ON CreditReport.CC_ENQUIRY_ID = CPA_Accounts.CC_ENQUIRY_ID 
+                            WHERE CreditReport.ApplicationID = @ApplicationId 
+                              AND (CPA_Accounts.STATUS_CODE_DESC = 'OPEN/CURRENT' OR CPA_Accounts.STATUS_CODE_DESC = 'TERMS EXTENDED') 
+                              AND (NOT(CPA_Accounts.SUBSCRIBER_NAME LIKE '%Challenor%'))";
+
+                        await connection.ExecuteAsync(copyCpaSql, new { ReportId = newReportId, ApplicationId = applicationId }, transaction: transaction);
+
+                        // 6. Copy Experian NLR Accounts
+                        string copyNlrSql = @"
+                            INSERT INTO [dbo].[AffordabilityItem] 
+                            (AffordabilityReportId, ItemType, Source, Date, Description, Amount, isRecurring, isManual, Notes, IsDebit)
+                            SELECT @ReportId, 'ExperianAccount', 'Experian', NLR_Accounts.OPEN_DATE, NLR_Accounts.SUBSCRIBER_NAME, NLR_Accounts.INSTALMENT_AMOUNT, 1, 0, NULL, 0
+                            FROM CreditReport 
+                            INNER JOIN NLR_Accounts ON CreditReport.CC_ENQUIRY_ID = NLR_Accounts.CC_ENQUIRY_ID 
+                            WHERE CreditReport.ApplicationID = @ApplicationId 
+                              AND (NLR_Accounts.STATUS_CODE_DESC = 'OPEN/CURRENT' OR NLR_Accounts.STATUS_CODE_DESC = 'TERMS EXTENDED') 
+                              AND (NOT(NLR_Accounts.SUBSCRIBER_NAME LIKE '%Challenor%'))";
+
+                        await connection.ExecuteAsync(copyNlrSql, new { ReportId = newReportId, ApplicationId = applicationId }, transaction: transaction);
+
+                        // 7. Calculate initial totals from Experian items
+                        string sumExperianSql = @"
+                            SELECT ISNULL(SUM(Amount), 0) 
+                            FROM AffordabilityItem 
+                            WHERE AffordabilityReportId = @ReportId 
+                              AND ItemType = 'ExperianAccount'";
+
+                        decimal experianTotal = await connection.ExecuteScalarAsync<decimal>(sumExperianSql, new { ReportId = newReportId }, transaction: transaction);
+
+                        // 8. Update the report summary fields
+                        string updateSummarySql = @"
+                            UPDATE AffordabilityReport
+                            SET SystemCalculatedSalary = 0,
+                                SystemCalculatedDebitOrders = @ExperianTotal,
+                                SystemCalculatedExpenses = 0,
+                                SystemCalculatedAdditionalIncome = 0,
+                                VettedFinalSalary = 0,
+                                VettedFinalDebitOrders = @ExperianTotal,
+                                VettedFinalExpenses = 0,
+                                VettedFinalAdditionalIncome = 0,
+                                LivingExpenses = 0,
+                                FinalSurplus = -@ExperianTotal,
+                                FinalMaxInstallment = 0
+                            WHERE AffordabilityReportId = @ReportId";
+
+                        await connection.ExecuteAsync(updateSummarySql, new { ReportId = newReportId, ExperianTotal = experianTotal }, transaction: transaction);
+
+                        // Commit transaction
+                        transaction.Commit();
+
+                        try
+                        {
+                            SharedModels.Classes.SystemEventLogger.Log(
+                                "APP_VETTING_MANUAL_CREATED",
+                                "Manual Affordability Report Created (Bypassed OCR)",
+                                "SMSWizardREST",
+                                applicationId,
+                                details: Newtonsoft.Json.JsonConvert.SerializeObject(new { ReportId = newReportId, ExperianTotal = experianTotal }));
+                        }
+                        catch { }
+
+                        response.Success = true;
+                        response.Data = true;
+                        response.Message = "Manual affordability report created and Experian expenses pulled successfully.";
+                    }
+                    catch (Exception ex)
+                    {
+                        transaction.Rollback();
+                        response.Success = false;
+                        response.Data = false;
+                        response.Message = $"Error creating manual affordability report: {ex.Message}";
+                    }
+                }
+            }
+
+            return response;
+        }
+
         public async Task<IEnumerable<ApplicationHistoryDto>> GetApplicationsHistoryAsync()
         {
             clsDatabase _db = new clsDatabase();
@@ -3246,6 +3405,9 @@ ORDER BY ad.DateApplyed DESC";
                 SELECT 
                     ApplicationID AS ApplicationId, 
                     Dealer_code AS DealerCode, 
+                    Id_number,
+                    Authno,
+                    ISNULL(Firstname1, '') + ' ' + ISNULL(Surname, '') AS ClientName,
                     CASE 
                         WHEN Appr_Decl = 'A' THEN 'Approved' 
                         WHEN Appr_Decl = 'D' THEN 'Declined' 
@@ -3260,6 +3422,197 @@ ORDER BY ad.DateApplyed DESC";
             {
                 return await connection.QueryAsync<ApplicationHistoryDto>(sql);
             }
+        }
+
+        public async Task<ServiceResponse<List<dto_ApplicationReason>>> GetApplicationReasonsAsync(string? type = null)
+        {
+            clsDatabase _db = new clsDatabase();
+            var response = new ServiceResponse<List<dto_ApplicationReason>>();
+            try
+            {
+                using (IDbConnection connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"
+                        SELECT ReasonID, ReasonType, Category, ReasonText, RequiresComments, DisplayOrder, IsActive
+                        FROM [dbo].[ApplicationReasons]
+                        WHERE IsActive = 1
+                          AND (@Type IS NULL OR ReasonType = @Type)
+                        ORDER BY Category, DisplayOrder, ReasonText";
+
+                    var reasons = (await connection.QueryAsync<dto_ApplicationReason>(sql, new { Type = type })).ToList();
+                    response.Data = reasons;
+                    response.Success = true;
+                    response.Message = "Reasons retrieved successfully.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = new List<dto_ApplicationReason>();
+                response.Message = $"Error retrieving application reasons: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<List<dto_ApplicationReason>>> GetAllApplicationReasonsAsync()
+        {
+            clsDatabase _db = new clsDatabase();
+            var response = new ServiceResponse<List<dto_ApplicationReason>>();
+            try
+            {
+                using (IDbConnection connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"
+                        SELECT ReasonID, ReasonType, Category, ReasonText, RequiresComments, DisplayOrder, IsActive
+                        FROM [dbo].[ApplicationReasons]
+                        ORDER BY ReasonType, Category, DisplayOrder, ReasonText";
+
+                    var reasons = (await connection.QueryAsync<dto_ApplicationReason>(sql)).ToList();
+                    response.Data = reasons;
+                    response.Success = true;
+                    response.Message = "All reasons retrieved successfully.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = new List<dto_ApplicationReason>();
+                response.Message = $"Error retrieving application reasons: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<bool>> SaveApplicationReasonAsync(dto_ApplicationReason reason)
+        {
+            clsDatabase _db = new clsDatabase();
+            var response = new ServiceResponse<bool>();
+            try
+            {
+                using (IDbConnection connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    if (reason.ReasonID > 0)
+                    {
+                        string sql = @"
+                            UPDATE [dbo].[ApplicationReasons]
+                            SET ReasonType = @ReasonType,
+                                Category = @Category,
+                                ReasonText = @ReasonText,
+                                RequiresComments = @RequiresComments,
+                                DisplayOrder = @DisplayOrder,
+                                IsActive = @IsActive
+                            WHERE ReasonID = @ReasonID";
+                        int rows = await connection.ExecuteAsync(sql, reason);
+                        response.Success = rows > 0;
+                        response.Data = rows > 0;
+                        response.Message = rows > 0 ? "Reason updated successfully." : "Reason not found.";
+                    }
+                    else
+                    {
+                        string sql = @"
+                            INSERT INTO [dbo].[ApplicationReasons] (ReasonType, Category, ReasonText, RequiresComments, DisplayOrder, IsActive)
+                            VALUES (@ReasonType, @Category, @ReasonText, @RequiresComments, @DisplayOrder, @IsActive)";
+                        int rows = await connection.ExecuteAsync(sql, reason);
+                        response.Success = rows > 0;
+                        response.Data = rows > 0;
+                        response.Message = rows > 0 ? "Reason created successfully." : "Failed to create reason.";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = false;
+                response.Message = $"Error saving reason: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<bool>> ToggleApplicationReasonStatusAsync(int reasonId)
+        {
+            clsDatabase _db = new clsDatabase();
+            var response = new ServiceResponse<bool>();
+            try
+            {
+                using (IDbConnection connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"
+                        UPDATE [dbo].[ApplicationReasons]
+                        SET IsActive = CASE WHEN IsActive = 1 THEN 0 ELSE 1 END
+                        WHERE ReasonID = @ReasonId";
+                    int rows = await connection.ExecuteAsync(sql, new { ReasonId = reasonId });
+                    response.Success = rows > 0;
+                    response.Data = rows > 0;
+                    response.Message = rows > 0 ? "Reason status updated." : "Reason not found.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = false;
+                response.Message = $"Error updating reason status: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<bool>> DeleteApplicationReasonAsync(int reasonId)
+        {
+            clsDatabase _db = new clsDatabase();
+            var response = new ServiceResponse<bool>();
+            try
+            {
+                using (IDbConnection connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    string sql = @"DELETE FROM [dbo].[ApplicationReasons] WHERE ReasonID = @ReasonId";
+                    int rows = await connection.ExecuteAsync(sql, new { ReasonId = reasonId });
+                    response.Success = rows > 0;
+                    response.Data = rows > 0;
+                    response.Message = rows > 0 ? "Reason deleted." : "Reason not found.";
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Success = false;
+                response.Data = false;
+                response.Message = $"Error deleting reason: {ex.Message}";
+            }
+            return response;
+        }
+
+        public async Task<ServiceResponse<bool>> UpdateProFlashAsync(long fileId, string proFlash)
+        {
+            clsDatabase _db = new clsDatabase();
+            var response = new ServiceResponse<bool>();
+            try
+            {
+                const string sql = @"
+                    UPDATE ApplicationFiles
+                    SET Pro_Flash = @ProFlash
+                    WHERE ID = @FileId";
+
+                using (IDbConnection connection = new SqlConnection(_db.ConnectionString()))
+                {
+                    int rowsAffected = await connection.ExecuteAsync(sql, new { FileId = fileId, ProFlash = proFlash });
+                    if (rowsAffected > 0)
+                    {
+                        response.Data = true;
+                        response.Success = true;
+                        response.Message = "Pro_Flash updated successfully.";
+                    }
+                    else
+                    {
+                        response.Data = false;
+                        response.Success = false;
+                        response.Message = "File not found or no change made.";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                response.Data = false;
+                response.Success = false;
+                response.Message = $"Error updating Pro_Flash: {ex.Message}";
+            }
+            return response;
         }
     }
 }

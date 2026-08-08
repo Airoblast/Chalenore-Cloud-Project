@@ -1,0 +1,264 @@
+﻿Challenor Platform
+Module 2 – Customer 360 & Customer Timeline
+Purpose
+Create a complete 360° view of every customer by recording and displaying all significant customer interactions throughout their relationship with Challenor.
+The objective is that every department works from the same Customer Record and understands the customer's complete journey with Challenor, rather than only viewing individual loan contracts.
+________________
+
+
+Business Objective
+The current legacy system is centred around loan contracts.
+As a result:
+* Repeat customer history is fragmented across multiple contracts.
+* Staff need to search several screens to understand a customer's history.
+* Previous interactions are difficult to see.
+* Valuable knowledge is often lost or depends on staff memory.
+The new Customer Timeline will provide one chronological view of the customer's relationship with Challenor.
+________________
+
+
+Design Principle
+There should only be ONE Customer Timeline.
+Every department should view the same customer history.
+Departments should not have separate timelines.
+Instead, each department will simply filter the information most relevant to them.
+This ensures that everyone is working from the same information while avoiding duplication.
+________________
+
+
+Customer 360 Screen
+Every department should begin by opening the Customer 360 screen.
+This becomes the starting point for every customer interaction.
+The screen should immediately display a high-level summary of the customer.
+Examples:
+* Customer Since
+* Customer Status
+* Current Lead Status
+* Current Loan Status
+* Number of Previous Loans
+* Outstanding Balance
+* Payment Profile
+* Fraud Flags
+* Do Not Contact
+* Current Consultant
+The objective is that staff immediately understand who the customer is before drilling into more detailed information.
+________________
+
+
+Customer Timeline
+The Customer Timeline should display the customer's journey with Challenor in chronological order.
+Examples:
+* Lead Created
+* Lead source (dealer/website/referrer/subrep)
+* Lead Assigned
+* Customer Contacted
+* Customer Interested
+* Quick Check Completed
+* Application Submitted
+* Documents Uploaded
+* Employment Verified
+* Offer Revised
+* Application Approved
+* Loan Paid Out
+* Payment Received
+* Promise To Pay
+* Settlement Paid
+* Loan Settled
+The timeline should tell the customer's story rather than simply recording technical database activity.
+________________
+
+
+Customer Events
+Every important business event should create a Customer Event.
+Each event should be stored only once and linked to the Customer.
+Suggested fields include:
+* CustomerEventID
+* CustomerID
+* Event Date & Time
+* Event Type
+* Event Category
+* Event Importance
+* Related Record
+* User
+* Event Summary
+* Event Details
+The Customer Event table becomes the central history of the customer's relationship with Challenor.
+
+
+________________
+
+
+Event Categories
+Each event should belong to a category.
+Suggested categories include:
+Sales
+* Lead Created
+* Lead Assigned
+* Lead Closed
+* Customer Interested
+* Customer Not Interested
+________________
+
+
+Applications
+* Quick Check Completed
+* Application Started
+* Application Submitted
+* Documents Uploaded
+* Application Cancelled
+* Application Declined
+* Application Approved
+________________
+
+
+Vetting
+* Employment Verified
+* Income Verified
+* Offer Revised
+* Manager Override
+* Fraud Alert
+________________
+
+
+Lending
+* Loan Approved
+* Loan Paid Out
+* Top-up Loan
+* Loan Settled
+________________
+
+
+Finance
+* Payment Received
+* Refund Processed
+* Settlement Quote Issued
+________________
+
+
+Collections
+* Promise To Pay
+* Payment Arrangement
+* Handed To Attorneys
+* Loan Written Off
+________________
+
+
+Customer
+* Contact Details Updated
+* Employer Changed
+* Address Changed
+* Preferred Contact Method Updated
+________________
+
+
+Event Importance
+Not every event is equally important.
+Each event should have an importance level.
+Examples:
+High
+* Loan Paid Out
+* Loan Approved
+* Fraud Alert
+* Loan Settled
+Medium
+* Employment Verified
+* Payment Received
+* Promise To Pay
+Low
+* Address Updated
+* Preferred Contact Updated
+This will allow future filtering and prioritisation.
+________________
+
+
+Customer Timeline Filters
+There should only be one timeline.
+Departments should simply filter the events they wish to view.
+Suggested filters:
+* All Events
+* Sales
+* Applications
+* Vetting
+* Lending
+* Finance
+* Collections
+* Customer Updates
+Users should also be able to filter by:
+* Date Range
+* Importance
+* User
+* Event Type
+________________
+
+
+Customer 360 Tabs
+The Customer 360 screen should provide a complete view of the customer through separate tabs.
+Suggested tabs:
+* Summary
+* Timeline
+* Leads
+* Applications
+* Loans
+* Payments
+* Collections
+* Communications
+* Documents
+* Notes
+* Affordability
+* Credit Bureau
+* Employment History
+The purpose is to organise customer information while maintaining a single Customer Record.
+________________
+
+
+Department Views
+Although every department views the same Customer Record, each department may have a different default landing tab.
+Sales
+Default:
+Lead Summary
+Primary Information:
+* Current Lead
+* Previous Leads
+* Communications
+* Customer Notes
+________________
+
+
+Vetting
+Default:
+Summary
+Primary Information:
+* Loan History
+* Payment History
+* Previous Affordability
+* Bureau History
+* Employment History
+* Timeline
+________________
+
+
+Collections
+Default:
+Collections
+Primary Information:
+* Outstanding Balance
+* Payment History
+* Promise To Pay History
+* Communication History
+________________
+
+
+Management
+Default:
+Summary Dashboard
+Primary Information:
+* Complete Customer Overview
+________________
+
+
+Customer Journey Philosophy
+The Customer Timeline should answer one question:
+"What has happened during this customer's relationship with Challenor?"
+It should not become a technical audit log.
+Technical database changes should continue to be stored in the Audit Trail table.
+The Customer Timeline should focus on meaningful business events.

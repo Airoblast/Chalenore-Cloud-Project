@@ -1,4 +1,4 @@
-﻿using Pop3EmailReader;
+using Pop3EmailReader;
 using SMSWizardServiceCloud.Classes.StatementProcess;
 using SMSWizardServiceNew.Classes;
 using System;
@@ -22,6 +22,9 @@ namespace SMSWizardServiceCloud.Classes.GetDailyFiles
                 await checkmails();
                 cls_ProcessStatementFile _process = new cls_ProcessStatementFile();
                 await _process.Start();
+
+                SMSWizardServiceCloud.Classes.FileProcessing.cls_ProcessTimeCard _processTimeCard = new SMSWizardServiceCloud.Classes.FileProcessing.cls_ProcessTimeCard();
+                await _processTimeCard.ProcessPendingFiles();
 
             }
             catch (Exception ex)
@@ -61,6 +64,29 @@ namespace SMSWizardServiceCloud.Classes.GetDailyFiles
                         {
                             string attachmentdirectory = @"C:\Hosting\ChallenorFinance\ReportData\ToProcess\ApplicationsUpdate\";
                             var attachments = client.GetAttachments(mail.Message, DateTime.Now.ToString("yyyyMMddHHmm"), attachmentdirectory, "", "ApplicationsFiles");
+                            client.Delete(mail.MessageNumber);
+                        }
+
+                        bool isTimeCard = (!string.IsNullOrEmpty(subject) && (subject.Contains("TimeCard") || subject.Contains("Task Detail Report")));
+                        if (!isTimeCard)
+                        {
+                            var atts = mail.Message.FindAllAttachments();
+                            if (atts != null)
+                            {
+                                foreach (var att in atts)
+                                {
+                                    if (att.FileName != null && att.FileName.Contains("TimeCard"))
+                                    {
+                                        isTimeCard = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (isTimeCard)
+                        {
+                            string attachmentdirectory = @"C:\Hosting\ChallenorFinance\ReportData\ToProcess\TimeCard\";
+                            var attachments = client.GetAttachments(mail.Message, DateTime.Now.ToString("yyyyMMddHHmm"), attachmentdirectory, "", "TimeCardFiles");
                             client.Delete(mail.MessageNumber);
                         }
 

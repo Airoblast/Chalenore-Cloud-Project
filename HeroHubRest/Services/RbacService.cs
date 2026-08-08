@@ -21,7 +21,7 @@ namespace HeroHubRest.Services
 
         public async Task<List<string>> GetRolesAsync()
         {
-            return await Task.FromResult(new List<string> { "Admin", "Support", "Rep", "SubRep", "Dealer", "Consultant", "Referrer" });
+            return await Task.FromResult(new List<string> { "Admin", "Support", "Rep", "SubRep", "Partner", "Dealer", "Consultant", "Referrer" });
         }
 
         public async Task<List<MenuItemDto>> GetAllMenuItemsAsync()
@@ -60,19 +60,31 @@ namespace HeroHubRest.Services
                 return new List<MenuItemDto>();
             }
 
-            // Check if user is a SubRep
+            // Check if user is a SubRep or Partner
             bool isSubRep = false;
+            bool isPartner = roles.Contains("Partner", StringComparer.OrdinalIgnoreCase);
             if (!string.IsNullOrEmpty(userId))
             {
-                string checkSubRepSql = "SELECT ISNULL(IsSubRep, 0) FROM PWords WHERE ID = @UserID";
+                string checkSubRepSql = "SELECT ISNULL(IsSubRep, 0), Role FROM PWords WHERE ID = @UserID";
                 using (SqlConnection connection = new SqlConnection(_db.ConnectionString()))
                 {
                     using (SqlCommand cmd = new SqlCommand(checkSubRepSql, connection))
                     {
                         cmd.Parameters.AddWithValue("@UserID", userId);
                         await connection.OpenAsync();
-                        var val = await cmd.ExecuteScalarAsync();
-                        isSubRep = val != null && (val is bool b ? b : Convert.ToInt32(val) != 0);
+                        using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
+                        {
+                            if (await reader.ReadAsync())
+                            {
+                                var val = reader.GetValue(0);
+                                isSubRep = val != null && (val is bool b ? b : Convert.ToInt32(val) != 0);
+                                var dbRole = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                                if (dbRole.Equals("Partner", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    isPartner = true;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -81,6 +93,20 @@ namespace HeroHubRest.Services
             if (isSubRep && adjustedRoles.Contains("Rep"))
             {
                 adjustedRoles.Remove("Rep");
+                if (!adjustedRoles.Contains("SubRep")) adjustedRoles.Add("SubRep");
+            }
+            if (isPartner && adjustedRoles.Contains("Rep"))
+            {
+                adjustedRoles.Remove("Rep");
+                if (!adjustedRoles.Contains("Partner")) adjustedRoles.Add("Partner");
+            }
+
+            if (adjustedRoles.Contains("SubRep") && !adjustedRoles.Contains("Partner"))
+            {
+                adjustedRoles.Add("Partner");
+            }
+            else if (adjustedRoles.Contains("Partner") && !adjustedRoles.Contains("SubRep"))
+            {
                 adjustedRoles.Add("SubRep");
             }
 

@@ -202,7 +202,7 @@
                                 <button @onclick="() => ViewFile(file.URL)" class="btn-light flex-1 py-1.5 text-[10px] text-center justify-center flex items-center">
                                     View File
                                 </button>
-                                @if (isAdmin && !string.IsNullOrEmpty(file.ErrorMessage) && !IsBankStatement(file.DocumentType))
+                                @if (isAdmin && !string.IsNullOrEmpty(file.ErrorMessage))
                                 {
                                     <button @onclick="() => OverrideError(file.FileId)" class="btn-orange-action py-1.5 px-3 text-[9px]">
                                         Override
@@ -464,6 +464,7 @@
     public string? ApplicationID { get; set; }
 
     private bool isAdmin = false;
+
     private List<string> DocumentTypes
     {
         get
@@ -487,7 +488,8 @@
             else if (applicationModel?.Permanent_contract == "SASSA")
             {
                 // SASSA Letter only for SASSA recipients
-                if (!types.Contains("SASSA Letter")) types.Add("SASSA Letter");
+                string sassaDocType = IsSassaUnder60() ? "SASSA Letter (Required)" : "SASSA Letter";
+                if (!types.Contains(sassaDocType)) types.Add(sassaDocType);
             }
             else
             {
@@ -497,6 +499,7 @@
             return types;
         }
     }
+
     private string? selectedDocumentType;
     private List<UploadedFileDto> UploadedFiles = new();
     private DxUpload dxUpload; // Reference to the DxUpload component
@@ -530,7 +533,9 @@
             "Contract" => new() { "3 months bank statements", "Pay slip/letter from employer", "ID document" },
             "Permanent" => new() { "3 months bank statements", "Pay slip/letter from employer", "ID document" },
             "Self-employed" => new() { "3 months Personal bank statements", "ID document", "6 months Business bank statements", "Company Registration Document", "Letter of Drawings from Accounting Officer" },
-            "SASSA" => new() { "3 months bank statements", "ID document", "SASSA Letter (for customers under 60 years old)" },
+            "SASSA" => IsSassaUnder60()
+                ? new() { "3 months bank statements", "ID document", "SASSA Letter (Required)" }
+                : new() { "3 months bank statements", "ID document", "SASSA Letter (for customers under 60 years old)" },
             "Retired" => new() { "3 months bank statements", "ID document" },
             _ => new() { "ID Document", "Bank Statements" } // Default fallback
         };
@@ -661,7 +666,8 @@
 
         // Add our other parameters to the form data
         args.RequestData["ApplicationID"] = ApplicationID;
-        args.RequestData["DocumentType"] = selectedDocumentType;
+        string docTypeToSend = selectedDocumentType == "SASSA Letter (Required)" ? "SASSA Letter" : selectedDocumentType;
+        args.RequestData["DocumentType"] = docTypeToSend;
     }
 
     private async Task CheckApplicationFiles()
@@ -721,7 +727,8 @@
         var request = new RestRequest("CreateApplicationImgAsync", Method.Post);
 
         request.AddParameter("ApplicationID", ApplicationID);
-        request.AddParameter("DocumentType", selectedDocumentType);
+        string docTypeToSend = selectedDocumentType == "SASSA Letter (Required)" ? "SASSA Letter" : selectedDocumentType;
+        request.AddParameter("DocumentType", docTypeToSend);
         request.AddParameter("FileName", selectedFile.Name);
 
         request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
@@ -824,7 +831,8 @@
             if (!sessionState.Success) return;
 
             cls_Globals _clG = new cls_Globals();
-            var request = new RestRequest($"Applications/OverrideFileError/{fileId}", Method.Post);
+            string UserID = await _clG.getLogedinClaim(authStateProvider, "Name");
+            var request = new RestRequest($"Applications/OverrideFileError/{fileId}?userId={UserID}", Method.Post);
             request.AddHeader("Authorization", "Bearer " + sessionState.Value.Token);
             request.AddHeader("accept", "application/json");
 
@@ -891,7 +899,8 @@
         string error = file.ErrorMessage;
         return error.Contains("exhausted", StringComparison.OrdinalIgnoreCase) || 
                error.Contains("json", StringComparison.OrdinalIgnoreCase) || 
-               error.Contains("Gemini", StringComparison.OrdinalIgnoreCase);
+               error.Contains("Gemini", StringComparison.OrdinalIgnoreCase) ||
+               error.Contains("unavailable", StringComparison.OrdinalIgnoreCase);
     }
 
     private bool IsSurnameMismatch(UploadedFileDto file)

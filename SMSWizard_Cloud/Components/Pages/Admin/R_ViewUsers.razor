@@ -1,4 +1,4 @@
-﻿@page "/ViewUsers"
+@page "/ViewUsers"
 
 @using SharedModels.Model
 @using SharedModels.Models
@@ -243,6 +243,12 @@
                                             @bind-Value="model.approverType"
                                             CssClass="w-full"
                                             NullText="Select type..." />
+                            </div>
+
+                            <!-- CRC Code / Credit Controller -->
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">CRC Code (Credit Controller)</label>
+                                <DxTextBox @bind-Text="model.CrCtrlr" CssClass="w-full" NullText="e.g. CRC1" />
                             </div>
 
                         </div>

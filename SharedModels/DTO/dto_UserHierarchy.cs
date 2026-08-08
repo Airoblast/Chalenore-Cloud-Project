@@ -20,6 +20,7 @@ namespace SharedModels.DTO
         public string Email { get; set; } = string.Empty;
         public string CellNo { get; set; } = string.Empty;
         public string RelationType { get; set; } = string.Empty;
+        public string CodeID { get; set; } = string.Empty;
     }
 
     public class UserHierarchyRequestDto

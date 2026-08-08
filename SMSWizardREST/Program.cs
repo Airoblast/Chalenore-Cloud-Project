@@ -36,6 +36,7 @@ builder.Services.AddScoped<IReportDataService, ReportDataService>();
 builder.Services.AddScoped<IGeminiPromptService, GeminiPromptService>();
 builder.Services.AddScoped<IGeminiDashboardService, GeminiDashboardService>();
 builder.Services.AddScoped<IApplicationsInterface, ApplicationsService>();
+builder.Services.AddScoped<ICustomersInterface, CustomersService>();
 builder.Services.AddScoped<IShortUrlInterface, ShortUrlService>();
 builder.Services.AddScoped<IEmployerInterface, EmployerService>();
 builder.Services.AddScoped<ILookupInterface, LookupService>();

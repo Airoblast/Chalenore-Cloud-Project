@@ -1,4 +1,4 @@
-﻿@page "/wizard/tracking-manifests"
+@page "/wizard/tracking-manifests"
 
 @using SMSWizard_Cloud.Components.Dto
 @using SharedModels.Model
@@ -70,15 +70,35 @@
 
     <div class="max-w-7xl mx-auto bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
 
-        <div class="p-4 border-b border-gray-200 bg-gray-50 flex gap-4">
-            <div class="flex-1">
-                <input type="text" @bind="searchTerm" @bind:event="oninput" @onkeyup="HandleSearch"
-                       placeholder="Search Client Name, Cell, ID, Ref, or Account No..."
-                       class="w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <div class="p-4 border-b border-gray-200 bg-gray-50 flex flex-wrap gap-4 items-center justify-between">
+            <div class="flex flex-1 gap-4 items-center">
+                <div class="flex-1">
+                    <input type="text" @bind="searchTerm" @bind:event="oninput" @onkeyup="HandleSearch"
+                           placeholder="Search Client Name, Cell, ID, Ref, CrCtrlr, or Account No..."
+                           class="w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+                <div class="w-48">
+                    <select @bind="selectedCrCtrlr" @bind:after="ApplyFilter"
+                            class="w-full p-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="">All Controllers</option>
+                        @foreach (var ctrlr in Controllers)
+                        {
+                            <option value="@ctrlr">@ctrlr</option>
+                        }
+                    </select>
+                </div>
             </div>
-            <button @onclick="LoadManifests" class="bg-primary-wizard text-white px-4 py-2 rounded font-bold hover:opacity-90">
-                Refresh
-            </button>
+            <div class="flex gap-2">
+                <button @onclick="ExportToExcel" class="bg-green-600 text-white px-4 py-2 rounded font-bold hover:bg-green-700 flex items-center gap-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Export Excel
+                </button>
+                <button @onclick="LoadManifests" class="bg-primary-wizard text-white px-4 py-2 rounded font-bold hover:opacity-90">
+                    Refresh
+                </button>
+            </div>
         </div>
 
         @if (isLoading)
@@ -135,6 +155,7 @@
 
                     <DxGridDataColumn FieldName="ActionDate" Caption="Action Date" DisplayFormat="d" Width="100px" />
                     <DxGridDataColumn FieldName="InstalmentAmount" Caption="Amount" DisplayFormat="C2" Width="100px" />
+                    <DxGridDataColumn FieldName="CrCtrlr" Caption="Cr Ctrlr" Width="90px" />
 
                     <DxGridDataColumn Caption="Inst. Status" Width="120px" TextAlignment="GridTextAlignment.Center">
                         <CellDisplayTemplate>
@@ -145,8 +166,6 @@
                             <span class="status-badge @badgeClass">@item.InstallmentStatus</span>
                         </CellDisplayTemplate>
                     </DxGridDataColumn>
-
-                   
 
                     <DxGridCommandColumn Width="100px">
                         <CellDisplayTemplate>
@@ -168,9 +187,11 @@
 @code {
     private List<TrackingManifestDto> AllManifests = new List<TrackingManifestDto>();
     private List<TrackingManifestDto> FilteredManifests = new List<TrackingManifestDto>();
+    private List<string> Controllers = new List<string>();
 
     private bool isLoading = true;
     private string searchTerm = "";
+    private string selectedCrCtrlr = "";
     private RestClient _restClient;
     private LoginResponceModel sessionState;
 
@@ -193,25 +214,35 @@
 
     private void HandleSearch(KeyboardEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(searchTerm))
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        var query = AllManifests.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(selectedCrCtrlr))
         {
-            FilteredManifests = AllManifests;
+            query = query.Where(m => string.Equals(m.CrCtrlr?.Trim(), selectedCrCtrlr.Trim(), StringComparison.OrdinalIgnoreCase));
         }
-        else
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
         {
             var term = searchTerm.ToLower();
-            FilteredManifests = AllManifests.Where(m =>
+            query = query.Where(m =>
                 (m.LoanRefNo != null && m.LoanRefNo.ToLower().Contains(term)) ||
                 (m.Acc != null && m.Acc.ToLower().Contains(term)) ||
                 (m.RecordID != null && m.RecordID.ToLower().Contains(term)) ||
                 (m.FullFirstName != null && m.FullFirstName.ToLower().Contains(term)) ||
                 (m.Surname != null && m.Surname.ToLower().Contains(term)) ||
                 (m.IDNumber != null && m.IDNumber.Contains(term)) ||
-                // Added search for Cell number
                 (m.Cell != null && m.Cell.Contains(term)) ||
+                (m.CrCtrlr != null && m.CrCtrlr.ToLower().Contains(term)) ||
                 (m.InstallmentStatus != null && m.InstallmentStatus.ToLower().Contains(term))
-            ).ToList();
+            );
         }
+
+        FilteredManifests = query.ToList();
     }
 
     private async Task LoadManifests()
@@ -229,7 +260,13 @@
             if (response.IsSuccessful && response.Data.Success)
             {
                 AllManifests = response.Data.Data;
-                FilteredManifests = AllManifests;
+                Controllers = AllManifests
+                    .Where(x => !string.IsNullOrWhiteSpace(x.CrCtrlr))
+                    .Select(x => x.CrCtrlr!.Trim())
+                    .Distinct()
+                    .OrderBy(x => x)
+                    .ToList();
+                ApplyFilter();
             }
             else
             {
@@ -243,6 +280,21 @@
         finally
         {
             isLoading = false;
+        }
+    }
+
+    private async Task ExportToExcel()
+    {
+        try
+        {
+            var serverUrl = Configuration["SiteConfiguration:HeroHubServerUrl"];
+            if (!string.IsNullOrEmpty(serverUrl) && !serverUrl.EndsWith("/")) serverUrl += "/";
+            var url = $"{serverUrl}api/ExcelReport/download?ReportName={Uri.EscapeDataString("Tracking Manifests Report")}&Par3={Uri.EscapeDataString(selectedCrCtrlr ?? "")}&token={Uri.EscapeDataString(sessionState?.Token ?? "")}";
+            await js.InvokeVoidAsync("open", url, "_blank");
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", "Error triggering export: " + ex.Message);
         }
     }
 
@@ -285,11 +337,10 @@
         public string FullFirstName { get; set; }
         public string Surname { get; set; }
         public string IDNumber { get; set; }
-        // Contact Details
         public string Cell { get; set; }
         public string TelHome { get; set; }
         public string TelWork { get; set; }
-        
         public string Acc { get; set; }
+        public string? CrCtrlr { get; set; }
     }
 }

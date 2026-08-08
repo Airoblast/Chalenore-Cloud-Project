@@ -5,6 +5,7 @@ using HeroHubRest.Classes;
 using SharedModels.DTO;
 using SharedModels.DTO.Dealers;
 using System.Data;
+using Microsoft.AspNetCore.Http;
 
 namespace HeroHubRest.Services.Users
 {
@@ -12,21 +13,22 @@ namespace HeroHubRest.Services.Users
     {
         private readonly clsDatabase _db;
         private readonly IServiceProvider _serviceProvider;
+        private readonly IHttpContextAccessor _httpContextAccessor;
 
-        public UsersService(clsDatabase db, IServiceProvider serviceProvider)
+        public UsersService(clsDatabase db, IServiceProvider serviceProvider, IHttpContextAccessor httpContextAccessor)
         {
             _db = db;
             _serviceProvider = serviceProvider;
+            _httpContextAccessor = httpContextAccessor;
         }
         public async Task<List<dto_AllUsers>> GetAllUsersAsync()
         {
             var users = new List<dto_AllUsers>();
 
-            // SQL query from the request
             string sqlQuery = @"
                 WITH UserBase AS (
                     SELECT
-                        ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep, Contact,
+                        ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep, Contact, PartnerOrganisationID, PartnerBranchID, RepCode, DeviceID,
                         COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS Dealer_Code,
                         CASE
                             WHEN (RepID IS NOT NULL AND RepID <> '') THEN 'Rep'
@@ -70,6 +72,7 @@ namespace HeroHubRest.Services.Users
                 await using (var connection = new SqlConnection(_db.ConnectionString()))
                 {
                     await connection.OpenAsync();
+                    await EnsureDeviceIDColumnExistsAsync(connection);
                     await using (var command = new SqlCommand(sqlQuery, connection))
                     {
                         await using (var reader = await command.ExecuteReaderAsync())
@@ -92,7 +95,11 @@ namespace HeroHubRest.Services.Users
                                     ConsultentID = reader["ConsultentID"]?.ToString(),
                                     IsSubRep = reader["IsSubRep"] is DBNull ? false : Convert.ToBoolean(reader["IsSubRep"]),
                                     ContactPerson = reader["Contact"]?.ToString(),
-                                    DealerCode = reader["Dealer_Code"]?.ToString()
+                                    DealerCode = reader["Dealer_Code"]?.ToString(),
+                                    PartnerOrganisationID = reader["PartnerOrganisationID"]?.ToString(),
+                                    PartnerBranchID = reader["PartnerBranchID"]?.ToString(),
+                                    RepCode = reader["RepCode"]?.ToString(),
+                                    DeviceID = reader["DeviceID"]?.ToString()
                                 });
                             }
                         }
@@ -113,7 +120,7 @@ namespace HeroHubRest.Services.Users
         {
             UserProfileDto userProfile = null;
             string sql = @"
-            SELECT ID, PName, Email, CellNo, BankName, BankAccNo, AccountName, BranchCode, RepID, DealerID, ConsultentID, IsSubRep, Role, Platform, Address, Address1, Address2, Address3, City, PostalCode, Tel, Fax, Dlr_Type_HFO, Min_Score, Cell, Owner, Contact, ContactNo, OwnerCell, Owner_SA_ID, RepCode, Receive_WebApplications
+            SELECT ID, PName, Email, CellNo, BankName, BankAccNo, AccountName, BranchCode, RepID, DealerID, ConsultentID, IsSubRep, Role, Platform, Address, Address1, Address2, Address3, City, PostalCode, Tel, Fax, Dlr_Type_HFO, Min_Score, Cell, Owner, Contact, ContactNo, OwnerCell, Owner_SA_ID, RepCode, Receive_WebApplications, PartnerOrganisationID, PartnerBranchID, GoodsCategoryID, isActive, DeviceID
             FROM PWords
             WHERE ID = @UserID AND (Platform = 'HeroHub')";
 
@@ -121,6 +128,7 @@ namespace HeroHubRest.Services.Users
             await using (var connection = new SqlConnection(_db.ConnectionString()))
             {
                 await connection.OpenAsync();
+                await EnsureDeviceIDColumnExistsAsync(connection);
                 using (var cmd = new SqlCommand(sql, connection))
                 {
                     cmd.Parameters.AddWithValue("@UserID", userId);
@@ -164,8 +172,12 @@ namespace HeroHubRest.Services.Users
                                 Owner_SA_ID = reader["Owner_SA_ID"].ToString(),
                                 RepCode = reader["RepCode"]?.ToString(),
                                 IsSubRep = reader["IsSubRep"] is DBNull ? false : Convert.ToBoolean(reader["IsSubRep"]),
-                                ReceiveWebApplications = reader["Receive_WebApplications"] is DBNull ? false : Convert.ToBoolean(reader["Receive_WebApplications"])
-
+                                ReceiveWebApplications = reader["Receive_WebApplications"] is DBNull ? false : Convert.ToBoolean(reader["Receive_WebApplications"]),
+                                Active = reader["isActive"] is DBNull ? true : Convert.ToBoolean(reader["isActive"]),
+                                PartnerOrganisationID = reader["PartnerOrganisationID"]?.ToString(),
+                                PartnerBranchID = reader["PartnerBranchID"]?.ToString(),
+                                GoodsCategoryID = reader["GoodsCategoryID"] is DBNull ? (int?)null : Convert.ToInt32(reader["GoodsCategoryID"]),
+                                DeviceID = reader["DeviceID"]?.ToString()
                             };
                         }
                     }
@@ -183,8 +195,8 @@ namespace HeroHubRest.Services.Users
             DateTime expiry = DateTime.Now.AddHours(24);
 
             string sql = @"INSERT INTO PWords
-                         (PName, Email, CellNo, RepID, DealerID, ConsultentID, IsSubRep, ID, PWord, Platform, isActive, Role, ResetToken, ResetTokenExpiry, Address, Address1, Address2, Address3, City, PostalCode, Tel, Fax, Dlr_Type_HFO, Min_Score, Cell, Owner, Contact, ContactNo, OwnerCell, Owner_SA_ID, RepCode, Receive_WebApplications)
-VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@UserID, @Password, 'HeroHub', 'True', @Role, @ResetToken, @ResetTokenExpiry, @Address, @Address1, @Address2, @Address3, @City, @PostalCode, @Tel, @Fax, @Dlr_Type_HFO, @Min_Score, @Cell, @Owner, @Contact, @ContactNo, @OwnerCell, @Owner_SA_ID, @RepCode, @ReceiveWebApplications)";
+                         (PName, Email, CellNo, RepID, DealerID, ConsultentID, IsSubRep, ID, PWord, Platform, isActive, Role, ResetToken, ResetTokenExpiry, Address, Address1, Address2, Address3, City, PostalCode, Tel, Fax, Dlr_Type_HFO, Min_Score, Cell, Owner, Contact, ContactNo, OwnerCell, Owner_SA_ID, RepCode, Receive_WebApplications, PartnerOrganisationID, PartnerBranchID, DeviceID)
+VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@UserID, @Password, 'HeroHub', 'True', @Role, @ResetToken, @ResetTokenExpiry, @Address, @Address1, @Address2, @Address3, @City, @PostalCode, @Tel, @Fax, @Dlr_Type_HFO, @Min_Score, @Cell, @Owner, @Contact, @ContactNo, @OwnerCell, @Owner_SA_ID, @RepCode, @ReceiveWebApplications, @PartnerOrganisationID, @PartnerBranchID, @DeviceID)";
 
 
             //clsDatabase _db = new clsDatabase();
@@ -192,12 +204,27 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
             profile.ID = UserID; // Explicitly map the new ID back to the DTO
             profile.NewPassword = "NewUser";
 
-            // Note: We no longer auto-set the Role based on ID presence, as the Frontend now explicitly defines profile.Role
-            // We also trust the explicit RepID, DealerID, and ConsultentID coming from the frontend for the legacy columns.
+            // Enforce role-specific ID isolation
+            if (string.Equals(profile.Role, "Rep", StringComparison.OrdinalIgnoreCase))
+            {
+                profile.DealerID = null;
+                profile.ConsultentID = null;
+            }
+            else if (string.Equals(profile.Role, "Dealer", StringComparison.OrdinalIgnoreCase))
+            {
+                profile.RepID = null;
+                profile.ConsultentID = null;
+            }
+            else if (string.Equals(profile.Role, "Consultant", StringComparison.OrdinalIgnoreCase) || string.Equals(profile.Role, "Referrer", StringComparison.OrdinalIgnoreCase))
+            {
+                profile.RepID = null;
+                profile.DealerID = null;
+            }
 
             await using (var connection = new SqlConnection(_db.ConnectionString()))
             {
                 await connection.OpenAsync();
+                await EnsureDeviceIDColumnExistsAsync(connection);
                 _db.SetAuditUser(connection);
                 using (var cmd = new SqlCommand(sql, connection))
                 {
@@ -232,6 +259,9 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
                     cmd.Parameters.AddWithValue("@Owner_SA_ID", string.IsNullOrEmpty(profile.Owner_SA_ID) ? (object)DBNull.Value : profile.Owner_SA_ID);
                     cmd.Parameters.AddWithValue("@RepCode", string.IsNullOrEmpty(profile.RepCode) ? (object)DBNull.Value : profile.RepCode);
                     cmd.Parameters.AddWithValue("@ReceiveWebApplications", false);
+                    cmd.Parameters.AddWithValue("@PartnerOrganisationID", string.IsNullOrEmpty(profile.PartnerOrganisationID) ? (object)DBNull.Value : profile.PartnerOrganisationID);
+                    cmd.Parameters.AddWithValue("@PartnerBranchID", string.IsNullOrEmpty(profile.PartnerBranchID) ? (object)DBNull.Value : profile.PartnerBranchID);
+                    cmd.Parameters.AddWithValue("@DeviceID", string.IsNullOrEmpty(profile.DeviceID) ? (object)DBNull.Value : profile.DeviceID);
 
 
                     await cmd.ExecuteNonQueryAsync();
@@ -284,6 +314,23 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
 
         public async Task<bool> UpdateUserProfileAsync(UserProfileDto profile)
         {
+            // Enforce role-specific ID isolation
+            if (string.Equals(profile.Role, "Rep", StringComparison.OrdinalIgnoreCase))
+            {
+                profile.DealerID = null;
+                profile.ConsultentID = null;
+            }
+            else if (string.Equals(profile.Role, "Dealer", StringComparison.OrdinalIgnoreCase))
+            {
+                profile.RepID = null;
+                profile.ConsultentID = null;
+            }
+            else if (string.Equals(profile.Role, "Consultant", StringComparison.OrdinalIgnoreCase) || string.Equals(profile.Role, "Referrer", StringComparison.OrdinalIgnoreCase))
+            {
+                profile.RepID = null;
+                profile.DealerID = null;
+            }
+
             string sql = @"
             UPDATE PWords
             SET 
@@ -316,7 +363,12 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
                 Owner_SA_ID = @Owner_SA_ID,
                 IsSubRep = @IsSubRep,
                 RepCode = @RepCode,
-                Receive_WebApplications = @ReceiveWebApplications
+                Receive_WebApplications = @ReceiveWebApplications,
+                PartnerOrganisationID = @PartnerOrganisationID,
+                PartnerBranchID = @PartnerBranchID,
+                GoodsCategoryID = @GoodsCategoryID,
+                DeviceID = @DeviceID,
+                isActive = @Active
             WHERE ID = @UserID";
 
 
@@ -324,6 +376,7 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
             await using (var connection = new SqlConnection(_db.ConnectionString()))
             {
                 await connection.OpenAsync();
+                await EnsureDeviceIDColumnExistsAsync(connection);
                 _db.SetAuditUser(connection);
                 using (var transaction = connection.BeginTransaction())
                 {
@@ -337,9 +390,9 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
                             cmd.Parameters.AddWithValue("@CellNo", string.IsNullOrEmpty(profile.CellNo) ? DBNull.Value : profile.CellNo);
                             cmd.Parameters.AddWithValue("@BankName", string.IsNullOrEmpty(profile.BankName) ? DBNull.Value : profile.BankName);
                             cmd.Parameters.AddWithValue("@AccountName", string.IsNullOrEmpty(profile.AccountName) ? DBNull.Value : profile.AccountName);
-                            cmd.Parameters.AddWithValue("@RepID", profile.RepID ?? (object)DBNull.Value);
-                            cmd.Parameters.AddWithValue("@DealerID", profile.DealerID ?? (object)DBNull.Value);
-                            cmd.Parameters.AddWithValue("@ConsultentID", profile.ConsultentID ?? (object)DBNull.Value);
+                            cmd.Parameters.AddWithValue("@RepID", string.IsNullOrEmpty(profile.RepID) ? (object)DBNull.Value : profile.RepID);
+                            cmd.Parameters.AddWithValue("@DealerID", string.IsNullOrEmpty(profile.DealerID) ? (object)DBNull.Value : profile.DealerID);
+                            cmd.Parameters.AddWithValue("@ConsultentID", string.IsNullOrEmpty(profile.ConsultentID) ? (object)DBNull.Value : profile.ConsultentID);
                             cmd.Parameters.AddWithValue("@Role", profile.Role ?? (object)DBNull.Value);
                             cmd.Parameters.AddWithValue("@Address", profile.Address ?? (object)DBNull.Value);
                             cmd.Parameters.AddWithValue("@Address1", profile.Address1 ?? (object)DBNull.Value);
@@ -360,6 +413,11 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
                             cmd.Parameters.AddWithValue("@IsSubRep", profile.IsSubRep);
                             cmd.Parameters.AddWithValue("@RepCode", profile.RepCode ?? (object)DBNull.Value);
                             cmd.Parameters.AddWithValue("@ReceiveWebApplications", profile.ReceiveWebApplications);
+                            cmd.Parameters.AddWithValue("@Active", profile.Active);
+                            cmd.Parameters.AddWithValue("@PartnerOrganisationID", string.IsNullOrEmpty(profile.PartnerOrganisationID) ? (object)DBNull.Value : profile.PartnerOrganisationID);
+                            cmd.Parameters.AddWithValue("@PartnerBranchID", string.IsNullOrEmpty(profile.PartnerBranchID) ? (object)DBNull.Value : profile.PartnerBranchID);
+                            cmd.Parameters.AddWithValue("@GoodsCategoryID", (object)profile.GoodsCategoryID ?? DBNull.Value);
+                            cmd.Parameters.AddWithValue("@DeviceID", string.IsNullOrEmpty(profile.DeviceID) ? (object)DBNull.Value : profile.DeviceID);
 
 
                             // Explicitly define the SQL type for numeric fields to ensure they are saved correctly
@@ -369,72 +427,125 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
                             await cmd.ExecuteNonQueryAsync();
                         }
 
-                        // Update UserHierarchy
-                        // First, delete old relationships where this user is the child
-                        string deleteSql = "DELETE FROM UserHierarchy WHERE ChildID = @ChildID";
-                        using (var deleteCmd = new SqlCommand(deleteSql, connection, transaction))
+                        // Update UserHierarchy (only if not self-update)
+                        bool shouldUpdateHierarchy = true;
+                        var httpContext = _httpContextAccessor.HttpContext;
+                        if (httpContext != null)
                         {
-                            deleteCmd.Parameters.AddWithValue("@ChildID", profile.ID);
-                            await deleteCmd.ExecuteNonQueryAsync();
-                        }
-
-                        // Then insert the new parent relationships
-                        string insertSql = "INSERT INTO UserHierarchy (ParentID, ChildID, RelationType, IsActive) VALUES (@ParentID, @ChildID, @RelationType, 1)";
-
-                        // Insert Primary Parent depending on constraints (similar to AddUserLogic)
-                        if (profile.Role == "User" && !string.IsNullOrEmpty(profile.ConsultentID))
-                        {
-                            using (var cmd = new SqlCommand(insertSql, connection, transaction))
+                            var loggedInUserId = httpContext.User?.FindFirst("UserID")?.Value;
+                            if (!string.IsNullOrEmpty(loggedInUserId) && string.Equals(profile.ID, loggedInUserId, StringComparison.OrdinalIgnoreCase))
                             {
-                                cmd.Parameters.AddWithValue("@ParentID", profile.ConsultentID);
-                                cmd.Parameters.AddWithValue("@ChildID", profile.ID);
-                                cmd.Parameters.AddWithValue("@RelationType", "Consultant_User");
-                                await cmd.ExecuteNonQueryAsync();
-                            }
-                        }
-                        else if ((profile.Role == "Consultant" || profile.Role == "Referrer") && (!string.IsNullOrEmpty(profile.ParentUserID) || !string.IsNullOrEmpty(profile.DealerID)))
-                        {
-                            using (var cmd = new SqlCommand(insertSql, connection, transaction))
-                            {
-                                // Prefer ParentUserID if provided, otherwise fallback to DealerID 
-                                cmd.Parameters.AddWithValue("@ParentID", !string.IsNullOrEmpty(profile.ParentUserID) ? profile.ParentUserID : profile.DealerID);
-                                cmd.Parameters.AddWithValue("@ChildID", profile.ID);
-                                cmd.Parameters.AddWithValue("@RelationType", "Dealer_Consultant");
-                                await cmd.ExecuteNonQueryAsync();
-                            }
-                        }
-                        else if (profile.Role == "Dealer" && !string.IsNullOrEmpty(profile.ParentUserID))
-                        {
-                            using (var cmd = new SqlCommand(insertSql, connection, transaction))
-                            {
-                                cmd.Parameters.AddWithValue("@ParentID", profile.ParentUserID);
-                                cmd.Parameters.AddWithValue("@ChildID", profile.ID);
-                                cmd.Parameters.AddWithValue("@RelationType", "Rep_Dealer");
-                                await cmd.ExecuteNonQueryAsync();
+                                shouldUpdateHierarchy = false;
                             }
                         }
 
-                        // Handle Optional Secondary Parent: Sub-Rep assigning Dealer
-                        if (profile.Role == "Dealer" && !string.IsNullOrEmpty(profile.SubRepID))
-                        {
-                            using (var cmd = new SqlCommand(insertSql, connection, transaction))
-                            {
-                                cmd.Parameters.AddWithValue("@ParentID", profile.SubRepID);
-                                cmd.Parameters.AddWithValue("@ChildID", profile.ID);
-                                cmd.Parameters.AddWithValue("@RelationType", "Rep_Dealer");
-                                await cmd.ExecuteNonQueryAsync();
-                            }
-                        }
+                        bool hasManualParent = (profile.Role == "User" && !string.IsNullOrEmpty(profile.ConsultentID))
+                            || ((profile.Role == "Consultant" || profile.Role == "Referrer") && (!string.IsNullOrEmpty(profile.ParentUserID) || !string.IsNullOrEmpty(profile.DealerID)))
+                            || ((profile.Role == "Dealer" || profile.Role == "BranchAdmin") && (!string.IsNullOrEmpty(profile.ParentUserID) || !string.IsNullOrEmpty(profile.RepID)));
 
-                        // Explicit ParentUserID override handling
-                        if (!string.IsNullOrEmpty(profile.ParentUserID) && profile.Role != "Dealer" && profile.Role != "Consultant" && profile.Role != "Referrer" && profile.Role != "User")
+                        if (shouldUpdateHierarchy && hasManualParent)
                         {
-                            using (var cmd = new SqlCommand(insertSql, connection, transaction))
+                            // Delete old manual relationships where this user is the child (do not touch partner network relations)
+                            string deleteSql = "DELETE FROM UserHierarchy WHERE ChildID = @ChildID AND RelationType NOT IN ('Rep-BranchAdmin', 'BranchAdmin-Consultant', 'OrgAdmin-Member')";
+                            using (var deleteCmd = new SqlCommand(deleteSql, connection, transaction))
                             {
-                                cmd.Parameters.AddWithValue("@ParentID", profile.ParentUserID);
-                                cmd.Parameters.AddWithValue("@ChildID", profile.ID);
-                                cmd.Parameters.AddWithValue("@RelationType", "Explicit");
-                                await cmd.ExecuteNonQueryAsync();
+                                deleteCmd.Parameters.AddWithValue("@ChildID", profile.ID);
+                                await deleteCmd.ExecuteNonQueryAsync();
+                            }
+
+                            // Then insert or update the parent relationships idempotently
+                            string insertSql = @"
+                                IF NOT EXISTS (SELECT 1 FROM UserHierarchy WHERE ParentID = @ParentID AND ChildID = @ChildID)
+                                BEGIN
+                                    INSERT INTO UserHierarchy (ParentID, ChildID, RelationType, IsActive) VALUES (@ParentID, @ChildID, @RelationType, 1);
+                                END
+                                ELSE
+                                BEGIN
+                                    UPDATE UserHierarchy SET RelationType = @RelationType, IsActive = 1 WHERE ParentID = @ParentID AND ChildID = @ChildID;
+                                END";
+
+                            // Insert Primary Parent depending on constraints (similar to AddUserLogic)
+                            if (profile.Role == "User" && !string.IsNullOrEmpty(profile.ConsultentID))
+                            {
+                                using (var cmd = new SqlCommand(insertSql, connection, transaction))
+                                {
+                                    cmd.Parameters.AddWithValue("@ParentID", profile.ConsultentID);
+                                    cmd.Parameters.AddWithValue("@ChildID", profile.ID);
+                                    cmd.Parameters.AddWithValue("@RelationType", "Consultant_User");
+                                    await cmd.ExecuteNonQueryAsync();
+                                }
+                            }
+                            else if ((profile.Role == "Consultant" || profile.Role == "Referrer") && (!string.IsNullOrEmpty(profile.ParentUserID) || !string.IsNullOrEmpty(profile.DealerID)))
+                            {
+                                string parentIdToSave = profile.ParentUserID;
+                                if (string.IsNullOrEmpty(parentIdToSave) && !string.IsNullOrEmpty(profile.DealerID))
+                                {
+                                    using (var lookupCmd = new SqlCommand("SELECT TOP 1 ID FROM PWords WHERE DealerID = @DlrCode AND (Role = 'Dealer' OR Role = 'BranchAdmin')", connection, transaction))
+                                    {
+                                        lookupCmd.Parameters.AddWithValue("@DlrCode", profile.DealerID);
+                                        var res = await lookupCmd.ExecuteScalarAsync();
+                                        if (res != null && res != DBNull.Value) parentIdToSave = res.ToString();
+                                    }
+                                }
+
+                                if (!string.IsNullOrEmpty(parentIdToSave))
+                                {
+                                    using (var cmd = new SqlCommand(insertSql, connection, transaction))
+                                    {
+                                        cmd.Parameters.AddWithValue("@ParentID", parentIdToSave);
+                                        cmd.Parameters.AddWithValue("@ChildID", profile.ID);
+                                        cmd.Parameters.AddWithValue("@RelationType", "Dealer_Consultant");
+                                        await cmd.ExecuteNonQueryAsync();
+                                    }
+                                }
+                            }
+                            else if ((profile.Role == "Dealer" || profile.Role == "BranchAdmin") && (!string.IsNullOrEmpty(profile.ParentUserID) || !string.IsNullOrEmpty(profile.RepID)))
+                            {
+                                string parentIdToSave = profile.ParentUserID;
+                                if (string.IsNullOrEmpty(parentIdToSave) && !string.IsNullOrEmpty(profile.RepID))
+                                {
+                                    using (var lookupCmd = new SqlCommand("SELECT TOP 1 ID FROM PWords WHERE (RepID = @RepCode OR RepCode = @RepCode) AND Role = 'Rep'", connection, transaction))
+                                    {
+                                        lookupCmd.Parameters.AddWithValue("@RepCode", profile.RepID);
+                                        var res = await lookupCmd.ExecuteScalarAsync();
+                                        if (res != null && res != DBNull.Value) parentIdToSave = res.ToString();
+                                    }
+                                }
+
+                                if (!string.IsNullOrEmpty(parentIdToSave))
+                                {
+                                    using (var cmd = new SqlCommand(insertSql, connection, transaction))
+                                    {
+                                        cmd.Parameters.AddWithValue("@ParentID", parentIdToSave);
+                                        cmd.Parameters.AddWithValue("@ChildID", profile.ID);
+                                        cmd.Parameters.AddWithValue("@RelationType", "Rep_Dealer");
+                                        await cmd.ExecuteNonQueryAsync();
+                                    }
+                                }
+                            }
+
+                            // Handle Optional Secondary Parent: Sub-Rep assigning Dealer
+                            if (profile.Role == "Dealer" && !string.IsNullOrEmpty(profile.SubRepID))
+                            {
+                                using (var cmd = new SqlCommand(insertSql, connection, transaction))
+                                {
+                                    cmd.Parameters.AddWithValue("@ParentID", profile.SubRepID);
+                                    cmd.Parameters.AddWithValue("@ChildID", profile.ID);
+                                    cmd.Parameters.AddWithValue("@RelationType", "Rep_Dealer");
+                                    await cmd.ExecuteNonQueryAsync();
+                                }
+                            }
+
+                            // Explicit ParentUserID override handling
+                            if (!string.IsNullOrEmpty(profile.ParentUserID) && profile.Role != "Dealer" && profile.Role != "Consultant" && profile.Role != "Referrer" && profile.Role != "User")
+                            {
+                                using (var cmd = new SqlCommand(insertSql, connection, transaction))
+                                {
+                                    cmd.Parameters.AddWithValue("@ParentID", profile.ParentUserID);
+                                    cmd.Parameters.AddWithValue("@ChildID", profile.ID);
+                                    cmd.Parameters.AddWithValue("@RelationType", "Explicit");
+                                    await cmd.ExecuteNonQueryAsync();
+                                }
                             }
                         }
 
@@ -444,8 +555,8 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
                     catch (Exception ex)
                     {
                         await transaction.RollbackAsync();
-                        Console.WriteLine($"Error updating user: {ex.Message}");
-                        return false;
+                        Console.WriteLine($"Error updating user: {ex}");
+                        throw new Exception($"Failed to update user in database: {ex.Message}", ex);
                     }
                 }
             }
@@ -674,7 +785,8 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
             if (getChildren)
             {
                 sql = @"
-                SELECT c.ID, c.PName, c.Role, c.Email, c.CellNo, h.RelationType 
+                SELECT c.ID, c.PName, c.Role, c.Email, c.CellNo, h.RelationType,
+                       COALESCE(NULLIF(c.DealerID, ''), NULLIF(c.ConsultentID, ''), NULLIF(c.RepID, ''), '') AS CodeID
                 FROM UserHierarchy h
                 INNER JOIN PWords c ON h.ChildID = c.ID
                 WHERE h.ParentID = @UserID AND h.IsActive = 1";
@@ -682,7 +794,8 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
             else
             {
                 sql = @"
-                SELECT p.ID, p.PName, p.Role, p.Email, p.CellNo, h.RelationType 
+                SELECT p.ID, p.PName, p.Role, p.Email, p.CellNo, h.RelationType,
+                       COALESCE(NULLIF(p.DealerID, ''), NULLIF(p.ConsultentID, ''), NULLIF(p.RepID, ''), '') AS CodeID
                 FROM UserHierarchy h
                 INNER JOIN PWords p ON h.ParentID = p.ID
                 WHERE h.ChildID = @UserID AND h.IsActive = 1";
@@ -706,7 +819,8 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
                                 Role = reader["Role"]?.ToString() ?? "",
                                 Email = reader["Email"]?.ToString() ?? "",
                                 CellNo = reader["CellNo"]?.ToString() ?? "",
-                                RelationType = reader["RelationType"]?.ToString() ?? ""
+                                RelationType = reader["RelationType"]?.ToString() ?? "",
+                                CodeID = reader["CodeID"]?.ToString() ?? ""
                             });
                         }
                     }
@@ -793,43 +907,61 @@ VALUES        (@Name,@Email,@CellNo,@RepID,@DealerID,@ConsultentID,@IsSubRep,@Us
         {
             var dealers = new List<DealerDto>();
             string sql = @"
-WITH RecursiveHierarchy AS (
-    -- Start with children of the given UserID
-    SELECT ChildID, RelationType
-    FROM UserHierarchy
-    WHERE ParentID = @UserID AND IsActive = 1
+DECLARE @UserRole VARCHAR(50);
+SELECT TOP 1 @UserRole = Role FROM PWords WHERE ID = @UserID;
 
-    UNION ALL
+IF @UserRole IN ('Admin', 'Support')
+BEGIN
+    SELECT DISTINCT 
+        DealerID AS DealerCode, 
+        PName AS DealerName
+    FROM PWords
+    WHERE 
+        isActive = 1 
+        AND (DealerID IS NOT NULL AND DealerID <> '')
+        AND Platform = 'HeroHub'
+    ORDER BY DealerName;
+END
+ELSE
+BEGIN
+    WITH RecursiveHierarchy AS (
+        -- Start with children of the given UserID
+        SELECT ChildID, RelationType
+        FROM UserHierarchy
+        WHERE ParentID = @UserID AND IsActive = 1
 
-    -- Recursively find all descendants
-    SELECT h.ChildID, h.RelationType
-    FROM UserHierarchy h
-    INNER JOIN RecursiveHierarchy rh ON h.ParentID = rh.ChildID
-    WHERE h.IsActive = 1
-)
-SELECT DISTINCT 
-    p.DealerID AS DealerCode, 
-    p.PName AS DealerName
-FROM RecursiveHierarchy rh
-INNER JOIN PWords p ON rh.ChildID = p.ID
-WHERE 
-    p.isActive = 1 
-    AND (p.DealerID IS NOT NULL AND p.DealerID <> '')
-    AND p.Platform = 'HeroHub'
+        UNION ALL
 
-UNION
+        -- Recursively find all descendants
+        SELECT h.ChildID, h.RelationType
+        FROM UserHierarchy h
+        INNER JOIN RecursiveHierarchy rh ON h.ParentID = rh.ChildID
+        WHERE h.IsActive = 1
+    )
+    SELECT DISTINCT 
+        p.DealerID AS DealerCode, 
+        p.PName AS DealerName
+    FROM RecursiveHierarchy rh
+    INNER JOIN PWords p ON rh.ChildID = p.ID
+    WHERE 
+        p.isActive = 1 
+        AND (p.DealerID IS NOT NULL AND p.DealerID <> '')
+        AND p.Platform = 'HeroHub'
 
--- Also include the user's own dealer code if they have one
-SELECT 
-    DealerID AS DealerCode, 
-    PName AS DealerName
-FROM PWords
-WHERE ID = @UserID 
-    AND isActive = 1 
-    AND (DealerID IS NOT NULL AND DealerID <> '')
-    AND Platform = 'HeroHub'
+    UNION
 
-ORDER BY DealerName";
+    -- Also include the user's own dealer code if they have one
+    SELECT 
+        DealerID AS DealerCode, 
+        PName AS DealerName
+    FROM PWords
+    WHERE ID = @UserID 
+        AND isActive = 1 
+        AND (DealerID IS NOT NULL AND DealerID <> '')
+        AND Platform = 'HeroHub'
+
+    ORDER BY DealerName;
+END";
 
             await using (var connection = new SqlConnection(_db.ConnectionString()))
             {
@@ -934,7 +1066,7 @@ ORDER BY DealerName";
                     sql = @"
                         WITH UserBase AS (
                             SELECT
-                                ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep,ContactNo as CellNo,
+                                ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep,ContactNo as CellNo, Contact, ContactNo,
                                 COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS Dealer_Code,
                                 CASE
                                     WHEN (RepID IS NOT NULL AND RepID <> '') THEN 'Rep'
@@ -973,6 +1105,8 @@ ORDER BY DealerName";
                             u.Role,
                             u.Email,
                             u.CellNo,
+                            u.Contact,
+                            u.ContactNo,
                             u.Dealer_Code AS DealerCode,
                             (SELECT TOP 1 parent.PName 
                              FROM UserHierarchy uh_parent 
@@ -1018,7 +1152,7 @@ ORDER BY DealerName";
                         ),
                         UserBase AS (
                             SELECT
-                                ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep,ContactNo as CellNo,
+                                ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep,ContactNo as CellNo, Contact, ContactNo,
                                 COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS Dealer_Code,
                                 CASE
                                     WHEN (RepID IS NOT NULL AND RepID <> '') THEN 'Rep'
@@ -1059,6 +1193,8 @@ ORDER BY DealerName";
                             u.Role,
                             u.Email,
                             u.CellNo,
+                            u.Contact,
+                            u.ContactNo,
                             u.Dealer_Code AS DealerCode,
                             (SELECT TOP 1 parent.PName 
                              FROM UserHierarchy uh_parent 
@@ -1102,6 +1238,8 @@ ORDER BY DealerName";
                                 Role = reader["Role"]?.ToString() ?? "",
                                 Email = reader["Email"]?.ToString() ?? "",
                                 CellNo = reader["CellNo"]?.ToString() ?? "",
+                                Contact = reader["Contact"]?.ToString() ?? "",
+                                ContactNo = reader["ContactNo"]?.ToString() ?? "",
                                 DealerCode = reader["DealerCode"]?.ToString(),
                                 ParentName = reader["ParentName"]?.ToString(),
                                 RepName = reader["RepName"]?.ToString(),
@@ -1197,6 +1335,19 @@ ORDER BY DealerName";
                     return true;
                 }
             }
+        }
+
+        private async Task EnsureDeviceIDColumnExistsAsync(SqlConnection connection, SqlTransaction transaction = null)
+        {
+            try
+            {
+                string sql = "IF COL_LENGTH('dbo.PWords', 'DeviceID') IS NULL ALTER TABLE [dbo].[PWords] ADD [DeviceID] NVARCHAR(50) NULL;";
+                using (var cmd = new SqlCommand(sql, connection, transaction))
+                {
+                    await cmd.ExecuteNonQueryAsync();
+                }
+            }
+            catch { }
         }
     }
 }

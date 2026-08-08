@@ -231,8 +231,81 @@
             </div>
         }
 
-        @* Mobile View: Card List (Hidden on medium screens and up) *@
-        <div class="md:hidden mb-4">
+        @* Mobile View: Field Dashboard & Card List (Hidden on medium screens and up) *@
+        <div class="md:hidden space-y-3 mb-4 font-['Montserrat']">
+            <!-- Mobile Summary Stats Bar -->
+            <div class="grid grid-cols-3 gap-2">
+                <div class="bg-white rounded-xl p-2.5 border border-slate-200 shadow-xs flex flex-col items-center justify-center">
+                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Total Apps</span>
+                    <span class="text-base font-black text-slate-800">@(FilteredApplications?.Count ?? 0)</span>
+                </div>
+                <div class="bg-blue-50/80 rounded-xl p-2.5 border border-blue-100 shadow-xs flex flex-col items-center justify-center">
+                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-blue-600">Active</span>
+                    <span class="text-base font-black text-blue-700">
+                        @(FilteredApplications?.Count(x => x.Status == "Inprogress" || x.Status == "Pending Documents" || x.Status == "Awaiting Update") ?? 0)
+                    </span>
+                </div>
+                <div class="bg-emerald-50/80 rounded-xl p-2.5 border border-emerald-100 shadow-xs flex flex-col items-center justify-center">
+                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-emerald-600">Pipeline</span>
+                    <span class="text-xs font-black text-emerald-700 truncate max-w-full">
+                        @GetMobileTotalValueFormatted()
+                    </span>
+                </div>
+            </div>
+
+            <!-- Mobile Quick Filter Chips -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
+                @foreach (var chip in new[] { "All", "InProgress", "Approved", "Declined", "Cancelled" })
+                {
+                    var isSelected = activeMobileFilter.Equals(chip, StringComparison.OrdinalIgnoreCase);
+                    <button @onclick="() => SetMobileFilter(chip)"
+                            class="px-3 py-1.5 rounded-full font-bold whitespace-nowrap transition-all duration-150 text-[11px] @(isSelected ? "bg-slate-900 text-yellow-400 shadow-xs" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50")">
+                        @GetChipLabel(chip)
+                    </button>
+                }
+            </div>
+
+            <!-- Mobile Step Filter Buttons (Shows steps with counts) -->
+            @{
+                var stepCounts = GetMobileStepCounts();
+                if (stepCounts.Any())
+                {
+                    <div class="space-y-1 pt-1">
+                        <div class="flex items-center justify-between px-0.5">
+                            <span class="text-[10px] font-black uppercase text-slate-400 tracking-wider">Filter By Step:</span>
+                            @if (activeMobileStep != "All")
+                            {
+                                <button @onclick='() => SetMobileStep("All")' class="text-[10px] font-bold text-blue-600 hover:underline">
+                                    Show All Steps
+                                </button>
+                            }
+                        </div>
+                        <div class="flex items-center gap-1.5 overflow-x-auto pb-1.5 no-scrollbar text-xs">
+                            <button @onclick='() => SetMobileStep("All")'
+                                    class="px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all duration-150 text-[11px] flex items-center gap-1.5 @(activeMobileStep == "All" || string.IsNullOrEmpty(activeMobileStep) ? "bg-blue-600 text-white shadow-xs" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50")">
+                                <span>All Steps</span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded-full @(activeMobileStep == "All" || string.IsNullOrEmpty(activeMobileStep) ? "bg-blue-700 text-white font-black" : "bg-slate-100 text-slate-600 font-bold")">
+                                    @stepCounts.Sum(x => x.Count)
+                                </span>
+                            </button>
+
+                            @foreach (var s in stepCounts)
+                            {
+                                var isStepSelected = string.Equals(activeMobileStep, s.StepName, StringComparison.OrdinalIgnoreCase);
+                                <button @onclick="() => SetMobileStep(s.StepName)"
+                                        class="px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all duration-150 text-[11px] flex items-center gap-1.5 @(isStepSelected ? "bg-blue-600 text-white shadow-xs" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50")">
+                                    <span>@s.StepName</span>
+                                    <span class="text-[10px] px-1.5 py-0.2 rounded-full @(isStepSelected ? "bg-blue-700 text-white font-black" : "bg-slate-100 text-slate-600 font-bold")">
+                                        @s.Count
+                                    </span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+
+            <!-- Search input -->
             <div class="relative group">
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <svg class="h-4 w-4 text-slate-400 group-focus-within:text-blue-500 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -242,15 +315,23 @@
                 <input type="text"
                        @bind-value="SearchQuery"
                        @bind-value:event="oninput"
-                       placeholder="Search ID or Client Name..."
-                       class="w-full search-input" />
+                       placeholder="Search ID, Client Name or ID No..."
+                       class="w-full search-input bg-white pl-9 pr-8 py-2 text-xs rounded-xl border border-slate-200 shadow-xs" />
+                @if (!string.IsNullOrEmpty(SearchQuery))
+                {
+                    <button @onclick="() => SearchQuery = string.Empty" class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                }
             </div>
         </div>
 
-        <div class="md:hidden space-y-4">
+        <div class="md:hidden space-y-4 font-['Montserrat']">
             @if (FilteredApplications == null || !FilteredApplications.Any())
             {
-                <div class="bg-white p-10 rounded-2xl shadow-sm text-center text-slate-400 border border-slate-100 font-medium" style="font-family: 'Montserrat', sans-serif;">
+                <div class="bg-white p-10 rounded-2xl shadow-xs text-center text-slate-400 border border-slate-100 font-medium">
                     <p>No applications found for this filter.</p>
                 </div>
             }
@@ -261,35 +342,57 @@
                     .GroupBy(x => x.CurrentStep))
                 {
                     <div class="space-y-3">
-                        @* Group Header *@
-                        <div class="flex items-center justify-between px-1">
+                        @* Group Header with Accordion Toggle *@
+                        <div @onclick="() => ToggleStepCollapse(group.Key)" class="flex items-center justify-between px-2 py-1.5 bg-slate-100/80 hover:bg-slate-200/60 rounded-xl cursor-pointer transition-colors">
                             <h2 class="group-header-title flex items-center gap-2">
-                                <span class="w-1 h-4 bg-blue-600 rounded-full"></span>
+                                <span class="w-1.5 h-4 bg-blue-600 rounded-full"></span>
                                 @group.Key
                             </h2>
-                            <span class="text-[10px] font-bold bg-slate-100 px-2 py-0.5 rounded-full text-slate-500" style="font-family: 'Montserrat', sans-serif;">
-                                @group.Count()
-                            </span>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10px] font-extrabold bg-white px-2.5 py-0.5 rounded-full text-slate-600 border border-slate-200/80 shadow-2xs">
+                                    @group.Count() Apps
+                                </span>
+                                <svg class="w-4 h-4 text-slate-400 transition-transform duration-200 @(collapsedStepNames.Contains(group.Key) ? "-rotate-90" : "")" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </div>
                         </div>
+
+                        @if (!collapsedStepNames.Contains(group.Key))
+                        {
 
                         @foreach (var app in group)
                         {
-                            <div class="mobile-card">
+                            <div class="mobile-card border border-slate-200/80 shadow-xs bg-white rounded-2xl p-4">
                                 <div>
                                     <div class="flex justify-between items-start mb-2">
-                                        <div class="max-w-[70%]" style="font-family: 'Montserrat', sans-serif;">
-                                            <h3 class="text-md font-bold text-slate-800 leading-tight truncate">@app.ClientName</h3>
-                                            <p class="text-[10px] font-mono text-slate-400 uppercase mt-0.5">ID: @app.ApplicationID</p>
-                                            @if (app.ApplicationSource == "W")
+                                        <div class="max-w-[68%]">
+                                            @if (userRole == "Admin" || userRole == "Rep")
                                             {
-                                                <p class="text-[10px] text-emerald-600 font-bold mt-0.5">Website</p>
+                                                <a href="/customer-360/@app.Id_number" class="text-base font-extrabold text-slate-800 leading-tight truncate block hover:text-blue-600 hover:underline">
+                                                    @app.ClientName
+                                                </a>
                                             }
                                             else
                                             {
-                                                <p class="text-[10px] text-blue-900 font-bold mt-0.5">HeroHub</p>
+                                                <h3 class="text-base font-extrabold text-slate-800 leading-tight truncate">@app.ClientName</h3>
                                             }
-                                            <p class="text-[11px] font-bold text-blue-600 mt-0.5">Value: @((app.FinalLoanAmount ?? app.AgreedLoanAmount ?? 0).ToString("C"))</p>
-                                            <p class="text-[10px] text-slate-500 mt-0.5">ID No: @app.Id_number</p>
+                                            
+                                            <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+                                                <span class="text-[10px] font-mono font-bold text-slate-400 uppercase">ID: @app.ApplicationID</span>
+                                                @if (app.ApplicationSource == "W")
+                                                {
+                                                    <span class="text-[9px] bg-emerald-50 text-emerald-700 font-extrabold px-1.5 py-0.2 rounded border border-emerald-200/50">Website</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-[9px] bg-blue-50 text-blue-800 font-extrabold px-1.5 py-0.2 rounded border border-blue-200/50">HeroHub</span>
+                                                }
+                                            </div>
+
+                                            <p class="text-xs font-black text-blue-600 mt-1">Value: @((app.FinalLoanAmount ?? app.AgreedLoanAmount ?? app.DealTotalValue ?? 0).ToString("C"))</p>
+                                            <p class="text-[10px] text-slate-500 font-medium mt-0.5">ID No: @app.Id_number</p>
+
                                             @if (app.CurrentStep == "Step 3: Capture Full Details & Documents" && !string.IsNullOrEmpty(app.MissingStatusString))
                                             {
                                                 <p class="text-[10px] font-bold text-red-600 mt-0.5">@app.MissingStatusString</p>
@@ -307,53 +410,154 @@
                                         </span>
                                     </div>
 
-                                    <div class="space-y-1.5 mb-3 text-xs" style="font-family: 'Montserrat', sans-serif;">
-                                        <div class="flex items-center justify-between bg-slate-50 px-2 py-1 rounded">
-                                            <p class="text-[10px] uppercase font-bold text-slate-400">Date Applied</p>
-                                            <p class="text-[11px] font-semibold text-slate-700">@app.DateApplyed</p>
+                                    <!-- Date & Step Summary -->
+                                    <div class="space-y-1.5 my-3 text-xs">
+                                        <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
+                                            <p class="text-[10px] uppercase font-extrabold text-slate-400">Date Applied</p>
+                                            <p class="text-[11px] font-bold text-slate-700">@app.DateApplyed?.ToString("dd MMM yyyy HH:mm")</p>
                                         </div>
-                                        <div class="flex items-center justify-between bg-blue-50/50 px-2 py-1 rounded">
-                                            <p class="text-[10px] uppercase font-bold text-blue-400">Step Status</p>
+                                        <div class="flex items-center justify-between bg-blue-50/50 px-2.5 py-1.5 rounded-lg border border-blue-100/50">
+                                            <p class="text-[10px] uppercase font-extrabold text-blue-500">Step Status</p>
                                             <div class="flex items-center gap-1.5">
-                                                <span class="step-dot @app.StepColorClass h-1.5 w-1.5"></span>
-                                                <p class="text-[11px] font-bold text-blue-700">Active</p>
+                                                <span class="step-dot @app.StepColorClass h-2 w-2 animate-pulse"></span>
+                                                <p class="text-[11px] font-black text-blue-700">Active</p>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div class="mb-3 bg-blue-50/30 p-2.5 rounded-lg border border-blue-50/50 text-xs" style="font-family: 'Montserrat', sans-serif;">
-                                        <p class="text-[9px] uppercase font-bold text-blue-500">Required Action</p>
-                                        <p class="text-[11px] text-slate-700 font-semibold leading-tight mt-0.5">@app.RequiredAction</p>
+                                    <!-- Required Action Callout -->
+                                    <div class="mb-3 bg-blue-50/40 p-2.5 rounded-xl border border-blue-100/80 text-xs">
+                                        <p class="text-[9px] uppercase font-black text-blue-500">Required Action</p>
+                                        <p class="text-[11px] text-slate-800 font-bold leading-tight mt-0.5">@app.RequiredAction</p>
                                         @if (app.Permanent_contract == "SASSA" && IsSassaUnder60(app.Id_number))
                                         {
-                                            <p class="text-[10px] font-bold text-amber-600 mt-1">⚠️ SASSA Letter Required</p>
+                                            <p class="text-[10px] font-extrabold text-amber-600 mt-1">⚠️ SASSA Letter Required</p>
                                         }
                                     </div>
 
+                                    <!-- Expandable Field Contacts & Vetting Details -->
+                                    <div class="mt-3 pt-2.5 border-t border-slate-100">
+                                        <button @onclick="() => ToggleMobileExpand(app.ApplicationID)"
+                                                class="w-full flex items-center justify-between text-xs font-bold text-slate-500 hover:text-slate-800 py-1">
+                                            <span class="flex items-center gap-1.5">
+                                                <svg class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                                Field Contacts & Details
+                                            </span>
+                                            <svg class="w-4 h-4 text-slate-400 transition-transform duration-200 @(expandedMobileAppIds.Contains(app.ApplicationID) ? "rotate-180" : "")" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                        </button>
+
+                                        @if (expandedMobileAppIds.Contains(app.ApplicationID))
+                                        {
+                                            <div class="mt-2 space-y-2.5 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-200/60">
+                                                <!-- Rep Contact -->
+                                                @if (!string.IsNullOrEmpty(app.RepName))
+                                                {
+                                                    <div class="flex items-center justify-between">
+                                                        <div>
+                                                            <p class="text-[9px] uppercase font-bold text-slate-400">Representative</p>
+                                                            <p class="font-bold text-slate-800">@app.RepName</p>
+                                                        </div>
+                                                        @if (!string.IsNullOrEmpty(app.RepPhone))
+                                                        {
+                                                            <div class="flex items-center gap-1.5">
+                                                                <a href="tel:@app.RepPhone" class="px-2 py-1 bg-blue-100 text-blue-800 rounded-lg font-bold flex items-center justify-center text-[10px] shadow-2xs hover:bg-blue-200" title="Call Rep">
+                                                                    📞 Call
+                                                                </a>
+                                                                <a href="https://wa.me/@FormatWhatsAppNumber(app.RepPhone)" target="_blank" class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded-lg font-bold flex items-center justify-center text-[10px] shadow-2xs hover:bg-emerald-200" title="WhatsApp Rep">
+                                                                    💬 WA
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+
+                                                <!-- Dealer Contact -->
+                                                @if (!string.IsNullOrEmpty(app.DealerName))
+                                                {
+                                                    <div class="flex items-center justify-between pt-2 border-t border-slate-200/60">
+                                                        <div>
+                                                            <p class="text-[9px] uppercase font-bold text-slate-400">Dealer</p>
+                                                            <p class="font-bold text-slate-800">@app.DealerName</p>
+                                                        </div>
+                                                        @if (!string.IsNullOrEmpty(app.DealerPhone))
+                                                        {
+                                                            <div class="flex items-center gap-1.5">
+                                                                <a href="tel:@app.DealerPhone" class="px-2 py-1 bg-blue-100 text-blue-800 rounded-lg font-bold flex items-center justify-center text-[10px] shadow-2xs hover:bg-blue-200" title="Call Dealer">
+                                                                    📞 Call
+                                                                </a>
+                                                                <a href="https://wa.me/@FormatWhatsAppNumber(app.DealerPhone)" target="_blank" class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded-lg font-bold flex items-center justify-center text-[10px] shadow-2xs hover:bg-emerald-200" title="WhatsApp Dealer">
+                                                                    💬 WA
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+
+                                                <!-- Creator Contact -->
+                                                @if (!string.IsNullOrEmpty(app.CreatorName) && app.CreatorName != app.RepName)
+                                                {
+                                                    <div class="flex items-center justify-between pt-2 border-t border-slate-200/60">
+                                                        <div>
+                                                            <p class="text-[9px] uppercase font-bold text-slate-400">Created By</p>
+                                                            <p class="font-bold text-slate-800">@app.CreatorName (@app.CreatorCode)</p>
+                                                        </div>
+                                                        @if (!string.IsNullOrEmpty(app.CreatorPhone))
+                                                        {
+                                                            <div class="flex items-center gap-1.5">
+                                                                <a href="tel:@app.CreatorPhone" class="px-2 py-1 bg-blue-100 text-blue-800 rounded-lg font-bold flex items-center justify-center text-[10px] shadow-2xs hover:bg-blue-200">
+                                                                    📞 Call
+                                                                </a>
+                                                                <a href="https://wa.me/@FormatWhatsAppNumber(app.CreatorPhone)" target="_blank" class="px-2 py-1 bg-emerald-100 text-emerald-800 rounded-lg font-bold flex items-center justify-center text-[10px] shadow-2xs hover:bg-emerald-200">
+                                                                    💬 WA
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+
+                                                <!-- Vetting Notes -->
+                                                @if (isRep && !isSubRep || isAdmin)
+                                                {
+                                                    <div class="pt-2 border-t border-slate-200/60">
+                                                        <p class="text-[9px] uppercase font-black text-blue-600">Vetting Notes</p>
+                                                        <p class="text-[11px] text-slate-600 font-semibold leading-relaxed mt-0.5">
+                                                            @(string.IsNullOrEmpty(app.EmploymentNotes) ? "No vetting notes available." : app.EmploymentNotes)
+                                                        </p>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+
+                                    <!-- Touch-Optimized Primary Actions -->
                                     <div class="flex gap-2 mt-4">
                                         @if (app.Status == "Approved" || app.Status == "Declined" || app.Status == "Cancelled" || app.Status == "Closed")
                                         {
-                                            <button @onclick="() => ViewLogs(app.ApplicationID.ToString())" class="btn-action-outline flex-1">
+                                            <button @onclick="() => ViewLogs(app.ApplicationID.ToString())" class="btn-action-outline flex-1 min-h-[42px] flex items-center justify-center">
                                                 View Logs
                                             </button>
                                             @if (app.Status == "Approved" && app.AuthForm != null && app.AuthForm != "" && app.AuthForm != "None")
                                             {
                                                 <a href="https://smswizard.challenorfinance.co.za/documents/Applications/@app.ApplicationID/AuthFormSigned@(app.ApplicationID).pdf" target="_blank"
-                                                   class="btn-action-outline flex-1 text-center">
+                                                   class="btn-action-outline flex-1 text-center min-h-[42px] flex items-center justify-center">
                                                     Authform
                                                 </a>
                                             }
                                         }
                                         else
                                         {
-                                            <button @onclick="() => ViewDetails(app.ApplicationID.ToString())" class="btn-action-continue flex-[2]">
+                                            <button @onclick="() => ViewDetails(app.ApplicationID.ToString())" class="btn-action-continue flex-[2] min-h-[42px] flex items-center justify-center shadow-xs">
                                                 Continue
                                             </button>
-                                            <button @onclick="() => ViewNotes(app.ApplicationID.ToString())" class="btn-action-outline flex-1 flex items-center justify-center gap-1" title="Speak to Office Staff">
-                                                Chats
+                                            <button @onclick="() => ViewNotes(app.ApplicationID.ToString())" class="btn-action-outline flex-1 flex items-center justify-center gap-1.5 min-h-[42px]" title="Speak to Office Staff">
+                                                <span>Chats</span>
                                                 @if (app.UnreadNotificationCount > 0)
                                                 {
-                                                    <span class="flex h-5 w-5 items-center justify-center rounded-full bg-yellow-400 text-[10px] text-black shadow-sm font-bold">
+                                                    <span class="flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-[10px] text-black shadow-xs font-extrabold">
                                                         @app.UnreadNotificationCount
                                                     </span>
                                                 }
@@ -362,13 +566,14 @@
 
                                         @if (isAdmin && app.UploadedDocsError)
                                         {
-                                            <a href="/upload-files/@app.ApplicationID" class="btn-action-outline text-red-600 border-red-200 hover:border-red-600 flex-1 text-center flex items-center justify-center">
+                                            <a href="/upload-files/@app.ApplicationID" class="btn-action-outline text-red-600 border-red-200 hover:border-red-600 flex-1 text-center flex items-center justify-center min-h-[42px]">
                                                 File Error
                                             </a>
                                         }
                                     </div>
                                 </div>
                             </div>
+                        }
                         }
                     </div>
                 }
@@ -445,9 +650,18 @@
                             @{
                                 var app = (ApplicationGridDto)context.DataItem;
                                 <div class="flex flex-col py-1 text-xs" style="font-family: 'Montserrat', sans-serif;">
-                                    <span class="font-bold text-slate-800">
-                                        @app.ClientName
-                                    </span>
+                                    @if (userRole == "Admin" || userRole == "Rep")
+                                    {
+                                        <a href="/customer-360/@app.Id_number" class="font-bold text-slate-800 hover:text-blue-600 hover:underline">
+                                            @app.ClientName
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="font-bold text-slate-800">
+                                            @app.ClientName
+                                        </span>
+                                    }
                                     <span class="text-[11px] font-bold text-blue-600 mt-0.5">
                                         Value: @((app.FinalLoanAmount ?? app.AgreedLoanAmount ?? 0).ToString("C"))
                                     </span>
@@ -505,9 +719,16 @@
                         <CellDisplayTemplate>
                             @{
                                 var app = (ApplicationGridDto)context.DataItem;
+                                bool showTimers = !string.Equals(app.Status, "Approved", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "cancled", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "Declined", StringComparison.OrdinalIgnoreCase);
                                 <div class="flex flex-col text-xs" style="font-family: 'Montserrat', sans-serif;">
-                                    <span class="font-bold text-orange-600">@CalculateTimeInStep(app)</span>
-                                    <span class="text-[9px] text-slate-400 uppercase font-semibold mt-0.5">@app.CurrentStep</span>
+                                    @if (showTimers)
+                                    {
+                                        <span class="font-bold text-orange-600">@CalculateTimeInStep(app)</span>
+                                        <span class="text-[9px] text-slate-400 uppercase font-semibold mt-0.5">@app.CurrentStep</span>
+                                    }
                                 </div>
                             }
                         </CellDisplayTemplate>
@@ -519,9 +740,16 @@
                         <CellDisplayTemplate>
                             @{
                                 var app = (ApplicationGridDto)context.DataItem;
+                                bool showTimers = !string.Equals(app.Status, "Approved", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "cancled", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "Declined", StringComparison.OrdinalIgnoreCase);
                                 <div class="flex flex-col text-xs" style="font-family: 'Montserrat', sans-serif;">
-                                    <span class="font-bold text-blue-600">@CalculateTotalTime(app)</span>
-                                    <span class="text-[9px] text-slate-400 uppercase font-semibold mt-0.5">Since Applied</span>
+                                    @if (showTimers)
+                                    {
+                                        <span class="font-bold text-blue-600">@CalculateTotalTime(app)</span>
+                                        <span class="text-[9px] text-slate-400 uppercase font-semibold mt-0.5">Since Applied</span>
+                                    }
                                 </div>
                             }
                         </CellDisplayTemplate>
@@ -534,14 +762,21 @@
                         <CellDisplayTemplate>
                             @{
                                 var app = (ApplicationGridDto)context.DataItem;
+                                bool showTimers = !string.Equals(app.Status, "Approved", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "cancled", StringComparison.OrdinalIgnoreCase) &&
+                                                  !string.Equals(app.Status, "Declined", StringComparison.OrdinalIgnoreCase);
                                 <div class="flex flex-col text-xs" style="font-family: 'Montserrat', sans-serif;">
                                     <div class="flex items-center gap-2">
                                         <span class="step-dot @app.StepColorClass"></span>
                                         <span class="font-bold text-slate-700">@app.CurrentStep</span>
                                     </div>
-                                    <span class="text-[10px] text-orange-500 font-bold mt-1 ml-5">
-                                        Time in step: @CalculateTimeInStep(app)
-                                    </span>
+                                    @if (showTimers)
+                                    {
+                                        <span class="text-[10px] text-orange-500 font-bold mt-1 ml-5">
+                                            Time in step: @CalculateTimeInStep(app)
+                                        </span>
+                                    }
                                 </div>
                             }
                         </CellDisplayTemplate>
@@ -640,6 +875,7 @@
     public string? SelectedMonthEnd { get; set; }
     private string SearchQuery { get; set; } = "";
     private bool isAdmin = false;
+    private string userRole = "";
 
     private string GetBadgeClass(string? status)
     {
@@ -697,13 +933,18 @@
         cls_Globals _clG = new cls_Globals();
         string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
         string Roll = await _clG.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        userRole = Roll;
         if (Roll == "Admin" || Roll == "Support" || Roll == "Rep")
         {
             isAdmin = true;
         }
-        if (Roll == "Rep")
+        if (Roll == "Rep" || Roll == "SubRep" || Roll == "Partner")
         {
             isRep = true;
+            if (Roll == "SubRep" || Roll == "Partner")
+            {
+                isSubRep = true;
+            }
             try
             {
                 var profileRequest = new RestRequest($"GetUserAsync?UserID={UserID}", Method.Get);
@@ -712,7 +953,10 @@
                 if (profileResponse.IsSuccessful && profileResponse.Content != null)
                 {
                     var profile = JsonConvert.DeserializeObject<UserProfileDto>(profileResponse.Content);
-                    isSubRep = profile?.IsSubRep ?? false;
+                    if (profile?.IsSubRep == true || profile?.Role == "Partner" || profile?.Role == "SubRep")
+                    {
+                        isSubRep = true;
+                    }
                 }
             }
             catch { }
@@ -835,37 +1079,140 @@
     {
         var apps = FilteredApplications ?? new List<ApplicationGridDto>(); 
 
-        if (string.IsNullOrWhiteSpace(SearchQuery))
-            return apps;
+        if (!string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            apps = apps.Where(x =>
+                (x.ClientName?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.Id_number?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.ApplicationID.ToString().Contains(SearchQuery))
+            ).ToList();
+        }
 
-        return apps.Where(x =>
-            (x.ClientName?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
-            (x.Id_number?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
-            (x.ApplicationID.ToString().Contains(SearchQuery))
-        );
+        if (!string.IsNullOrEmpty(activeMobileStep) && !activeMobileStep.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            apps = apps.Where(x => string.Equals(x.CurrentStep, activeMobileStep, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        return apps;
     }
+
+    private string activeMobileStep = "All";
+    private HashSet<string> collapsedStepNames = new HashSet<string>();
+
+    private void SetMobileStep(string stepName)
+    {
+        activeMobileStep = stepName;
+    }
+
+    private void ToggleStepCollapse(string stepName)
+    {
+        if (collapsedStepNames.Contains(stepName))
+            collapsedStepNames.Remove(stepName);
+        else
+            collapsedStepNames.Add(stepName);
+    }
+
+    private List<(string StepName, int Count)> GetMobileStepCounts()
+    {
+        var apps = FilteredApplications ?? new List<ApplicationGridDto>();
+        if (!string.IsNullOrWhiteSpace(SearchQuery))
+        {
+            apps = apps.Where(x =>
+                (x.ClientName?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.Id_number?.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.ApplicationID.ToString().Contains(SearchQuery))
+            ).ToList();
+        }
+
+        return apps
+            .GroupBy(x => x.CurrentStep ?? "Unknown Step")
+            .Select(g => (StepName: g.Key, Count: g.Count()))
+            .OrderBy(x => GetStepOrder(x.StepName))
+            .ToList();
+    }
+    private string activeMobileFilter = "";
+    private HashSet<int> expandedMobileAppIds = new HashSet<int>();
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrEmpty(activeMobileFilter))
+        {
+            activeMobileFilter = Filter ?? "All";
+        }
+        ApplyFilter();
+    }
+
+    private void SetMobileFilter(string filter)
+    {
+        activeMobileFilter = filter;
+        ApplyFilter();
+    }
+
+    private string GetChipLabel(string filter)
+    {
+        return filter switch
+        {
+            "All" => "All Apps",
+            "InProgress" => "In Progress",
+            "Approved" => "Approved",
+            "Declined" => "Declined",
+            "Cancelled" => "Cancelled",
+            _ => filter
+        };
+    }
+
+    private string GetMobileTotalValueFormatted()
+    {
+        if (FilteredApplications == null || !FilteredApplications.Any()) return "R0";
+        var sum = FilteredApplications.Sum(x => x.FinalLoanAmount ?? x.AgreedLoanAmount ?? x.DealTotalValue ?? 0);
+        if (sum >= 1000000) return $"R{(sum / 1000000m):0.#}M";
+        if (sum >= 1000) return $"R{(sum / 1000m):0.#}k";
+        return sum.ToString("C0");
+    }
+
+    private void ToggleMobileExpand(int appId)
+    {
+        if (expandedMobileAppIds.Contains(appId))
+            expandedMobileAppIds.Remove(appId);
+        else
+            expandedMobileAppIds.Add(appId);
+    }
+
+    private string FormatWhatsAppNumber(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return "";
+        string digits = new string(phone.Where(char.IsDigit).ToArray());
+        if (digits.StartsWith("0") && digits.Length == 10)
+        {
+            return "27" + digits.Substring(1);
+        }
+        return digits;
+    }
+
     // Client-side filtering of the results returned by the API
     private void ApplyFilter()
     {
-        if (string.IsNullOrEmpty(Filter) || Filter == "All")
+        var targetFilter = !string.IsNullOrEmpty(activeMobileFilter) ? activeMobileFilter : Filter;
+
+        if (string.IsNullOrEmpty(targetFilter) || targetFilter.Equals("All", StringComparison.OrdinalIgnoreCase))
         {
             FilteredApplications = AllApplications.ToList();
         }
-        else if(Filter.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
+        else if (targetFilter.Equals("InProgress", StringComparison.OrdinalIgnoreCase))
         {
             FilteredApplications = AllApplications
                 .Where(app => app.Status == "Inprogress" || app.Status == "Pending Documents" || app.Status == "Awaiting Update")
                 .ToList();
         }
-        else if (Filter.Equals("Approved", StringComparison.OrdinalIgnoreCase))
+        else if (targetFilter.Equals("Approved", StringComparison.OrdinalIgnoreCase))
         {
             FilteredApplications = AllApplications.Where(app => app.Status == "Approved").ToList();
         }
-        else if (Filter.Equals("Declined", StringComparison.OrdinalIgnoreCase))
+        else if (targetFilter.Equals("Declined", StringComparison.OrdinalIgnoreCase))
         {
             FilteredApplications = AllApplications.Where(app => app.Status == "Declined").ToList();
         }
-        else if (Filter.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
+        else if (targetFilter.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
         {
             FilteredApplications = AllApplications.Where(app => app.Status == "Cancelled").ToList();
         }

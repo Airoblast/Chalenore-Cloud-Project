@@ -90,7 +90,7 @@
 
         @* Process Buttons Section *@
         <div class="md:col-span-2 action-card">
-            <h3 class="font-bold mb-4 text-gray-800">2. Execution Steps</h3>
+            <h3 class="font-bold mb-4 text-gray-800">2. Automated Reinstatement</h3>
             <div class="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
                 <div class="flex justify-between items-center">
                     <div>
@@ -102,34 +102,86 @@
                             </span>
                         </p>
                     </div>
-                    @if (isReportOld)
+                    @if (LatestReportDate.HasValue)
                     {
-                        <span class="px-2 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded animate-pulse">
-                            REPORT OUTDATED
+                        @if (isReportOld)
+                        {
+                            <span class="px-2 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded animate-pulse">
+                                OUTDATED (&gt;7 DAYS)
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="px-2 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded">
+                                REUSING CURRENT REPORT (&lt;7 DAYS)
+                            </span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="px-2 py-1 bg-red-100 text-red-800 text-xs font-bold rounded animate-pulse">
+                            NO REPORT FOUND
                         </span>
                     }
                 </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <button @onclick='() => RunWorkflow("Pre-Credit Check")' class="btn-wizard bg-blue-600 text-white hover:bg-blue-700">1. Run Pre Check Rules</button>
-                <button @onclick='() => RunWorkflow("Scorecard Lookup")' class="btn-wizard bg-blue-600 text-white hover:bg-blue-700">2. Run Secondary Rules</button>
-                <button @onclick="PullCreditReport" class="btn-wizard bg-amber-500 text-white hover:bg-amber-600">
-                    @if (isPulling)
+
+            <div class="space-y-4">
+                @if (isAutomating)
+                {
+                    <div class="p-6 bg-blue-50 border border-blue-200 rounded-lg flex flex-col items-center justify-center space-y-3">
+                        <div class="animate-spin h-8 w-8 border-4 border-blue-900 border-t-transparent rounded-full"></div>
+                        <p class="text-sm font-medium text-blue-800 text-center">@AutomateProgressText</p>
+                    </div>
+                }
+                else
+                {
+                    @if (automationSuccess)
                     {
-                        <div class="animate-spin h-5 w-5 border-2 border-blue-900 border-t-transparent rounded-full"></div>
-                        <span>Requesting...</span>
-                    }
-                    else
-                    {
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                            <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 110 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
-                        </svg>
-                        <span>3. Pull New Credit Score</span>
+                        <div class="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-sm font-semibold flex items-center">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+                            </svg>
+                            Application successfully reinstated and approved!
+                        </div>
                     }
 
-                </button>
-                <button @onclick='() => RunWorkflow("Credit Bureau (Full)")' class="btn-wizard bg-blue-800 text-white hover:bg-blue-900">4. Run Full Credit Check</button>
-                <button @onclick="RunInstallmentMatrix" class="btn-wizard bg-emerald-600 text-white hover:bg-emerald-700">5. Run Installment Matrix</button>
+                    <button @onclick="StartAutomatedReinstatement" 
+                            class="w-full py-4 bg-blue-950 text-white hover:bg-blue-900 rounded-xl font-bold transition-all shadow-md hover:shadow-lg flex items-center justify-center space-x-2"
+                            disabled="@(string.IsNullOrEmpty(AppData.Reason))">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                        <span>Process Automated Reinstatement</span>
+                    </button>
+                }
+
+                <details class="mt-6 border-t border-gray-200 pt-4">
+                    <summary class="text-xs font-semibold text-gray-400 cursor-pointer hover:text-gray-600 mb-4 select-none">
+                        Show Advanced Manual Steps (Developers / Diagnostics)
+                    </summary>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-2">
+                        <button @onclick='() => RunWorkflow("Pre-Credit Check")' class="btn-wizard bg-blue-600 text-white hover:bg-blue-700">1. Run Pre Check Rules</button>
+                        <button @onclick='() => RunWorkflow("Scorecard Lookup")' class="btn-wizard bg-blue-600 text-white hover:bg-blue-700">2. Run Secondary Rules</button>
+                        <button @onclick="PullCreditReport" class="btn-wizard bg-amber-500 text-white hover:bg-amber-600">
+                            @if (isPulling)
+                            {
+                                <div class="animate-spin h-5 w-5 border-2 border-blue-900 border-t-transparent rounded-full"></div>
+                                <span>Requesting...</span>
+                            }
+                            else
+                            {
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 110 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+                                </svg>
+                                <span>3. Pull New Credit Score</span>
+                            }
+
+                        </button>
+                        <button @onclick='() => RunWorkflow("Credit Bureau (Full)")' class="btn-wizard bg-blue-800 text-white hover:bg-blue-900">4. Run Full Credit Check</button>
+                        <button @onclick="RunInstallmentMatrix" class="btn-wizard bg-emerald-600 text-white hover:bg-emerald-700">5. Run Installment Matrix</button>
+                    </div>
+                </details>
             </div>
 
             @* Error Section *@
@@ -165,12 +217,83 @@
     private DateTime? LatestReportDate;
     private bool isLoadingHistory = true;
 
+    private bool isAutomating = false;
+    private string AutomateProgressText = "";
+    private bool automationSuccess = false;
+
+    private async Task StartAutomatedReinstatement()
+    {
+        ErrorMessage = "";
+        automationSuccess = false;
+        isAutomating = true;
+        StateHasChanged();
+
+        try
+        {
+            AutomateProgressText = "Saving financials and resetting application status...";
+            StateHasChanged();
+            
+            clsGlobals _clG = new clsGlobals();
+            string userEmail = await _clG.getLogedinUserEmail(authStateProvider);
+            AppData.LastUserID = userEmail;
+            AppData.AdditionalIncome = NewAdditionalIncome.ToString();
+            AppData.DateApplyed = DateTime.Now;
+
+            var requestReset = new RestRequest("UpdateApplicationReInstate", Method.Post);
+            requestReset.AddJsonBody(AppData);
+            var responseReset = await clientHero.ExecuteAsync(requestReset);
+            
+            if (!responseReset.IsSuccessful)
+            {
+                ErrorMessage = "Failed to update financials: " + (responseReset.ErrorMessage ?? responseReset.StatusDescription);
+                isAutomating = false;
+                return;
+            }
+
+            AutomateProgressText = "Running automated rules and checks (Pre-check, Credit check, Vetting rules, Installment matrix)...";
+            StateHasChanged();
+
+            var requestAutomate = new RestRequest($"/AutomateReinstateApplication?applicationId={ApplicationID}&additionalIncome={NewAdditionalIncome}&notes={AppData.Reason}&userId={userEmail}", Method.Post);
+            var responseAutomate = await clientHero.ExecuteAsync(requestAutomate);
+
+            if (responseAutomate.IsSuccessful && responseAutomate.Content != null)
+            {
+                var result = JsonConvert.DeserializeObject<ServiceResponse<bool>>(responseAutomate.Content);
+                if (result.Success)
+                {
+                    automationSuccess = true;
+                    Snackbar.Add("Application successfully reinstated and approved!", Severity.Success);
+                    await LoadHistory();
+                    await LoadData();
+                }
+                else
+                {
+                    ErrorMessage = result.Message;
+                    await LoadHistory();
+                    await LoadData();
+                }
+            }
+            else
+            {
+                ErrorMessage = "API Connection Error: " + (responseAutomate.ErrorMessage ?? responseAutomate.StatusDescription);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = "Unexpected Error: " + ex.Message;
+        }
+        finally
+        {
+            isAutomating = false;
+            StateHasChanged();
+        }
+    }
+
     private async Task LoadHistory()
     {
         isLoadingHistory = true;
         try
         {
-            // Using the endpoint from your history screen [cite: 105]
             var request = new RestRequest($"GetCreditReportHistory?ApplicationID={ApplicationID}", Method.Get);
             var response = await clientWizard.ExecuteAsync(request);
 
@@ -180,12 +303,12 @@
 
                 if (history != null && history.Any())
                 {
-                    // Get the first item (latest report) [cite: 94, 95]
                     var latest = history.First();
                     LatestReportDate = latest.DatePulled; 
                     LatestEnquiryId = latest.EnquiryId; 
                 }
             }
+            isReportOld = !LatestReportDate.HasValue || (DateTime.Now - LatestReportDate.Value).TotalDays >= 7;
         }
         catch (Exception ex)
         {
@@ -359,10 +482,11 @@
             {
 
                 var Result = JsonConvert.DeserializeObject<ServiceResponse<CreditCheckResponse>>(response.Content);
-                if(Result.Data.IsQualified == false)
+                if (Result == null || Result.Data == null || !Result.Data.IsQualified || Result.Data.MaxLoanAmountCap <= 0)
                 {
-                    ErrorMessage = Result.Data.QualificationMessage;
-                   await DeclineApplicationAsync(AppData.ApplicationID.ToString(), Result.Data.QualificationMessage);
+                    string declineReason = "Over Commited";
+                    ErrorMessage = declineReason;
+                    await DeclineApplicationAsync(AppData.ApplicationID.ToString(), declineReason);
                 }
                 else
                 {

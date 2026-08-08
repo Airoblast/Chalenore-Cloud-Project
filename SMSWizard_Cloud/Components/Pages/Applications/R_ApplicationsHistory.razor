@@ -17,65 +17,87 @@
 
 <title>Applications History</title>
 
-<MudText Align="Align.Center" Typo="Typo.h3" Class="my-4">Applications History</MudText>
+<div class="min-h-screen bg-gray-100 dark:bg-gray-900 py-12 px-4 sm:px-6 lg:px-8 font-sans transition-colors duration-300">
+    <style>
+        :root {
+            --color-primary-wizard: #004685;
+            --color-accent-wizard: #FFD900;
+        }
 
-<MudGrid Justify="Justify.Center" Class="pa-4">
-    <MudItem xs="12" lg="10">
-        <MudCard Elevation="3" Class="pa-4">
-            <MudDataGrid @ref="DataGrid" 
-                         Dense="true" 
-                         Filterable="true" 
-                         T="ApplicationHistoryDto" 
-                         Items="@AllApplications" 
-                         Hover="true"
-                         QuickFilter="@_quickFilter">
-                <ToolBarContent>
-                    <MudText Typo="Typo.h6">All Processed Applications</MudText>
-                    <MudSpacer />
-                    <MudTextField @bind-Value="_searchString" 
-                                  Placeholder="Search by ID, Dealer, or Status..." 
-                                  Adornment="Adornment.Start" 
-                                  AdornmentIcon="@Icons.Material.Filled.Search" 
-                                  IconSize="Size.Medium" 
-                                  Class="mt-0" />
-                </ToolBarContent>
-                <Columns>
-                    <PropertyColumn Property="@(item => item.ApplicationId)" Title="Application ID" />
-                    <PropertyColumn Property="@(item => item.DealerCode)" Title="Dealer Code" />
-                    <PropertyColumn Property="@(item => item.Status)" Title="Status">
-                        <CellTemplate Context="cellContext">
-                            @{
-                                var status = cellContext.Item.Status;
-                                var color = status switch
-                                {
-                                    "Approved" => Color.Success,
-                                    "Declined" => Color.Error,
-                                    "Cancelled" => Color.Dark,
-                                    _ => Color.Warning
-                                };
-                                <MudChip T="string" Color="color" Size="Size.Small" Variant="Variant.Text">@status</MudChip>
-                            }
-                        </CellTemplate>
-                    </PropertyColumn>
-                    <PropertyColumn Property="@(item => item.Reason)" Title="Reason" />
-                    <TemplateColumn CellClass="d-flex justify-end">
-                        <CellTemplate Context="CellTemp">
-                            <MudButton Size="@Size.Small" 
-                                       Variant="@Variant.Filled" 
-                                       Color="@Color.Primary" 
-                                       OnClick="@(() => ViewDetails(CellTemp.Item.ApplicationId.ToString()))">
-                                View Application
-                            </MudButton>
-                        </CellTemplate>
-                    </TemplateColumn>
-                </Columns>
-                <PagerContent>
-                    <MudDataGridPager T="ApplicationHistoryDto" />
-                </PagerContent>
-            </MudDataGrid>
-        </MudCard>
-    </MudItem>
-</MudGrid>
+        .bg-gradient-header {
+            background-color: var(--color-primary-wizard);
+        }
+
+        .header-title {
+            color: var(--color-accent-wizard);
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+
+    <div class="bg-gradient-header rounded-xl shadow-lg p-8 mb-8 transform hover:scale-[1.01] transition-transform duration-300 max-w-7xl mx-auto relative">
+        <h1 class="header-title text-3xl sm:text-4xl font-extrabold text-center mb-2">Applications History</h1>
+        <p class="text-center text-lg font-light text-white opacity-90">
+            Historical overview of all processed applications since system inception.
+        </p>
+    </div>
+
+    <div class="max-w-7xl mx-auto bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden p-6">
+        <MudDataGrid @ref="DataGrid" 
+                     Dense="true" 
+                     Filterable="true" 
+                     T="ApplicationHistoryDto" 
+                     Items="@AllApplications" 
+                     Hover="true"
+                     QuickFilter="@_quickFilter">
+            <ToolBarContent>
+                <MudText Typo="Typo.h6">All Processed Applications</MudText>
+                <MudSpacer />
+                <MudTextField @bind-Value="_searchString" 
+                              Placeholder="Search by ID, Auth No, ID Number, Name, Dealer, or Status..." 
+                              Adornment="Adornment.Start" 
+                              AdornmentIcon="@Icons.Material.Filled.Search" 
+                              IconSize="Size.Medium" 
+                              Class="mt-0" />
+            </ToolBarContent>
+            <Columns>
+                <PropertyColumn Property="@(item => item.ApplicationId)" Title="Application ID" />
+                <PropertyColumn Property="@(item => item.Authno)" Title="Auth No" />
+                <PropertyColumn Property="@(item => item.Id_number)" Title="ID Number" />
+                <PropertyColumn Property="@(item => item.ClientName)" Title="Client Name" />
+                <PropertyColumn Property="@(item => item.DealerCode)" Title="Dealer Code" />
+                <PropertyColumn Property="@(item => item.Status)" Title="Status">
+                    <CellTemplate Context="cellContext">
+                        @{
+                            var status = cellContext.Item.Status;
+                            var color = status switch
+                            {
+                                "Approved" => Color.Success,
+                                "Declined" => Color.Error,
+                                "Cancelled" => Color.Dark,
+                                _ => Color.Warning
+                            };
+                            <MudChip T="string" Color="color" Size="Size.Small" Variant="Variant.Text">@status</MudChip>
+                        }
+                    </CellTemplate>
+                </PropertyColumn>
+                <PropertyColumn Property="@(item => item.Reason)" Title="Reason" />
+                <TemplateColumn CellClass="d-flex justify-end">
+                    <CellTemplate Context="CellTemp">
+                        <MudButton Size="@Size.Small" 
+                                   Variant="@Variant.Filled" 
+                                   Color="@Color.Primary" 
+                                   OnClick="@(() => ViewDetails(CellTemp.Item.ApplicationId.ToString()))">
+                            View Application
+                        </MudButton>
+                    </CellTemplate>
+                </TemplateColumn>
+            </Columns>
+            <PagerContent>
+                <MudDataGridPager T="ApplicationHistoryDto" />
+            </PagerContent>
+        </MudDataGrid>
+    </div>
+</div>
 
 @code {
     private MudDataGrid<ApplicationHistoryDto> DataGrid;
@@ -94,9 +116,18 @@
     private Func<ApplicationHistoryDto, bool> _quickFilter => x =>
     {
         if (string.IsNullOrWhiteSpace(_searchString))
-            return true;
+            return false;
 
         if (x.ApplicationId.ToString().Contains(_searchString, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if ((x.Authno ?? "").Contains(_searchString, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if ((x.Id_number ?? "").Contains(_searchString, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if ((x.ClientName ?? "").Contains(_searchString, StringComparison.OrdinalIgnoreCase))
             return true;
 
         if ((x.DealerCode ?? "").Contains(_searchString, StringComparison.OrdinalIgnoreCase))

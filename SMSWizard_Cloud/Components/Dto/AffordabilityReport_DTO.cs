@@ -147,6 +147,7 @@ namespace SMSWizard_Cloud.Components.Dto
         [StringLength(45)] public string? Sex { get; set; }
         [StringLength(45)] public string? Marital_status { get; set; }
         public bool? Spouse_employed { get; set; }
+        public bool? DualMandate { get; set; }
         public bool? Marketing_question { get; set; }
 
         [StringLength(50)] public string? KnownAs { get; set; }
@@ -458,6 +459,7 @@ namespace SMSWizard_Cloud.Components.Dto
         [StringLength(45)] public string? Marital_status { get; set; }
         public bool? Spouse_employed { get; set; }
         public bool? includeSpouse { get; set; }
+        public bool? DualMandate { get; set; }
         public bool? Marketing_question { get; set; }
         public bool isStaffLoan { get; set; } = false;
 

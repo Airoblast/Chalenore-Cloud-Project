@@ -1,4 +1,4 @@
-﻿using DataBase;
+using DataBase;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -63,9 +63,45 @@ WHERE        (PName = '" + _account.Email + @"') AND (PWord = '" + _account.Pass
 
         }
 
-        public Task<LoginResponceModel> RefreshJtwAsync(string RefreshToken)
+        public async Task<LoginResponceModel> RefreshJtwAsync(string RefreshToken)
         {
-            throw new NotImplementedException();
+            clsDatabase _db = new clsDatabase();
+            SqlCommand cmd = new SqlCommand();
+            DataSet ds = new DataSet();
+            DataTable dt = new DataTable();
+            string ssql = @"
+SELECT ID, PName, Email, Role, case when approvertype is null then '' else approvertype end as approvertype
+FROM PWords
+WHERE RefreshToken = @RefreshToken";
+
+            SqlDataAdapter da = new SqlDataAdapter();
+            using (SqlConnection connection = new SqlConnection(_db.ConnectionString()))
+            {
+                await connection.OpenAsync();
+                cmd.Connection = connection;
+                cmd.CommandText = ssql;
+                cmd.Parameters.AddWithValue("@RefreshToken", RefreshToken);
+                da.SelectCommand = cmd;
+                da.Fill(ds);
+                dt = ds.Tables[0];
+            }
+
+            if (dt.Rows.Count == 0)
+            {
+                return null; // Invalid or expired refresh token
+            }
+
+            var userRow = dt.Rows[0];
+
+            // Generate a new access token and a new refresh token (token rotation)
+            var newAccessToken = GenerateJwtToken(userRow["PName"].ToString(), userRow["PName"].ToString(), userRow["Role"].ToString(), userRow["ID"].ToString(), isRefreshToken: false, userRow["approvertype"].ToString());
+            var newRefreshToken = GenerateJwtToken(userRow["PName"].ToString(), userRow["PName"].ToString(), userRow["Role"].ToString(), userRow["ID"].ToString(), isRefreshToken: true, userRow["approvertype"].ToString());
+
+            // Update the database with the new refresh token
+            await UpdateRefresh(userRow["ID"].ToString(), newRefreshToken);
+
+            // Return the new tokens
+            return new LoginResponceModel { RefreshToken = newRefreshToken, Token = newAccessToken, TokenExpired = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds() };
         }
 
         public void SetTokeninsideCookie(LoginResponceModel loginResponce, HttpContext context)

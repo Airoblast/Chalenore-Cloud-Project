@@ -21,5 +21,12 @@ namespace SMSWizardREST.Interfaces
         Task<byte[]> GenerateDealerApplicationsReportAsync(string monthEnd, string userId, string userRole);
         Task<byte[]> GenerateOutstandingDealsReportAsync(string startDateStr, string endDateStr);
         Task<byte[]> GenerateVettingDeptActionReportAsync(string startDateStr, string endDateStr);
+        Task<byte[]> GenerateSalesStatsByAreaCodeReportAsync(string monthEnd);
+        Task<byte[]> GenerateWeeklyCommunicationSalesOfficeReportAsync(string dateFrom, string dateTo, string userGroup);
+        Task<byte[]> GenerateMonthEndFullReportAsync(string monthEnd);
+        Task<byte[]> GenerateGoodsCategoryPerformanceReportAsync(string startDateStr, string endDateStr);
+        Task<byte[]> GenerateIncompleteInstallmentsReportAsync(string? startDateStr, string? endDateStr, string? crCtrlr);
+        Task<byte[]> GenerateTrackingManifestsReportAsync(string? startDateStr, string? endDateStr, string? crCtrlr);
+        Task<int> PopulateDealTotalValuesAsync();
     }
 }

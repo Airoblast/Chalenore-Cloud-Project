@@ -1,0 +1,443 @@
+@page "/Admin/ApplicationReasons"
+
+@using SharedModels.DTO
+@using SharedModels.Model
+@using RestSharp
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+
+@inject NavigationManager Navigation
+@inject IJSRuntime js
+@inject IConfiguration Configuration
+@inject ProtectedLocalStorage localStorage
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+</HeadContent>
+
+<title>Wizard - Application Reasons Management</title>
+
+<div class="reasons-management-container select-none min-h-screen bg-slate-50 py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between pb-6 mb-8 border-b-2 border-slate-200">
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 tracking-tight">Application Reasons Management</h1>
+                <p class="text-sm font-medium text-slate-500 mt-1">Configure, categorize, and order cancellation and decline reasons for applications.</p>
+            </div>
+            <div class="mt-4 md:mt-0">
+                <button type="button" @onclick="OpenAddModal"
+                        class="bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-wider py-3 px-6 rounded-xl transition-all duration-200 shadow-md cursor-pointer">
+                    <i class="material-icons text-base">add</i>
+                    <span>Add New Reason</span>
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-emerald-250 bg-emerald-50 text-emerald-800 flex items-center gap-3">
+                <i class="material-icons text-emerald-500">check_circle</i>
+                <span class="text-xs font-bold">@successMessage</span>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="mb-6 p-4 rounded-xl border border-rose-250 bg-rose-50 text-rose-800 flex items-center gap-3">
+                <i class="material-icons text-rose-500">error</i>
+                <span class="text-xs font-bold">@errorMessage</span>
+            </div>
+        }
+
+        <!-- Filter & Tab Controls -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            
+            <!-- Type Tabs -->
+            <div class="flex items-center bg-slate-100 p-1.5 rounded-xl border border-slate-200">
+                <button type="button" @onclick='() => SetActiveType("D")'
+                        class="px-5 py-2 text-xs font-bold rounded-lg transition-all @(activeType == "D" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")">
+                    Decline Reasons ('D')
+                </button>
+                <button type="button" @onclick='() => SetActiveType("C")'
+                        class="px-5 py-2 text-xs font-bold rounded-lg transition-all @(activeType == "C" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")">
+                    Cancel Reasons ('C')
+                </button>
+            </div>
+
+            <!-- Category Filter -->
+            <div class="flex items-center gap-3">
+                <label class="text-xs font-bold text-slate-500 uppercase tracking-wider">Category Filter:</label>
+                <select @bind="selectedCategoryFilter" class="p-2.5 bg-white text-slate-900 border border-slate-300 rounded-xl text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value="">All Categories</option>
+                    @foreach (var cat in availableCategories)
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        <!-- Table View -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            @if (isLoading)
+            {
+                <div class="p-12 text-center text-slate-400">
+                    <div class="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                    <span class="text-xs font-bold uppercase tracking-wider">Loading Reasons...</span>
+                </div>
+            }
+            else if (!FilteredReasons.Any())
+            {
+                <div class="p-12 text-center text-slate-400">
+                    <i class="material-icons text-4xl text-slate-300 mb-2">assignment_late</i>
+                    <p class="text-sm font-bold text-slate-600">No application reasons found.</p>
+                    <p class="text-xs text-slate-400 mt-1">Try changing your filters or add a new reason.</p>
+                </div>
+            }
+            else
+            {
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                <th class="py-4 px-6">ID</th>
+                                <th class="py-4 px-6">Order</th>
+                                <th class="py-4 px-6">Category</th>
+                                <th class="py-4 px-6">Reason Text</th>
+                                <th class="py-4 px-6 text-center">Requires Comments</th>
+                                <th class="py-4 px-6 text-center">Status</th>
+                                <th class="py-4 px-6 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-xs">
+                            @foreach (var reason in FilteredReasons)
+                            {
+                                <tr class="hover:bg-slate-50/70 transition-colors">
+                                    <td class="py-4 px-6 font-mono text-slate-400">#@reason.ReasonID</td>
+                                    <td class="py-4 px-6 font-bold text-slate-700">@reason.DisplayOrder</td>
+                                    <td class="py-4 px-6 font-semibold text-slate-800">
+                                        <span class="px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg text-[11px] font-bold border border-slate-200">
+                                            @(string.IsNullOrWhiteSpace(reason.Category) ? "General" : reason.Category)
+                                        </span>
+                                    </td>
+                                    <td class="py-4 px-6 font-bold text-slate-900">@reason.ReasonText</td>
+                                    <td class="py-4 px-6 text-center">
+                                        @if (reason.RequiresComments)
+                                        {
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">Yes</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-slate-400">No</span>
+                                        }
+                                    </td>
+                                    <td class="py-4 px-6 text-center">
+                                        <button type="button" @onclick="() => ToggleStatus(reason.ReasonID)"
+                                                class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors @(reason.IsActive ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-slate-200 text-slate-600 hover:bg-slate-300")">
+                                            @(reason.IsActive ? "Active" : "Inactive")
+                                        </button>
+                                    </td>
+                                    <td class="py-4 px-6 text-right space-x-2">
+                                        <button type="button" @onclick="() => OpenEditModal(reason)"
+                                                class="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                                            <i class="material-icons text-base">edit</i>
+                                        </button>
+                                        <button type="button" @onclick="() => ConfirmDelete(reason.ReasonID)"
+                                                class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                                            <i class="material-icons text-base">delete</i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<!-- Add / Edit Reason Modal -->
+@if (isModalOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center overflow-x-hidden overflow-y-auto outline-none focus:outline-none">
+        <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity" @onclick="CloseModal"></div>
+        <div class="relative w-full max-w-lg mx-auto my-6 z-50 p-4">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 flex flex-col w-full outline-none focus:outline-none p-6">
+                
+                <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+                    <h3 class="text-lg font-bold text-slate-800">
+                        @(editingReason.ReasonID > 0 ? "Edit Application Reason" : "Add New Application Reason")
+                    </h3>
+                    <button type="button" @onclick="CloseModal" class="text-slate-400 hover:text-slate-600">
+                        <i class="material-icons">close</i>
+                    </button>
+                </div>
+
+                <div class="space-y-4">
+                    
+                    <!-- Reason Type -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Reason Type</label>
+                        <select @bind="editingReason.ReasonType" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="D">Decline Reason ('D')</option>
+                            <option value="C">Cancel Reason ('C')</option>
+                        </select>
+                    </div>
+
+                    <!-- Category -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Category</label>
+                        <input type="text" @bind="editingReason.Category" placeholder="e.g. Affordability, Employment, Credit Concerns"
+                               class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500" />
+                        <div class="mt-1 flex flex-wrap gap-1">
+                            @foreach (var presetCat in presetCategories)
+                            {
+                                <button type="button" @onclick="() => editingReason.Category = presetCat"
+                                        class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded text-[10px] font-semibold transition-colors">
+                                    + @presetCat
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Reason Text -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Reason Text</label>
+                        <input type="text" @bind="editingReason.ReasonText" placeholder="Enter reason description..."
+                               class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+
+                    <!-- Display Order -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Display Order</label>
+                        <input type="number" @bind="editingReason.DisplayOrder"
+                               class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+
+                    <!-- Checkboxes -->
+                    <div class="flex items-center gap-6 pt-2">
+                        <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
+                            <input type="checkbox" @bind="editingReason.RequiresComments" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
+                            <span>Requires Comments</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
+                            <input type="checkbox" @bind="editingReason.IsActive" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
+                            <span>Is Active</span>
+                        </label>
+                    </div>
+
+                </div>
+
+                <div class="mt-6 flex gap-3 pt-4 border-t border-slate-100">
+                    <button type="button" @onclick="CloseModal" class="flex-1 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors">Cancel</button>
+                    <button type="button" @onclick="SaveReason" disabled="@isSaving" class="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-colors disabled:opacity-50">
+                        @(isSaving ? "Saving..." : "Save Reason")
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<dto_ApplicationReason> allReasons = new List<dto_ApplicationReason>();
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private string activeType = "D"; // Default to Decline
+    private string selectedCategoryFilter = "";
+    private string successMessage = "";
+    private string errorMessage = "";
+
+    private bool isModalOpen = false;
+    private dto_ApplicationReason editingReason = new dto_ApplicationReason();
+
+    private readonly List<string> presetCategories = new List<string>
+    {
+        "Affordability",
+        "Employment",
+        "Credit Concerns",
+        "Information & Documents",
+        "Fraud & Compliance",
+        "Internal / Policy"
+    };
+
+    private IEnumerable<string> availableCategories => allReasons
+        .Where(r => r.ReasonType == activeType && !string.IsNullOrWhiteSpace(r.Category))
+        .Select(r => r.Category!)
+        .Distinct()
+        .OrderBy(c => c);
+
+    private IEnumerable<dto_ApplicationReason> FilteredReasons => allReasons
+        .Where(r => r.ReasonType == activeType && (string.IsNullOrEmpty(selectedCategoryFilter) || r.Category == selectedCategoryFilter))
+        .OrderBy(r => r.Category)
+        .ThenBy(r => r.DisplayOrder)
+        .ThenBy(r => r.ReasonText);
+
+    private RestClient GetClient()
+    {
+        var baseUrl = Configuration["SiteConfiguration:HeroHubServerUrl"] ?? Configuration["SiteConfiguration:WizardServerUrl"];
+        return new RestClient(baseUrl);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadReasons();
+    }
+
+    private async Task LoadReasons()
+    {
+        isLoading = true;
+        errorMessage = "";
+        try
+        {
+            var client = GetClient();
+            var request = new RestRequest("/GetAllApplicationReasons", Method.Get);
+            var response = await client.ExecuteAsync<ServiceResponse<List<dto_ApplicationReason>>>(request);
+            if (response.IsSuccessful && response.Data?.Success == true && response.Data?.Data != null)
+            {
+                allReasons = response.Data.Data;
+            }
+            else
+            {
+                errorMessage = response.Data?.Message ?? "Failed to load application reasons.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading reasons: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SetActiveType(string type)
+    {
+        activeType = type;
+        selectedCategoryFilter = "";
+    }
+
+    private void OpenAddModal()
+    {
+        editingReason = new dto_ApplicationReason
+        {
+            ReasonType = activeType,
+            Category = "Affordability",
+            DisplayOrder = FilteredReasons.Any() ? FilteredReasons.Max(r => r.DisplayOrder) + 1 : 1,
+            IsActive = true,
+            RequiresComments = false
+        };
+        isModalOpen = true;
+    }
+
+    private void OpenEditModal(dto_ApplicationReason reason)
+    {
+        editingReason = new dto_ApplicationReason
+        {
+            ReasonID = reason.ReasonID,
+            ReasonType = reason.ReasonType,
+            Category = reason.Category,
+            ReasonText = reason.ReasonText,
+            RequiresComments = reason.RequiresComments,
+            DisplayOrder = reason.DisplayOrder,
+            IsActive = reason.IsActive
+        };
+        isModalOpen = true;
+    }
+
+    private void CloseModal()
+    {
+        isModalOpen = false;
+    }
+
+    private async Task SaveReason()
+    {
+        if (string.IsNullOrWhiteSpace(editingReason.ReasonText))
+        {
+            errorMessage = "Reason text is required.";
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = "";
+        successMessage = "";
+        try
+        {
+            var client = GetClient();
+            var request = new RestRequest("/SaveApplicationReason", Method.Post);
+            request.AddJsonBody(editingReason);
+
+            var response = await client.ExecuteAsync<ServiceResponse<bool>>(request);
+            if (response.IsSuccessful && response.Data?.Success == true)
+            {
+                successMessage = response.Data.Message;
+                isModalOpen = false;
+                await LoadReasons();
+            }
+            else
+            {
+                errorMessage = response.Data?.Message ?? "Failed to save application reason.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving reason: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ToggleStatus(int reasonId)
+    {
+        try
+        {
+            var client = GetClient();
+            var request = new RestRequest($"/ToggleApplicationReasonStatus/{reasonId}", Method.Post);
+            var response = await client.ExecuteAsync<ServiceResponse<bool>>(request);
+            if (response.IsSuccessful && response.Data?.Success == true)
+            {
+                await LoadReasons();
+            }
+        }
+        catch { }
+    }
+
+    private async Task ConfirmDelete(int reasonId)
+    {
+        bool confirmed = await js.InvokeAsync<bool>("confirm", "Are you sure you want to delete this application reason?");
+        if (confirmed)
+        {
+            try
+            {
+                var client = GetClient();
+                var request = new RestRequest($"/DeleteApplicationReason/{reasonId}", Method.Delete);
+                var response = await client.ExecuteAsync<ServiceResponse<bool>>(request);
+                if (response.IsSuccessful && response.Data?.Success == true)
+                {
+                    successMessage = "Reason deleted successfully.";
+                    await LoadReasons();
+                }
+                else
+                {
+                    errorMessage = response.Data?.Message ?? "Failed to delete reason.";
+                }
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error deleting reason: {ex.Message}";
+            }
+        }
+    }
+}

@@ -210,13 +210,13 @@ namespace HeroHubRest.Controllers.Applications
             return Ok(success);
         }
 
-        [Route("OverrideFileError/{fileId}")]
-        [HttpPost]
-        public async Task<IActionResult> OverrideFileError(long fileId)
-        {
-            var response = await _applicationsService.OverrideFileErrorAsync(fileId);
-            return Ok(response);
-        }
+         [Route("OverrideFileError/{fileId}")]
+         [HttpPost]
+         public async Task<IActionResult> OverrideFileError(long fileId, string? userId = null)
+         {
+             var response = await _applicationsService.OverrideFileErrorAsync(fileId, userId);
+             return Ok(response);
+         }
 
         [Route("DeleteFile/{fileId}")]
         [HttpDelete] // Or [HttpPost] if you prefer
@@ -752,6 +752,15 @@ namespace HeroHubRest.Controllers.Applications
             return Ok(result);
         }
 
+        [Route("/DeclineOvercommitted")]
+        [HttpPost]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ServiceResponse<DeclineOvercommittedResultDto>))]
+        public async Task<IActionResult> DeclineOvercommitted()
+        {
+            var result = await _applicationsService.DeclineOvercommittedApplicationsAsync();
+            return Ok(result);
+        }
+
         [Route("/GetCreditScore")]
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<ApplicationGridDto>))]
@@ -872,14 +881,14 @@ namespace HeroHubRest.Controllers.Applications
         [HttpPost]
         [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> CancelApplication(int applicationId, string reason, string? userId = null)
+        public async Task<IActionResult> CancelApplication(int applicationId, string reason, string? category = null, string? userId = null)
         {
             if (applicationId <= 0)
             {
                 return BadRequest(new ServiceResponse<bool> { Success = false, Message = "Invalid Application ID." });
             }
 
-            var response = await _applicationsService.CancelApplicationAsync(applicationId, reason, userId);
+            var response = await _applicationsService.CancelApplicationAsync(applicationId, reason, category, userId);
 
             if (!response.Success)
             {
@@ -893,21 +902,65 @@ namespace HeroHubRest.Controllers.Applications
         [HttpPost]
         [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status400BadRequest)]
-        public async Task<IActionResult> DeclineApplication(int applicationId, string reason, string? userId = null, string? declineBy = null) // Added userId
+        public async Task<IActionResult> DeclineApplication(int applicationId, string reason, string? category = null, string? secondaryReason = null, string? userId = null, string? declineBy = null)
         {
             if (applicationId <= 0)
             {
                 return BadRequest(new ServiceResponse<bool> { Success = false, Message = "Invalid Application ID." });
             }
 
-            // Pass the userId and declineBy to the service
-            var response = await _applicationsService.DeclineApplicationAsync(applicationId, reason, userId, declineBy);
+            var response = await _applicationsService.DeclineApplicationAsync(applicationId, reason, category, secondaryReason, userId, declineBy);
 
             if (!response.Success)
             {
                 return BadRequest(response);
             }
 
+            return Ok(response);
+        }
+
+        [Route("/GetApplicationReasons")]
+        [HttpGet]
+        [ProducesResponseType(typeof(ServiceResponse<List<dto_ApplicationReason>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetApplicationReasons([FromQuery] string? type = null)
+        {
+            var response = await _applicationsService.GetApplicationReasonsAsync(type);
+            return Ok(response);
+        }
+
+        [Route("/GetAllApplicationReasons")]
+        [HttpGet]
+        [ProducesResponseType(typeof(ServiceResponse<List<dto_ApplicationReason>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetAllApplicationReasons()
+        {
+            var response = await _applicationsService.GetAllApplicationReasonsAsync();
+            return Ok(response);
+        }
+
+        [Route("/SaveApplicationReason")]
+        [HttpPost]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> SaveApplicationReason([FromBody] dto_ApplicationReason reason)
+        {
+            var response = await _applicationsService.SaveApplicationReasonAsync(reason);
+            return Ok(response);
+        }
+
+        [Route("/ToggleApplicationReasonStatus/{id:int}")]
+        [HttpPost]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> ToggleApplicationReasonStatus(int id)
+        {
+            var response = await _applicationsService.ToggleApplicationReasonStatusAsync(id);
+            return Ok(response);
+        }
+
+        [Route("/DeleteApplicationReason/{id:int}")]
+        [HttpDelete]
+        [ProducesResponseType(typeof(ServiceResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> DeleteApplicationReason(int id)
+        {
+            var response = await _applicationsService.DeleteApplicationReasonAsync(id);
             return Ok(response);
         }
 
@@ -1029,6 +1082,19 @@ namespace HeroHubRest.Controllers.Applications
             }
 
             var response = await _applicationsService.ReinstateApplicationAsync(applicationId, additionalIncome, notes, userId);
+            return Ok(response);
+        }
+
+        [Route("/AutomateReinstateApplication")]
+        [HttpPost]
+        public async Task<IActionResult> AutomateReinstateApplication(int applicationId, decimal additionalIncome, string notes, string? userId = null)
+        {
+            if (applicationId <= 0)
+            {
+                return BadRequest(new ServiceResponse<bool> { Success = false, Message = "Invalid Application ID." });
+            }
+
+            var response = await _applicationsService.AutomateReinstateApplicationAsync(applicationId, additionalIncome, notes, userId);
             return Ok(response);
         }
 

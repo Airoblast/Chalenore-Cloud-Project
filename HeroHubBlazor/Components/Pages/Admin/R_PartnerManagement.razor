@@ -1,0 +1,1213 @@
+@page "/Admin/PartnerManagement"
+
+@using System.ComponentModel.DataAnnotations
+@using RestSharp
+@using Newtonsoft.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SharedModels.DTO
+@using SharedModels.DTO.Partners
+@using SharedModels.DTO.GoodsCategories
+@using HeroHubBlazor.Components.Scripts
+
+@inject NavigationManager NavigationManager
+@inject IJSRuntime js
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject RestClient _restClient
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        .premium-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .premium-card:hover {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
+            border-color: rgba(147, 197, 253, 0.5);
+        }
+        .active-item {
+            border-left: 4px solid #3b82f6;
+            background: rgba(239, 246, 255, 0.5);
+        }
+    </style>
+</HeadContent>
+
+<title>Hero Hub - Partner Network Management</title>
+
+<div class="min-h-screen bg-slate-50/50 p-6 font-['Montserrat']">
+    <div class="max-w-7xl mx-auto">
+        <!-- Top Title Header -->
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-8 pb-5 border-b border-slate-200">
+            <div>
+                <h1 class="text-3xl font-black text-slate-800 tracking-tight">Partner Network Management</h1>
+                <p class="text-slate-500 mt-1">Onboard partner organisations, configure branches, and assign sales representatives.</p>
+            </div>
+            <div class="mt-4 md:mt-0 flex gap-3">
+                <button @onclick="ShowCreateOrgModal" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-500/20 transition-all flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    New Organisation
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(statusMessage))
+        {
+            <div class="p-4 mb-6 rounded-xl border @(statusIsSuccess ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-rose-50 border-rose-200 text-rose-800") flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <span class="font-semibold text-sm">@statusMessage</span>
+                </div>
+                <button @onclick="() => statusMessage = null" class="text-slate-400 hover:text-slate-600">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+        }
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Left Panel: Organisation Directory -->
+            <div class="col-span-1 flex flex-col gap-4">
+                <div class="premium-card rounded-2xl p-5 bg-white">
+                    <h3 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                        Organisation Directory
+                    </h3>
+                    <div class="relative mb-4">
+                        <input type="text" @bind-value="searchTerm" @bind-value:event="oninput" placeholder="Search organisations..." class="w-full pl-10 pr-4 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                        <svg class="w-5 h-5 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    </div>
+
+                    @if (isLoadingOrgs)
+                    {
+                        <div class="flex flex-col gap-3 py-6 justify-center items-center text-slate-400">
+                            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                            <span class="text-xs font-semibold mt-1">Loading Directory...</span>
+                        </div>
+                    }
+                    else if (!FilteredOrganisations.Any())
+                    {
+                        <div class="text-center py-10 text-slate-400">
+                            <svg class="w-12 h-12 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            <span class="text-sm font-bold">No organisations found</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="flex flex-col gap-2 max-h-[500px] overflow-y-auto">
+                            @foreach (var org in FilteredOrganisations)
+                            {
+                                <div @onclick="() => SelectOrganisation(org)" class="p-3.5 rounded-xl cursor-pointer transition-all border border-slate-100 hover:border-blue-200 flex items-center justify-between @(selectedOrg?.OrganisationID == org.OrganisationID ? "active-item" : "bg-white")">
+                                    <div class="flex flex-col">
+                                        <span class="font-bold text-slate-800 text-sm">@org.OrgName</span>
+                                        <span class="text-xs text-slate-400 mt-0.5">Type: @(org.TypeName ?? "Standard")</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        @if (org.SendNotifications)
+                                        {
+                                            <span class="px-2 py-0.5 text-[9px] font-bold rounded-full bg-blue-50 text-blue-700 border border-blue-200" title="Partner Notifications Enabled">
+                                                SMS Active
+                                            </span>
+                                        }
+                                        <span class="px-2 py-0.5 text-[10px] font-bold rounded-full @(org.IsActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-100 text-slate-500")">
+                                            @(org.IsActive ? "Active" : "Inactive")
+                                        </span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Right Panel: Selected Organisation Overview -->
+            <div class="col-span-1 lg:col-span-2 flex flex-col gap-6">
+                @if (selectedOrg == null)
+                {
+                    <div class="premium-card rounded-2xl bg-white p-12 text-center text-slate-400 flex flex-col items-center justify-center min-h-[400px]">
+                        <svg class="w-16 h-16 text-slate-200 mb-4 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        <h4 class="text-lg font-bold text-slate-700">No Organisation Selected</h4>
+                        <p class="text-sm text-slate-400 max-w-sm mt-1">Select an organisation from the directory on the left to view details, branches, and manage assignments.</p>
+                    </div>
+                }
+                else
+                {
+                    <!-- Overview Card -->
+                    <div class="premium-card rounded-2xl bg-white p-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-slate-100 mb-4">
+                            <div>
+                                <span class="text-xs font-bold text-blue-600 uppercase tracking-widest">Selected Organisation</span>
+                                <h2 class="text-2xl font-black text-slate-800">@selectedOrg.OrgName</h2>
+                            </div>
+                            <div class="mt-2 sm:mt-0 flex gap-2">
+                                <button @onclick="ShowEditOrgModal" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                    Edit Details
+                                </button>
+                                <button @onclick="@(() => NavigationManager.NavigateTo($"/Admin/Partner360?orgId={selectedOrg.OrganisationID}"))" class="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold rounded-lg text-xs transition-all flex items-center gap-1.5">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                                    Partner 360 View
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Tab Headers -->
+                        <div class="flex gap-2 border-b border-slate-100 overflow-x-auto">
+                            <button @onclick="() => activeTab = 0" class="px-4 py-2 text-xs font-bold transition-all border-b-2 whitespace-nowrap @(activeTab == 0 ? "border-blue-500 text-blue-600" : "border-transparent text-slate-400 hover:text-slate-600")">
+                                Branches (@branchesList.Count)
+                            </button>
+                            <button @onclick="() => activeTab = 1" class="px-4 py-2 text-xs font-bold transition-all border-b-2 whitespace-nowrap @(activeTab == 1 ? "border-blue-500 text-blue-600" : "border-transparent text-slate-400 hover:text-slate-600")">
+                                Rep Assignments
+                            </button>
+                            <button @onclick="() => activeTab = 2" class="px-4 py-2 text-xs font-bold transition-all border-b-2 whitespace-nowrap @(activeTab == 2 ? "border-blue-500 text-blue-600" : "border-transparent text-slate-400 hover:text-slate-600")">
+                                Consultants (@ActualConsultantsCount)
+                            </button>
+                            <button @onclick="() => activeTab = 3" class="px-4 py-2 text-xs font-bold transition-all border-b-2 whitespace-nowrap @(activeTab == 3 ? "border-blue-500 text-blue-600" : "border-transparent text-slate-400 hover:text-slate-600")">
+                                Company & Banking Details
+                            </button>
+                        </div>
+
+                        <!-- Tab Content -->
+                        <div class="py-5">
+                            @if (activeTab == 0)
+                            {
+                                <!-- Branches Tab -->
+                                <div class="flex items-center justify-between mb-4">
+                                    <h4 class="text-sm font-bold text-slate-700 uppercase tracking-wider">Branches</h4>
+                                    <button @onclick="ShowCreateBranchModal" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs transition-all flex items-center gap-1">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                        Add Branch
+                                    </button>
+                                </div>
+
+                                @if (isLoadingBranches)
+                                {
+                                    <div class="flex justify-center items-center py-10">
+                                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
+                                    </div>
+                                }
+                                else if (!branchesList.Any())
+                                {
+                                    <div class="text-center py-10 text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                                        <span class="text-xs font-semibold">No branches configured for this organisation</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        @foreach (var branch in branchesList)
+                                        {
+                                            <div class="p-4 rounded-xl border border-slate-150 bg-white flex flex-col justify-between hover:shadow-md transition-all">
+                                                <div>
+                                                    <div class="flex items-center justify-between mb-2">
+                                                        <span class="font-bold text-slate-800 text-sm">@branch.BranchName</span>
+                                                        <span class="px-2 py-0.5 text-[9px] font-bold rounded-full @(branch.IsActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")">
+                                                            @(branch.IsActive ? "Active" : "Inactive")
+                                                        </span>
+                                                    </div>
+                                                    <p class="text-xs text-slate-400">Branch ID: <span class="font-semibold text-slate-700">@branch.BranchID</span></p>
+                                                    
+                                                    <!-- Rep Assignment Sub-block -->
+                                                    <div class="mt-3 p-2 bg-slate-50 rounded-lg border border-slate-100 flex items-center justify-between">
+                                                        <div class="flex flex-col">
+                                                            <span class="text-[9px] font-bold text-slate-400 uppercase">Assigned Sales Rep</span>
+                                                            <span class="text-xs font-semibold text-slate-700 mt-0.5">
+                                                                @(activeAssignments.ContainsKey(branch.BranchID) ? activeAssignments[branch.BranchID].SalesRepName : "Unassigned")
+                                                            </span>
+                                                        </div>
+                                                        <button @onclick="() => ShowAssignRepModal(branch)" class="px-2 py-1 bg-white hover:bg-slate-100 text-slate-600 hover:text-blue-600 border border-slate-200 rounded text-[10px] font-bold transition-all">
+                                                            Assign
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div class="flex justify-end gap-2 mt-4 pt-3 border-t border-slate-100">
+                                                    <button @onclick="() => ConfirmDeleteBranch(branch)" class="px-2 py-1 text-red-500 hover:text-red-700 font-semibold text-[10px] transition-all flex items-center gap-1">
+                                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                        Delete
+                                                    </button>
+                                                    <button @onclick="() => ShowEditBranchModal(branch)" class="px-2 py-1 text-slate-500 hover:text-blue-600 font-semibold text-[10px] transition-all">
+                                                        Edit Branch
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            }
+                            else if (activeTab == 1)
+                            {
+                                <!-- Rep Assignments Tab -->
+                                <h4 class="text-sm font-bold text-slate-700 uppercase tracking-wider mb-4">Representative History</h4>
+                                @if (isLoadingBranches)
+                                {
+                                    <div class="flex justify-center items-center py-10">
+                                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-left text-xs border-collapse">
+                                            <thead>
+                                                <tr class="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold">
+                                                    <th class="p-3">Branch</th>
+                                                    <th class="p-3">Sales Rep</th>
+                                                    <th class="p-3">Area Code</th>
+                                                    <th class="p-3">Assigned Date</th>
+                                                    <th class="p-3">Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var b in branchesList)
+                                                {
+                                                    var hasAssign = activeAssignments.ContainsKey(b.BranchID);
+                                                    <tr class="border-b border-slate-100 hover:bg-slate-50/50">
+                                                        <td class="p-3 font-semibold text-slate-700">@b.BranchName</td>
+                                                        <td class="p-3">@(hasAssign ? activeAssignments[b.BranchID].SalesRepName : "Unassigned")</td>
+                                                        <td class="p-3">@(hasAssign ? activeAssignments[b.BranchID].SalesAreaID : "-")</td>
+                                                        <td class="p-3">@(hasAssign ? activeAssignments[b.BranchID].EffectiveFrom.ToString("yyyy-MM-dd HH:mm") : "-")</td>
+                                                        <td class="p-3">
+                                                            <span class="px-2 py-0.5 text-[9px] font-bold rounded-full @(hasAssign ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-400")">
+                                                                @(hasAssign ? "Active" : "None")
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            }
+                            else if (activeTab == 2)
+                            {
+                                <!-- Consultants & Users Tab -->
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                                    <h4 class="text-sm font-bold text-slate-700 uppercase tracking-wider">
+                                        Organisation Users & Consultants
+                                    </h4>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs text-slate-400 font-medium">Filter View:</span>
+                                        <select @bind="selectedUserRoleFilter" class="px-2.5 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg outline-none focus:border-blue-500 transition-all shadow-sm">
+                                            <option value="Consultants">Consultants Only (@ActualConsultantsCount)</option>
+                                            <option value="Dealers">Dealers / Branch Users</option>
+                                            <option value="Admins">Main Partner Admins</option>
+                                            <option value="All">All Linked Accounts (@consultantsList.Count)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                @if (isLoadingConsultants)
+                                {
+                                    <div class="flex justify-center items-center py-10">
+                                        <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
+                                    </div>
+                                }
+                                else if (!FilteredOrganisationUsers.Any())
+                                {
+                                    <div class="text-center py-10 text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                                        <span class="text-xs font-semibold block mb-1">No users match the selected filter criteria.</span>
+                                        <span class="text-[11px] text-slate-400">Select 'All Linked Accounts' in the dropdown above to view all organisation users.</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-left text-xs border-collapse">
+                                            <thead>
+                                                <tr class="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold">
+                                                    <th class="p-3">Name</th>
+                                                    <th class="p-3">Role</th>
+                                                    <th class="p-3">User ID</th>
+                                                    <th class="p-3">Branch</th>
+                                                    <th class="p-3">Email</th>
+                                                    <th class="p-3">Cell</th>
+                                                    <th class="p-3">Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var c in FilteredOrganisationUsers)
+                                                {
+                                                    <tr class="border-b border-slate-100 hover:bg-slate-50/50">
+                                                        <td class="p-3 font-semibold text-slate-700">@c.PName</td>
+                                                        <td class="p-3">
+                                                            <span class="px-2 py-0.5 text-[9px] font-bold rounded-full @GetUserRoleBadgeClass(c)">
+                                                                @GetUserRoleDisplay(c)
+                                                            </span>
+                                                        </td>
+                                                        <td class="p-3 font-mono">@c.UserID</td>
+                                                        <td class="p-3 font-medium text-slate-600">
+                                                            @{
+                                                                string bName = "Main Organisation";
+                                                                if (!string.IsNullOrEmpty(c.PartnerBranchID) && int.TryParse(c.PartnerBranchID, out int bId))
+                                                                {
+                                                                    bName = branchesList.FirstOrDefault(x => x.BranchID == bId)?.BranchName ?? $"Branch #{bId}";
+                                                                }
+                                                            }
+                                                            @bName
+                                                        </td>
+                                                        <td class="p-3">@c.Email</td>
+                                                        <td class="p-3">@c.CellNo</td>
+                                                        <td class="p-3">
+                                                            <button @onclick="@(() => NavigationManager.NavigateTo($"/Admin/EditUser/{c.UserID.Trim()}"))" class="text-blue-600 hover:text-blue-800 font-bold text-[10px] transition-all">
+                                                                Edit User
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            }
+                            else if (activeTab == 3)
+                            {
+                                <!-- Company & Banking Details Tab -->
+                                <div class="flex items-center justify-between mb-4">
+                                    <h4 class="text-sm font-bold text-slate-700 uppercase tracking-wider">Company & Banking Profile</h4>
+                                    <button @onclick="ShowEditOrgModal" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-xs transition-all flex items-center gap-1">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                        Edit Details
+                                    </button>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <!-- Card 1: Company & Tax -->
+                                    <div class="p-4 rounded-xl border border-slate-150 bg-white">
+                                        <h5 class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                                            Registration & Tax Information
+                                        </h5>
+                                        <div class="space-y-2.5 text-xs">
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">Registration No:</span>
+                                                <span class="font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.RegistrationNumber) ? "-" : selectedOrg.RegistrationNumber)</span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">VAT Number:</span>
+                                                <span class="font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.VATNumber) ? "-" : selectedOrg.VATNumber)</span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">Industry:</span>
+                                                <span class="font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.Industry) ? "-" : selectedOrg.Industry)</span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">Agreement Status:</span>
+                                                <span class="font-bold px-2 py-0.5 rounded text-[10px] @(selectedOrg.AgreementStatus == "Signed" ? "bg-emerald-50 text-emerald-700" : selectedOrg.AgreementStatus == "Suspended" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700")">
+                                                    @(selectedOrg.AgreementStatus ?? "Pending")
+                                                </span>
+                                            </div>
+                                            <div class="flex justify-between">
+                                                <span class="text-slate-400 font-medium">Date Onboarded:</span>
+                                                <span class="font-semibold text-slate-800">@selectedOrg.DateOnboarded.ToString("yyyy-MM-dd")</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Card 2: Banking Details -->
+                                    <div class="p-4 rounded-xl border border-slate-150 bg-white">
+                                        <h5 class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a1 1 0 11-2 0 1 1 0 012 0z"></path></svg>
+                                            Banking & Payout Details
+                                        </h5>
+                                        <div class="space-y-2.5 text-xs">
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">Bank Name:</span>
+                                                <span class="font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.BankName) ? "-" : selectedOrg.BankName)</span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">Account Number:</span>
+                                                <span class="font-mono font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.BankAccNo) ? "-" : selectedOrg.BankAccNo)</span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">Account Holder:</span>
+                                                <span class="font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.AccountName) ? "-" : selectedOrg.AccountName)</span>
+                                            </div>
+                                            <div class="flex justify-between border-b border-slate-100 pb-1.5">
+                                                <span class="text-slate-400 font-medium">Branch Code:</span>
+                                                <span class="font-mono font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.BranchCode) ? "-" : selectedOrg.BranchCode)</span>
+                                            </div>
+                                            <div class="flex justify-between">
+                                                <span class="text-slate-400 font-medium">Payment Arrangement:</span>
+                                                <span class="font-semibold text-slate-800">@(string.IsNullOrEmpty(selectedOrg.PaymentArrangement) ? "-" : selectedOrg.PaymentArrangement)</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @if (!string.IsNullOrEmpty(selectedOrg.Notes))
+                                {
+                                    <div class="mt-4 p-4 rounded-xl border border-slate-150 bg-slate-50">
+                                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Internal Notes</span>
+                                        <p class="text-xs text-slate-700 mt-1 whitespace-pre-wrap">@selectedOrg.Notes</p>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MODALS -->
+<!-- ========================================================================= -->
+
+<!-- Create/Edit Organisation Modal -->
+@if (showOrgModal)
+{
+    <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 font-['Montserrat'] overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-2xl w-full p-6 animate-in fade-in zoom-in duration-200 my-8 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800">@(editingOrg == null ? "Create Partner Organisation" : "Edit Organisation Details")</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">Manage partner profile, tax registration, and banking details.</p>
+                </div>
+                <button type="button" @onclick="() => showOrgModal = false" class="text-slate-400 hover:text-slate-600">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+
+            <EditForm Model="@orgForm" OnValidSubmit="SaveOrganisation">
+                <DataAnnotationsValidator />
+                
+                <!-- Section 1: General & Tax Info -->
+                <div class="mb-6">
+                    <h4 class="text-xs font-bold text-blue-600 uppercase tracking-wider mb-3">1. General & Tax Information</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Organisation Name <span class="text-rose-500">*</span></label>
+                            <input type="text" @bind-value="orgForm.OrgName" placeholder="e.g. TutiBuzz" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                            <ValidationMessage For="@(() => orgForm.OrgName)" class="text-rose-500 text-xs mt-1" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Partner Type</label>
+                            <select @bind="orgForm.TypeID" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all">
+                                @if (partnerTypesList != null && partnerTypesList.Any())
+                                {
+                                    @foreach (var pType in partnerTypesList)
+                                    {
+                                        <option value="@pType.TypeID">@pType.TypeName</option>
+                                    }
+                                }
+                                else
+                                {
+                                    <option value="1">Dealer</option>
+                                    <option value="2">Employer</option>
+                                    <option value="3">HR Partner</option>
+                                    <option value="4">Hero</option>
+                                    <option value="5">Broker</option>
+                                    <option value="6">Referral Partner</option>
+                                    <option value="7">Partner</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Registration Number</label>
+                            <input type="text" @bind-value="orgForm.RegistrationNumber" placeholder="e.g. 2021/123456/07" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">VAT Number</label>
+                            <input type="text" @bind-value="orgForm.VATNumber" placeholder="e.g. 4123456789" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Industry</label>
+                            <input type="text" @bind-value="orgForm.Industry" placeholder="e.g. Hardware / Retail" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Agreement Status</label>
+                            <select @bind="orgForm.AgreementStatus" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all">
+                                <option value="Pending">Pending</option>
+                                <option value="Signed">Signed</option>
+                                <option value="Suspended">Suspended</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Banking & Payout Details -->
+                <div class="mb-6 pt-4 border-t border-slate-100">
+                    <h4 class="text-xs font-bold text-emerald-600 uppercase tracking-wider mb-3">2. Banking & Payout Details</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Bank Name</label>
+                            <input type="text" @bind-value="orgForm.BankName" placeholder="e.g. FNB / Standard Bank" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Account Number</label>
+                            <input type="text" @bind-value="orgForm.BankAccNo" placeholder="Enter bank account number..." class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all font-mono" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Account Holder Name</label>
+                            <input type="text" @bind-value="orgForm.AccountName" placeholder="e.g. TutiBuzz (Pty) Ltd" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Branch Code</label>
+                            <input type="text" @bind-value="orgForm.BranchCode" placeholder="e.g. 250655" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all font-mono" />
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Payment Arrangement</label>
+                            <input type="text" @bind-value="orgForm.PaymentArrangement" placeholder="e.g. Monthly EFT on 15th / Direct Settlement" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Goods Category & Notes -->
+                <div class="mb-6 pt-4 border-t border-slate-100">
+                    <h4 class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-3">3. Category & System Settings</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Interest Rate / Goods Category</label>
+                            <select @bind="orgForm.GoodsCategoryID" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all">
+                                <option value="">-- Default Category (From System) --</option>
+                                @if (goodsCategoriesList != null)
+                                {
+                                    @foreach (var cat in goodsCategoriesList)
+                                    {
+                                        <option value="@cat.CategoryID">@cat.CategoryName (@cat.ProfileName)</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+
+                        <div class="flex flex-col gap-2 p-3 bg-slate-50 border border-slate-100 rounded-xl md:col-span-2">
+                            <div class="flex items-center gap-2">
+                                <input type="checkbox" @bind="orgForm.IsActive" id="orgActive" class="h-4 w-4 text-blue-600 rounded cursor-pointer" />
+                                <label for="orgActive" class="text-xs font-bold text-slate-700 cursor-pointer">Mark Organisation as Active</label>
+                            </div>
+                            <div class="flex items-center gap-2 pt-2 border-t border-slate-200/60">
+                                <input type="checkbox" @bind="orgForm.SendNotifications" id="orgSendNotifications" class="h-4 w-4 text-blue-600 rounded cursor-pointer" />
+                                <label for="orgSendNotifications" class="text-xs font-bold text-slate-700 cursor-pointer">Activate Partner Notifications (Automated signing link SMS/WhatsApp to consultants & dealers)</label>
+                            </div>
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Internal Notes</label>
+                            <textarea @bind="orgForm.Notes" rows="3" placeholder="Enter optional partner notes or special agreement terms..." class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-xs font-medium transition-all"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                    <button type="button" @onclick="() => showOrgModal = false" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all">Cancel</button>
+                    <button type="submit" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-blue-500/10">Save Organisation</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<!-- Create/Edit Branch Modal -->
+@if (showBranchModal)
+{
+    <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 font-['Montserrat']">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 animate-in fade-in zoom-in duration-200">
+            <h3 class="text-lg font-bold text-slate-800 mb-4">@(editingBranch == null ? "Add Store Branch" : "Edit Branch Details")</h3>
+            <EditForm Model="@branchForm" OnValidSubmit="SaveBranch">
+                <DataAnnotationsValidator />
+
+                <div class="mb-4">
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Branch Name</label>
+                    <input type="text" @bind-value="branchForm.BranchName" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+                    <ValidationMessage For="@(() => branchForm.BranchName)" class="text-rose-500 text-xs mt-1" />
+                </div>
+
+                <div class="mb-4">
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Branch Override Goods Category</label>
+                    <select @bind="branchForm.GoodsCategoryID" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all">
+                        <option value="">-- Inherit from Partner Organisation --</option>
+                        @if (goodsCategoriesList != null)
+                        {
+                            @foreach (var cat in goodsCategoriesList)
+                            {
+                                <option value="@cat.CategoryID">@cat.CategoryName (@cat.ProfileName)</option>
+                            }
+                        }
+                    </select>
+                </div>
+
+
+
+                <div class="mb-6 flex items-center gap-2">
+                    <input type="checkbox" @bind="branchForm.IsActive" id="branchActive" class="h-4 w-4 text-blue-600 rounded cursor-pointer" />
+                    <label for="branchActive" class="text-xs font-bold text-slate-700 cursor-pointer">Mark as Active</label>
+                </div>
+
+                <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                    <button type="button" @onclick="() => showBranchModal = false" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-blue-500/10">Save</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<!-- Assign Representative Modal -->
+@if (showAssignModal && selectedBranchForAssign != null)
+{
+    <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 font-['Montserrat']">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 animate-in fade-in zoom-in duration-200">
+            <h3 class="text-lg font-bold text-slate-800 mb-2">Assign Sales Rep</h3>
+            <p class="text-xs text-slate-400 mb-4">Select a Sales Representative for branch <span class="font-bold text-slate-700">@selectedBranchForAssign.BranchName</span>.</p>
+            
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Sales Representative</label>
+                <select @bind="selectedRepUserId" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all">
+                    <option value="">Select Representative...</option>
+                    @foreach (var rep in repsList)
+                    {
+                        <option value="@rep.UserID.Trim()">@rep.PName (@rep.UserID.Trim())</option>
+                    }
+                </select>
+            </div>
+
+            <div class="mb-6">
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Sales Area ID (Optional Override)</label>
+                <input type="text" @bind="targetSalesAreaId" placeholder="e.g. EC-01" class="w-full px-3 py-2 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-medium transition-all" />
+            </div>
+
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button type="button" @onclick="() => showAssignModal = false" class="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all">Cancel</button>
+                <button type="button" @onclick="SubmitRepAssignment" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-blue-500/10">Assign Rep</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<PartnerOrganisationDto> organisationsList = new();
+    private List<PartnerBranchDto> branchesList = new();
+    private List<dto_AllUsers> consultantsList = new();
+    private List<dto_AllUsers> repsList = new();
+    private Dictionary<int, PartnerBranchAssignmentDto> activeAssignments = new();
+
+    private PartnerOrganisationDto? selectedOrg;
+    private string searchTerm = string.Empty;
+    private int activeTab = 0;
+
+    private bool isLoadingOrgs = false;
+    private bool isLoadingBranches = false;
+    private bool isLoadingConsultants = false;
+
+    private string? statusMessage;
+    private bool statusIsSuccess = true;
+
+    // Modals visibility triggers
+    private bool showOrgModal = false;
+    private bool showBranchModal = false;
+    private bool showAssignModal = false;
+
+    // Modal Forms backing stores
+    private PartnerOrganisationDto orgForm = new();
+    private PartnerOrganisationDto? editingOrg;
+
+    private PartnerBranchDto branchForm = new();
+    private PartnerBranchDto? editingBranch;
+
+    private PartnerBranchDto? selectedBranchForAssign;
+    private string selectedRepUserId = string.Empty;
+    private string targetSalesAreaId = string.Empty;
+
+    private string selectedUserRoleFilter = "Consultants"; // "Consultants", "Dealers", "Admins", "All"
+
+    private int ActualConsultantsCount => consultantsList.Count(u => IsConsultant(u));
+
+    private bool IsConsultant(dto_AllUsers u)
+    {
+        if (u.Role == "Consultant" || u.AccountType == "Consultant") return true;
+        if (!string.IsNullOrEmpty(u.ConsultentID) && u.Role != "Dealer" && u.Role != "PartnerAdmin" && u.Role != "Admin") return true;
+        return false;
+    }
+
+    private bool IsDealer(dto_AllUsers u)
+    {
+        if (u.Role == "Dealer" || u.Role == "BranchAdmin" || u.AccountType == "Dealer") return true;
+        if (!string.IsNullOrEmpty(u.DealerID) && u.Role != "Consultant" && u.Role != "PartnerAdmin") return true;
+        return false;
+    }
+
+    private IEnumerable<dto_AllUsers> FilteredOrganisationUsers
+    {
+        get
+        {
+            return selectedUserRoleFilter switch
+            {
+                "Consultants" => consultantsList.Where(u => IsConsultant(u)),
+                "Dealers" => consultantsList.Where(u => IsDealer(u)),
+                "Admins" => consultantsList.Where(u => !IsConsultant(u) && !IsDealer(u)),
+                _ => consultantsList
+            };
+        }
+    }
+
+    private string GetUserRoleDisplay(dto_AllUsers u)
+    {
+        if (IsConsultant(u)) return "Consultant";
+        if (IsDealer(u)) return "Dealer / Store";
+        if (u.Role == "PartnerAdmin") return "Partner Admin";
+        if (u.Role == "Admin") return "System Admin";
+        return !string.IsNullOrEmpty(u.Role) ? u.Role : "User";
+    }
+
+    private string GetUserRoleBadgeClass(dto_AllUsers u)
+    {
+        if (IsConsultant(u)) return "bg-orange-50 text-orange-700 border border-orange-100";
+        if (IsDealer(u)) return "bg-purple-50 text-purple-700 border border-purple-100";
+        if (u.Role == "PartnerAdmin" || u.Role == "Admin") return "bg-indigo-50 text-indigo-700 border border-indigo-100";
+        return "bg-slate-50 text-slate-700 border border-slate-100";
+    }
+
+    private List<PartnerOrganisationDto> FilteredOrganisations => organisationsList
+        .Where(o => string.IsNullOrEmpty(searchTerm) || o.OrgName.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(o => o.OrgName)
+        .ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Verify roles: Admin / Support only
+            cls_Globals _cls = new cls_Globals();
+            string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+            if (role != "Admin" && role != "Support")
+            {
+                NavigationManager.NavigateTo("/", true);
+                return;
+            }
+
+            await LoadOrganisationsList();
+            await LoadRepsList();
+            await LoadPartnerTypes();
+            await LoadGoodsCategories();
+        }
+    }
+
+    private List<PartnerTypeDto> partnerTypesList = new();
+    private List<GoodsCategoryDto> goodsCategoriesList = new();
+
+    private async Task LoadGoodsCategories()
+    {
+        try
+        {
+            var req = await CreateAuthorizedRequest("GoodsCategory", Method.Get);
+            var res = await _restClient.ExecuteAsync<ServiceResponse<List<GoodsCategoryDto>>>(req);
+            if (res.IsSuccessful && res.Data != null && res.Data.Success && res.Data.Data != null)
+            {
+                goodsCategoriesList = res.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading goods categories: {ex.Message}");
+        }
+    }
+
+    private async Task LoadPartnerTypes()
+    {
+        try
+        {
+            var req = await CreateAuthorizedRequest("Partners/GetPartnerTypes", Method.Get);
+            var res = await _restClient.ExecuteAsync<ServiceResponse<List<PartnerTypeDto>>>(req);
+            if (res.IsSuccessful && res.Data != null && res.Data.Success && res.Data.Data != null)
+            {
+                partnerTypesList = res.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading partner types: {ex.Message}");
+        }
+    }
+
+    private async Task<RestRequest> CreateAuthorizedRequest(string resource, Method method)
+    {
+        var request = new RestRequest(resource, method);
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success && session.Value != null)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+        request.AddHeader("accept", "application/json");
+        return request;
+    }
+
+    private async Task LoadOrganisationsList()
+    {
+        isLoadingOrgs = true;
+        StateHasChanged();
+        try
+        {
+            var req = await CreateAuthorizedRequest("Partners/GetOrganisations", Method.Get);
+            var res = await _restClient.ExecuteAsync<ServiceResponse<List<PartnerOrganisationDto>>>(req);
+            if (res.IsSuccessful && res.Data != null && res.Data.Success)
+            {
+                organisationsList = res.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingOrgs = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadRepsList()
+    {
+        try
+        {
+            var req = await CreateAuthorizedRequest("GetUsersAsync", Method.Get);
+            var res = await _restClient.ExecuteAsync<List<dto_AllUsers>>(req);
+            if (res.IsSuccessful && res.Data != null)
+            {
+                repsList = res.Data.Where(u => u.AccountType == "Rep" && u.Active).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading reps: {ex.Message}");
+        }
+    }
+
+    private async Task SelectOrganisation(PartnerOrganisationDto org)
+    {
+        selectedOrg = org;
+        activeTab = 0;
+        branchesList.Clear();
+        activeAssignments.Clear();
+        consultantsList.Clear();
+        await LoadBranchesAndAssignments(org.OrganisationID);
+        await LoadConsultants(org.OrganisationID);
+    }
+
+    private async Task LoadBranchesAndAssignments(int orgId)
+    {
+        isLoadingBranches = true;
+        StateHasChanged();
+        try
+        {
+            var req = await CreateAuthorizedRequest($"Partners/GetBranchesByOrg/{orgId}", Method.Get);
+            var res = await _restClient.ExecuteAsync<ServiceResponse<List<PartnerBranchDto>>>(req);
+            if (res.IsSuccessful && res.Data != null && res.Data.Success)
+            {
+                branchesList = res.Data.Data;
+                
+                // Fetch active assignments for each branch
+                foreach (var b in branchesList)
+                {
+                    var assignReq = await CreateAuthorizedRequest($"Partners/GetBranchAssignments/{b.BranchID}", Method.Get);
+                    var assignRes = await _restClient.ExecuteAsync<ServiceResponse<List<PartnerBranchAssignmentDto>>>(assignReq);
+                    if (assignRes.IsSuccessful && assignRes.Data != null && assignRes.Data.Success && assignRes.Data.Data != null)
+                    {
+                        var active = assignRes.Data.Data.FirstOrDefault(a => a.IsActive);
+                        if (active != null)
+                        {
+                            activeAssignments[b.BranchID] = active;
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingBranches = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadConsultants(int orgId)
+    {
+        isLoadingConsultants = true;
+        StateHasChanged();
+        try
+        {
+            var req = await CreateAuthorizedRequest("GetUsersAsync", Method.Get);
+            var res = await _restClient.ExecuteAsync<List<dto_AllUsers>>(req);
+            if (res.IsSuccessful && res.Data != null)
+            {
+                consultantsList = res.Data
+                    .Where(u => u.PartnerOrganisationID == orgId.ToString())
+                    .ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading consultants: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingConsultants = false;
+            StateHasChanged();
+        }
+    }
+
+    // Modal Trigger Actions
+    private void ShowCreateOrgModal()
+    {
+        editingOrg = null;
+        orgForm = new PartnerOrganisationDto 
+        { 
+            IsActive = true, 
+            TypeID = 1,
+            AgreementStatus = "Pending"
+        };
+        showOrgModal = true;
+    }
+
+    private void ShowEditOrgModal()
+    {
+        if (selectedOrg == null) return;
+        editingOrg = selectedOrg;
+        orgForm = new PartnerOrganisationDto
+        {
+            OrganisationID = selectedOrg.OrganisationID,
+            OrgName = selectedOrg.OrgName,
+            TypeID = selectedOrg.TypeID,
+            RegistrationNumber = selectedOrg.RegistrationNumber,
+            VATNumber = selectedOrg.VATNumber,
+            Industry = selectedOrg.Industry,
+            AgreementStatus = selectedOrg.AgreementStatus ?? "Pending",
+            BankName = selectedOrg.BankName,
+            BankAccNo = selectedOrg.BankAccNo,
+            AccountName = selectedOrg.AccountName,
+            BranchCode = selectedOrg.BranchCode,
+            PaymentArrangement = selectedOrg.PaymentArrangement,
+            IsActive = selectedOrg.IsActive,
+            SendNotifications = selectedOrg.SendNotifications,
+            Notes = selectedOrg.Notes,
+            GoodsCategoryID = selectedOrg.GoodsCategoryID
+        };
+        showOrgModal = true;
+    }
+
+    private void ShowCreateBranchModal()
+    {
+        if (selectedOrg == null) return;
+        editingBranch = null;
+        branchForm = new PartnerBranchDto { OrganisationID = selectedOrg.OrganisationID, IsActive = true };
+        showBranchModal = true;
+    }
+
+    private void ShowEditBranchModal(PartnerBranchDto b)
+    {
+        editingBranch = b;
+        branchForm = new PartnerBranchDto
+        {
+            BranchID = b.BranchID,
+            OrganisationID = b.OrganisationID,
+            BranchName = b.BranchName,
+            IsActive = b.IsActive
+        };
+        showBranchModal = true;
+    }
+
+    private void ShowAssignRepModal(PartnerBranchDto b)
+    {
+        selectedBranchForAssign = b;
+        selectedRepUserId = activeAssignments.ContainsKey(b.BranchID) ? activeAssignments[b.BranchID].SalesRepUserID : string.Empty;
+        targetSalesAreaId = activeAssignments.ContainsKey(b.BranchID) ? activeAssignments[b.BranchID].SalesAreaID : string.Empty;
+        showAssignModal = true;
+    }
+
+    // Save Handlers
+    private async Task SaveOrganisation()
+    {
+        try
+        {
+            var method = editingOrg == null ? Method.Post : Method.Put;
+            var path = editingOrg == null ? "Partners/CreateOrganisation" : "Partners/UpdateOrganisation";
+            
+            var req = await CreateAuthorizedRequest(path, method);
+            req.AddJsonBody(orgForm);
+
+            if (editingOrg == null)
+            {
+                var res = await _restClient.ExecuteAsync<ServiceResponse<int>>(req);
+                if (res.IsSuccessful && res.Data != null && res.Data.Success)
+                {
+                    showOrgModal = false;
+                    statusMessage = $"Organisation '{orgForm.OrgName}' saved successfully.";
+                    statusIsSuccess = true;
+                    await LoadOrganisationsList();
+                }
+                else
+                {
+                    statusMessage = res.Data?.Message ?? res.ErrorMessage ?? "Failed to save organisation.";
+                    statusIsSuccess = false;
+                }
+            }
+            else
+            {
+                var res = await _restClient.ExecuteAsync<ServiceResponse<bool>>(req);
+                if (res.IsSuccessful && res.Data != null && res.Data.Success)
+                {
+                    showOrgModal = false;
+                    statusMessage = $"Organisation '{orgForm.OrgName}' saved successfully.";
+                    statusIsSuccess = true;
+                    await LoadOrganisationsList();
+                    selectedOrg = organisationsList.FirstOrDefault(o => o.OrganisationID == editingOrg.OrganisationID);
+                }
+                else
+                {
+                    statusMessage = res.Data?.Message ?? res.ErrorMessage ?? "Failed to update organisation.";
+                    statusIsSuccess = false;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error: {ex.Message}";
+            statusIsSuccess = false;
+        }
+    }
+
+    private async Task SaveBranch()
+    {
+        if (selectedOrg == null) return;
+        try
+        {
+            var method = editingBranch == null ? Method.Post : Method.Put;
+            var path = editingBranch == null ? "Partners/CreateBranch" : "Partners/UpdateBranch";
+
+            var req = await CreateAuthorizedRequest(path, method);
+            req.AddJsonBody(branchForm);
+
+            if (editingBranch == null)
+            {
+                var res = await _restClient.ExecuteAsync<ServiceResponse<int>>(req);
+                if (res.IsSuccessful && res.Data != null && res.Data.Success)
+                {
+                    showBranchModal = false;
+                    statusMessage = $"Branch '{branchForm.BranchName}' saved successfully.";
+                    statusIsSuccess = true;
+                    await LoadBranchesAndAssignments(selectedOrg.OrganisationID);
+                }
+                else
+                {
+                    statusMessage = res.Data?.Message ?? res.ErrorMessage ?? "Failed to save branch.";
+                    statusIsSuccess = false;
+                }
+            }
+            else
+            {
+                var res = await _restClient.ExecuteAsync<ServiceResponse<bool>>(req);
+                if (res.IsSuccessful && res.Data != null && res.Data.Success)
+                {
+                    showBranchModal = false;
+                    statusMessage = $"Branch '{branchForm.BranchName}' saved successfully.";
+                    statusIsSuccess = true;
+                    await LoadBranchesAndAssignments(selectedOrg.OrganisationID);
+                }
+                else
+                {
+                    statusMessage = res.Data?.Message ?? res.ErrorMessage ?? "Failed to update branch.";
+                    statusIsSuccess = false;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error: {ex.Message}";
+            statusIsSuccess = false;
+        }
+    }
+
+    private async Task SubmitRepAssignment()
+    {
+        if (selectedBranchForAssign == null || selectedOrg == null) return;
+        if (string.IsNullOrEmpty(selectedRepUserId))
+        {
+            await js.InvokeVoidAsync("alert", "Please select a Sales Representative.");
+            return;
+        }
+
+        try
+        {
+            var req = await CreateAuthorizedRequest("Partners/AssignBranch", Method.Post);
+            var repUserObj = repsList.FirstOrDefault(r => r.UserID.Trim() == selectedRepUserId);
+            var repName = repUserObj?.PName ?? "SalesRep";
+
+            var dto = new PartnerBranchAssignmentDto
+            {
+                BranchID = selectedBranchForAssign.BranchID,
+                SalesRepUserID = selectedRepUserId,
+                SalesRepName = repName,
+                SalesAreaID = string.IsNullOrEmpty(targetSalesAreaId) ? (repUserObj?.RepCode ?? "AREA-01") : targetSalesAreaId,
+                IsActive = true
+            };
+
+            req.AddJsonBody(dto);
+            var res = await _restClient.ExecuteAsync<ServiceResponse<bool>>(req);
+            if (res.IsSuccessful && res.Data != null && res.Data.Success)
+            {
+                showAssignModal = false;
+                statusMessage = $"Representative '{repName}' assigned to branch '{selectedBranchForAssign.BranchName}' successfully.";
+                statusIsSuccess = true;
+                await LoadBranchesAndAssignments(selectedOrg.OrganisationID);
+            }
+            else
+            {
+                statusMessage = res.Data?.Message ?? "Failed to assign representative.";
+                statusIsSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error: {ex.Message}";
+            statusIsSuccess = false;
+        }
+    }
+
+    private async Task ConfirmDeleteBranch(PartnerBranchDto branch)
+    {
+        if (selectedOrg == null) return;
+        
+        bool confirmed = await js.InvokeAsync<bool>("confirm", $"Are you sure you want to delete branch '{branch.BranchName}'? Any mapped users will be unlinked from this branch.");
+        if (!confirmed) return;
+
+        try
+        {
+            var req = await CreateAuthorizedRequest($"Partners/DeleteBranch/{branch.BranchID}", Method.Delete);
+            var res = await _restClient.ExecuteAsync<ServiceResponse<bool>>(req);
+
+            if (res.IsSuccessful && res.Data != null && res.Data.Success)
+            {
+                statusMessage = $"Branch '{branch.BranchName}' deleted successfully.";
+                statusIsSuccess = true;
+                await LoadBranchesAndAssignments(selectedOrg.OrganisationID);
+            }
+            else
+            {
+                statusMessage = res.Data?.Message ?? res.ErrorMessage ?? "Failed to delete branch.";
+                statusIsSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error: {ex.Message}";
+            statusIsSuccess = false;
+        }
+    }
+}

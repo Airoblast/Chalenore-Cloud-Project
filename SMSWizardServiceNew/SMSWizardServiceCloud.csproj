@@ -428,6 +428,8 @@
     <Compile Include="Classes\OutGoing\cls_BulkandStatements.cs" />
     <Compile Include="Classes\Payslip_OCR\cls_PayslipOCR.cs" />
     <Compile Include="Classes\PBX\clsPBX.cs" />
+    <Compile Include="Classes\FileProcessing\cls_processApplicationUpdateFiles.cs" />
+    <Compile Include="Classes\FileProcessing\cls_ProcessTimeCard.cs" />
     <Compile Include="Classes\Reports\cls_Daily_Communication.cs" />
     <Compile Include="Classes\Reports\cls_SourceCodeAnalisys.cs" />
     <Compile Include="Classes\Reports\StoreConsultance.cs" />

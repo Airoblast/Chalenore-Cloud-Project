@@ -1,0 +1,352 @@
+@page "/Admin/Partner360"
+
+@using RestSharp
+@using Newtonsoft.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using SharedModels.DTO
+@using SharedModels.DTO.Partners
+@using HeroHubBlazor.Components.Scripts
+
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider authStateProvider
+@inject ProtectedLocalStorage localStorage
+@inject RestClient _restClient
+
+<HeadContent>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            transition: all 0.2s ease-in-out;
+        }
+        .stat-val {
+            background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: inline-block;
+            padding-right: 0.35rem;
+        }
+        .timeline-line {
+            width: 2px;
+            background-color: #e2e8f0;
+            top: 2.25rem;
+            bottom: 0;
+            left: 0.9rem;
+        }
+    </style>
+</HeadContent>
+
+<title>Hero Hub - Partner 360 Dashboard</title>
+
+<div class="min-h-screen bg-slate-50/50 p-6 font-['Montserrat']">
+    <div class="max-w-7xl mx-auto">
+        <!-- Title and Org Selector -->
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-8 pb-5 border-b border-slate-200">
+            <div>
+                <h1 class="text-3xl font-black text-slate-800 tracking-tight">Partner 360° Dashboard</h1>
+                <p class="text-slate-500 mt-1">Holistic view of partner performance, branch footprints, and change history.</p>
+            </div>
+            
+            <div class="mt-4 md:mt-0 flex items-center gap-3">
+                <label class="text-xs font-bold text-slate-400 uppercase tracking-wider">Select Partner:</label>
+                <select value="@selectedOrgId" @onchange="OnOrgSelectionChanged" class="px-4 py-2 border border-slate-200 rounded-xl bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm font-semibold transition-all">
+                    <option value="">Choose Organisation...</option>
+                    @foreach (var org in organisations)
+                    {
+                        <option value="@org.OrganisationID">@org.OrgName</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        @if (selectedOrgId == null || selectedOrgId <= 0)
+        {
+            <div class="glass-card rounded-2xl bg-white p-12 text-center text-slate-400 flex flex-col items-center justify-center min-h-[400px]">
+                <svg class="w-16 h-16 text-slate-200 mb-4 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                <h4 class="text-lg font-bold text-slate-700">Select an Organisation to Begin</h4>
+                <p class="text-sm text-slate-400 max-w-sm mt-1">Use the dropdown menu in the top right to load metrics, branch performance, and timelines.</p>
+            </div>
+        }
+        else if (isLoadingMetrics)
+        {
+            <div class="flex flex-col gap-3 justify-center items-center py-20 text-slate-400">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
+                <span class="text-sm font-bold">Compiling 360 Metrics...</span>
+            </div>
+        }
+        else if (dashboardData == null)
+        {
+            <div class="glass-card rounded-2xl p-8 text-center text-slate-500">
+                <span>Failed to compile dashboard metrics. Try reloading or selecting another organisation.</span>
+            </div>
+        }
+        else
+        {
+            <!-- Key Metric Grid -->
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+                <div class="glass-card rounded-2xl bg-white p-5 flex flex-col justify-between">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Active Branches</span>
+                    <span class="text-2xl lg:text-3xl font-black stat-val mt-2 whitespace-nowrap">@dashboardData.TotalBranches</span>
+                    <span class="text-[10px] text-slate-400 mt-1">Store Footprint</span>
+                </div>
+                
+                <div class="glass-card rounded-2xl bg-white p-5 flex flex-col justify-between">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Consultants Mapped</span>
+                    <span class="text-2xl lg:text-3xl font-black stat-val mt-2 whitespace-nowrap">@dashboardData.TotalConsultants</span>
+                    <span class="text-[10px] text-slate-400 mt-1">Onboarded Users</span>
+                </div>
+
+                <div class="glass-card rounded-2xl bg-white p-5 flex flex-col justify-between">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Total Applications</span>
+                    <span class="text-2xl lg:text-3xl font-black stat-val mt-2 whitespace-nowrap">@dashboardData.TotalApplications</span>
+                    <span class="text-[10px] text-slate-400 mt-1">Submitted Volume</span>
+                </div>
+
+                <div class="glass-card rounded-2xl bg-white p-5 flex flex-col justify-between">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Approved Value</span>
+                    <span class="text-base sm:text-lg lg:text-base xl:text-xl font-black stat-val mt-2 whitespace-nowrap tracking-tight">R @dashboardData.TotalLoanValuePaidOut.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)</span>
+                    <span class="text-[10px] text-slate-400 mt-1">Approved Loan Amount</span>
+                </div>
+
+                <div class="glass-card rounded-2xl bg-white p-5 flex flex-col justify-between col-span-2 lg:col-span-1">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Conversion Rate</span>
+                    <span class="text-2xl lg:text-3xl font-black stat-val mt-2 whitespace-nowrap">@dashboardData.ApprovalRate.ToString("F1")%</span>
+                    <span class="text-[10px] text-slate-400 mt-1">@dashboardData.ApprovedApplications approved / @dashboardData.TotalApplications total</span>
+                </div>
+            </div>
+
+            <!-- Dashboard Split Layout -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Left Panel: Branch Performance & Breakdown -->
+                <div class="col-span-1 lg:col-span-2 flex flex-col gap-6">
+                    <!-- Branch Performance List -->
+                    <div class="glass-card rounded-2xl bg-white p-6">
+                        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                            <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                            Branch Directory & Rep Assignment
+                        </h3>
+                        
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase tracking-wider">
+                                        <th class="p-3">Branch Name</th>
+                                        <th class="p-3">Branch Code</th>
+                                        <th class="p-3">Assigned Sales Rep</th>
+                                        <th class="p-3">Sales Area ID</th>
+                                        <th class="p-3 text-center">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (dashboardData.Branches == null || !dashboardData.Branches.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="5" class="p-4 text-center text-slate-400">No branches found.</td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var b in dashboardData.Branches)
+                                        {
+                                            <tr class="border-b border-slate-100 hover:bg-slate-50/50">
+                                                <td class="p-3 font-semibold text-slate-800">@b.BranchName</td>
+                                                <td class="p-3 font-mono text-slate-500">@b.BranchID</td>
+                                                <td class="p-3 font-semibold text-slate-700">@(b.SalesRepName ?? "Unassigned")</td>
+                                                <td class="p-3 font-semibold text-slate-700">@(b.SalesAreaID ?? "-")</td>
+                                                <td class="p-3 text-center">
+                                                    <span class="px-2 py-0.5 text-[10px] font-bold rounded-full @(b.IsActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")">
+                                                        @(b.IsActive ? "Active" : "Inactive")
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Panel: Chronological Audit Timeline -->
+                <div class="col-span-1">
+                    <div class="glass-card rounded-2xl bg-white p-6 flex flex-col">
+                        <h3 class="text-base font-bold text-slate-800 mb-6 flex items-center gap-2">
+                            <svg class="w-5 h-5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            Activity Audit Timeline
+                        </h3>
+
+                        @if (dashboardData.Timeline == null || !dashboardData.Timeline.Any())
+                        {
+                            <div class="text-center py-10 text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                                <span class="text-xs font-semibold">No timeline actions recorded for this organisation</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="relative flex flex-col gap-6 pl-4 border-l-2 border-slate-100 ml-3">
+                                @foreach (var ev in dashboardData.Timeline)
+                                {
+                                    <div class="relative">
+                                        <!-- Timeline node indicator dot -->
+                                        <span class="absolute -left-[25px] top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full border bg-white @(GetEventColorClass(ev.EventType))">
+                                            <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                                        </span>
+                                        <div class="flex flex-col">
+                                            <span class="text-xs font-bold text-slate-800">@ev.EventType</span>
+                                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">@ev.Description</p>
+                                            <div class="flex items-center gap-2 mt-2">
+                                                <span class="text-[9px] font-bold text-slate-400 uppercase">@ev.Timestamp.ToString("yyyy-MM-dd HH:mm")</span>
+                                                <span class="text-[9px] font-bold text-slate-400 uppercase">•</span>
+                                                <span class="text-[9px] font-bold text-slate-400 uppercase">By @ev.ChangedBy</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery]
+    public string? orgId { get; set; }
+
+    private List<PartnerOrganisationDto> organisations = new();
+    private int? selectedOrgId;
+
+    private Partner360Dto? dashboardData;
+
+    private bool isLoadingOrgs = false;
+    private bool isLoadingMetrics = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Verify roles: Admin / Support only
+            cls_Globals _cls = new cls_Globals();
+            string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+            if (role != "Admin" && role != "Support")
+            {
+                NavigationManager.NavigateTo("/", true);
+                return;
+            }
+
+            await LoadOrganisations();
+
+            if (!string.IsNullOrEmpty(orgId) && int.TryParse(orgId, out int targetId))
+            {
+                selectedOrgId = targetId;
+                await Load360DashboardData(targetId);
+            }
+            else if (organisations.Any())
+            {
+                selectedOrgId = organisations.First().OrganisationID;
+                await Load360DashboardData(selectedOrgId.Value);
+            }
+        }
+    }
+
+    private async Task<RestRequest> CreateAuthorizedRequest(string resource, Method method)
+    {
+        var request = new RestRequest(resource, method);
+        var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+        if (session.Success && session.Value != null)
+        {
+            request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+        }
+        request.AddHeader("accept", "application/json");
+        return request;
+    }
+
+    private async Task LoadOrganisations()
+    {
+        isLoadingOrgs = true;
+        StateHasChanged();
+        try
+        {
+            var req = await CreateAuthorizedRequest("Partners/GetOrganisations", Method.Get);
+            var res = await _restClient.ExecuteAsync<ServiceResponse<List<PartnerOrganisationDto>>>(req);
+            if (res.IsSuccessful && res.Data != null && res.Data.Success)
+            {
+                organisations = res.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingOrgs = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnOrgSelectionChanged(ChangeEventArgs e)
+    {
+        string? val = e.Value?.ToString();
+        if (int.TryParse(val, out int orgId) && orgId > 0)
+        {
+            selectedOrgId = orgId;
+            NavigationManager.NavigateTo($"/Admin/Partner360?orgId={orgId}", forceLoad: false);
+            await Load360DashboardData(orgId);
+        }
+        else
+        {
+            selectedOrgId = null;
+            dashboardData = null;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Load360DashboardData(int orgId)
+    {
+        isLoadingMetrics = true;
+        StateHasChanged();
+
+        try
+        {
+            // Fetch Aggregated 360 Metrics
+            var metricsReq = await CreateAuthorizedRequest($"Partners/GetPartner360/{orgId}", Method.Get);
+            var metricsRes = await _restClient.ExecuteAsync<ServiceResponse<Partner360Dto>>(metricsReq);
+            if (metricsRes.IsSuccessful && metricsRes.Data != null && metricsRes.Data.Success)
+            {
+                dashboardData = metricsRes.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error mapping Partner 360 data: {ex.Message}");
+        }
+        finally
+        {
+            isLoadingMetrics = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetEventColorClass(string eventType)
+    {
+        return eventType switch
+        {
+            "ORG_CREATED" => "border-blue-500 text-blue-500",
+            "BRANCH_CREATED" => "border-indigo-500 text-indigo-500",
+            "REP_ASSIGNED" => "border-purple-500 text-purple-500",
+            "CONSULTANT_ONBOARDED" => "border-emerald-500 text-emerald-500",
+            "STATUS_CHANGED" => "border-amber-500 text-amber-500",
+            _ => "border-slate-500 text-slate-500"
+        };
+    }
+}

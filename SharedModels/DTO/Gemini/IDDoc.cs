@@ -11,6 +11,7 @@ namespace SharedModels.DTO.Gemini
         public bool passed { get; set; }
         public string message { get; set; }
         public bool is_correct_document_type { get; set; }
+        public string document_quality { get; set; }
     }
 
     public class Checks

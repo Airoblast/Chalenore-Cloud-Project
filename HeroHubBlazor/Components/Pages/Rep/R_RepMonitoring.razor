@@ -70,6 +70,8 @@
                             <DxGridDataColumn FieldName="Role" Caption="Role" Width="100"/>
                             <DxGridDataColumn FieldName="Email" Caption="Email" />
                             <DxGridDataColumn FieldName="CellNo" Caption="Cell No" Width="120"/>
+                            <DxGridDataColumn FieldName="Contact" Caption="Contact Name" />
+                            <DxGridDataColumn FieldName="ContactNo" Caption="Contact No" Width="120"/>
                             
                             <DxGridDataColumn FieldName="HasActiveComment" Caption="Status (Current Month)" Width="185">
                                 <CellDisplayTemplate>
@@ -126,6 +128,8 @@
                                 ID: @selectedUserId 
                                 @(string.IsNullOrEmpty(selectedRepName) ? "" : $" • Rep: {selectedRepName}") 
                                 @(string.IsNullOrEmpty(selectedDealerName) ? "" : $" • Dealer: {selectedDealerName}")
+                                @(string.IsNullOrEmpty(selectedContact) ? "" : $" • Contact: {selectedContact}")
+                                @(string.IsNullOrEmpty(selectedContactNo) ? "" : $" • Contact No: {selectedContactNo}")
                             </p>
                         </div>
                         <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
@@ -239,6 +243,8 @@
     private string selectedRole = "";
     private string selectedRepName = "";
     private string selectedDealerName = "";
+    private string selectedContact = "";
+    private string selectedContactNo = "";
     private List<RepCommentDto> Comments { get; set; }
 
     // Comment Input State
@@ -329,6 +335,8 @@
         selectedRole = "";
         selectedRepName = "";
         selectedDealerName = "";
+        selectedContact = "";
+        selectedContactNo = "";
         Comments = null;
     }
 
@@ -339,6 +347,8 @@
         var role = e.Grid.GetRowValue(e.VisibleIndex, "Role")?.ToString();
         var repName = e.Grid.GetRowValue(e.VisibleIndex, "RepName")?.ToString();
         var dealerName = e.Grid.GetRowValue(e.VisibleIndex, "DealerName")?.ToString();
+        var contact = e.Grid.GetRowValue(e.VisibleIndex, "Contact")?.ToString();
+        var contactNo = e.Grid.GetRowValue(e.VisibleIndex, "ContactNo")?.ToString();
 
         if (!string.IsNullOrEmpty(userId))
         {
@@ -347,6 +357,8 @@
             selectedRole = role ?? "";
             selectedRepName = repName ?? "";
             selectedDealerName = dealerName ?? "";
+            selectedContact = contact ?? "";
+            selectedContactNo = contactNo ?? "";
             Comments = null; // show loader
             StateHasChanged();
             

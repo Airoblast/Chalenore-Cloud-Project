@@ -170,6 +170,8 @@ namespace SharedModels.DTO
         public bool isStaffLoan { get; set; } = false;
         public decimal? PreApproveSurplus { get; set; }
         public double? Loan_amount { get; set; }
+        public int? GoodsCategoryID { get; set; }
+        public string? GoodsCategoryName { get; set; }
     }
 
     public class ApplicationProgressLogDto
@@ -560,9 +562,18 @@ namespace SharedModels.DTO
     {
         public int ApplicationId { get; set; }
         public string DealerCode { get; set; }
+        public string Id_number { get; set; }
+        public string Authno { get; set; }
+        public string ClientName { get; set; }
         public string Status { get; set; }
         public string Reason { get; set; }
     }
 
+    public class DeclineOvercommittedResultDto
+    {
+        public int TotalProcessed { get; set; }
+        public int TotalDeclined { get; set; }
+        public List<string> DeclinedApplicationIds { get; set; } = new List<string>();
+    }
 }
 

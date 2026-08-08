@@ -298,9 +298,6 @@ namespace HeroHubRest.Services.InstallmentBehavior
 
         private async Task LogCalculationAsync(CreditCheckRequest request, CreditCheckResponse result)
         {
-            if (request.CreditScore == 0)
-                return;
-
             using (var connection = new SqlConnection(_db.ConnectionString()))
             {
                 await connection.OpenAsync();

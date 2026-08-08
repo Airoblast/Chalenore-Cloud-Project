@@ -1,4 +1,4 @@
-﻿@page "/DirectConversations"
+@page "/DirectConversations"
  @implements IDisposable
 
 @using System.Security.Claims
@@ -41,7 +41,7 @@
                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Primary" Class="mt-0" StartIcon="@Icons.Material.Filled.Search" OnClick="GetConversationsNew"></MudButton>
             </MudItem>
             <MudItem xs="3" lg="3">
-                <MudCheckBox @bind-Value="HideClosed" Color="Color.Primary">Show Done</MudCheckBox>
+                <MudCheckBox @bind-Value="HideClosed" @bind-Value:after="GetConversationsNew" Color="Color.Primary">Show Done</MudCheckBox>
             </MudItem>
         </MudGrid>
 

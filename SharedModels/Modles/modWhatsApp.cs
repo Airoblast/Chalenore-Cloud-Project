@@ -458,10 +458,11 @@ namespace SharedModels.Models
         public string? MailBoxPassword { get; set; }
         public string? ChallenorSystemUsername { get; set; }
         public string? PBXUserToUsername { get; set; }
+        public string? DeviceID { get; set; }
         public string? UserGroup { get; set; }
         public string? WhatsAppLink { get; set; }
         public string? approverType { get; set; }
-
+        public string? CrCtrlr { get; set; }
     }
 
     public class Applications

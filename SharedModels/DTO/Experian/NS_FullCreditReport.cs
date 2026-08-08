@@ -54,7 +54,7 @@ namespace SharedModels.DTO.Experian
             public List<EnqCCWarning> EnqCC_Warnings { get; set; }
             public List<object> EnqCC_DEBT_RESTRUCT { get; set; }
             public List<EnqCCADVERSE> EnqCC_ADVERSE { get; set; }
-            public List<object> EnqCC_PUBLIC_DEFAULTS { get; set; }
+            public List<EnqCCPUBLICDEFAULT> EnqCC_PUBLIC_DEFAULTS { get; set; }
             public List<EnqCCCompuSCORE> EnqCC_CompuSCORE { get; set; }
             public List<EnqCCSTAT> EnqCC_STATS { get; set; }
             public NLRSUMMARY NLR_SUMMARY { get; set; }
@@ -94,6 +94,18 @@ namespace SharedModels.DTO.Experian
     {
         public string REASON_CODE { get; set; }
         public string REASON_DESC { get; set; }
+    }
+
+    public class EnqCCPUBLICDEFAULT
+    {
+        public string FK_SUBSCR_CODE { get; set; }
+        public string BRANCH_NAME { get; set; }
+        public string ACCOUNT_REF_NUMBER { get; set; }
+        public string DEFAULT_AMOUNT { get; set; }
+        public string DEFAULT_DATE { get; set; }
+        public string LEGAL_ACTION_CODE { get; set; }
+        public string LEGAL_ACTION_DESC { get; set; }
+        public string DATE_CREATED { get; set; }
     }
 
     public class EnqCCADDRESS

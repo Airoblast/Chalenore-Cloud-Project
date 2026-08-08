@@ -187,6 +187,12 @@ namespace SharedModels.Modles
 
         [Required]
         public string SelectedMonth { get; set; }
+
+        public string? PartnerOrganisationID { get; set; }
+        public string? PartnerBranchID { get; set; }
+        public string? PartnerConsultantID { get; set; }
+        public string? SalesAreaID { get; set; }
+        public string? SalesRepresentativeID { get; set; }
     }
 
     public class AdditionalInfoFormDto
@@ -228,6 +234,7 @@ namespace SharedModels.Modles
         [StringLength(45)] public string? Marital_status { get; set; }
         public bool? Spouse_employed { get; set; }
         public bool? includeSpouse { get; set; }
+        public bool? DualMandate { get; set; }
         public bool? Marketing_question { get; set; }
         public bool isStaffLoan { get; set; } = false;
 
@@ -552,6 +559,7 @@ namespace SharedModels.Modles
         [StringLength(45)] public string? Marital_status { get; set; }
         public bool? Spouse_employed { get; set; }
         public bool? includeSpouse { get; set; }
+        public bool? DualMandate { get; set; }
         public bool? Marketing_question { get; set; }
         public bool isStaffLoan { get; set; } = false;
 

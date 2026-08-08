@@ -1,0 +1,311 @@
+﻿New Challenor Platform
+Module 3 – Partner Network Structure
+Purpose
+Create a scalable Partner Management structure that accurately reflects both Challenor's internal sales structure and the operational structure of our partners.
+The objective is to support our existing Hero Hub while future-proofing the platform for growth.
+This module recognises that Challenor operates with two separate but related hierarchies, both of which are important.
+________________
+
+
+Business Objective
+Our partners are one of Challenor's greatest assets.
+They generate loan applications, build long-term relationships with our sales team and play a critical role in the success of the business.
+The system should therefore treat Partners as business entities rather than simply Hero Hub users.
+The new structure should support:
+* Single branch partners
+* Multi-branch partners
+* National partners
+* HR Partners
+* Heroes
+* Referral partners
+* Future partner types
+without requiring future redesign.
+________________
+
+
+Two Independent Hierarchies
+The system should recognise that there are two different organisational structures.
+These structures overlap but serve different purposes.
+1. Challenor Sales Hierarchy
+This hierarchy controls relationship management and user permissions for Challenor employees.
+Sales Area
+↓
+Sales Representative
+↓
+Assigned Partner Branches
+This hierarchy answers questions such as:
+* Which sales representative manages this branch?
+* Which applications belong to my sales area?
+* Which partners am I responsible for?
+________________
+
+
+2. Partner Organisation Hierarchy
+This hierarchy represents how our partner businesses are structured.
+Partner Organisation
+↓
+Partner Branch
+↓
+Partner Consultant
+↓
+Customer
+This hierarchy answers questions such as:
+* Which branches belong to this organisation?
+* Which consultants work at each branch?
+* Which applications belong to this partner?
+________________
+
+
+Why Two Hierarchies?
+Many partner organisations operate across multiple regions.
+Example:
+ABC Furniture
+↓
+Durban Branch
+↓
+Assigned to Durban Sales Area
+↓
+Sales Representative: Leon
+________________
+
+
+ABC Furniture
+↓
+Pietermaritzburg Branch
+↓
+Assigned to Midlands Sales Area
+↓
+Sales Representative: Matt
+________________
+
+
+ABC Furniture
+↓
+Johannesburg Branch
+↓
+Assigned to Gauteng Sales Area
+↓
+Sales Representative: Sarah
+The organisation remains one Partner, while each branch can be managed by different Challenor sales representatives.
+________________
+
+
+Partner Organisation
+Represents the overall business relationship between Challenor and another organisation.
+Examples:
+* Midmar Building Supplies
+* Furniture Vibe
+* ABC Manufacturing
+* XYZ Security
+* ABC HR Services
+One Partner Organisation may own one or many branches.
+Suggested information:
+* Partner ID
+* Partner Name
+* Partner Type
+* Registration Number
+* VAT Number
+* Industry
+* Agreement Status
+* Date Onboarded
+* Banking Details
+* Payment Arrangement
+* Active Status
+* Notes
+The Partner Organisation itself should not be tied permanently to one Sales Area.
+________________
+
+
+Partner Branch
+Represents an individual operating location.
+Every branch belongs to one Partner Organisation.
+Suggested information:
+* Branch ID
+* Partner Organisation ID
+* Branch Name
+* Physical Address
+* Province
+* Active Status
+* Date Created
+Each branch may be assigned to a different Sales Area and Sales Representative.
+________________
+
+
+Partner Consultant
+Represents an individual working for the Partner.
+Examples:
+* Sales Consultant
+* Store Manager
+* HR Officer
+* Finance Consultant
+Suggested information:
+* Partner Consultant ID
+* Partner Organisation ID
+* Partner Branch ID
+* Name
+* Cellphone
+* Email
+* Position
+* Hero Hub Login
+* Active Status
+* Date Joined
+* Date Left
+Consultants should retain their history even if they move between branches.
+________________
+
+
+Branch Assignment
+Each Partner Branch should be assigned independently to Challenor.
+Suggested information:
+* Branch Assignment ID
+* Partner Branch ID
+* Sales Area ID
+* Sales Representative ID
+* Effective From
+* Effective To
+* Active
+This allows branches to move between sales representatives over time while preserving history.
+________________
+
+
+Internal Challenor Users
+Internal users remain separate from Partner users.
+Examples:
+* Sales Representatives
+* Loan Consultants
+* Vetting
+* Collections
+* Management
+These users belong to Challenor rather than the Partner Organisation.
+________________
+
+
+Application Ownership
+Every application should record:
+* Customer
+* Partner Organisation
+* Partner Branch
+* Partner Consultant
+* Sales Area
+* Sales Representative
+* Internal Loan Consultant
+These values should remain fixed for that application to preserve historical reporting.
+________________
+
+
+User Permissions
+Permissions should follow the user's hierarchy.
+Partner Organisation User
+Can view:
+* All branches
+* All consultants
+* All applications
+* Organisation reporting
+across every branch belonging to that Partner Organisation.
+________________
+
+
+Partner Branch User
+Can view:
+* Their own branch
+* Consultants within that branch
+* Applications originating from that branch
+________________
+
+
+Partner Consultant
+Can view:
+* Their own applications
+* Their own customers
+________________
+
+
+Challenor Sales Representative
+Can view:
+* Branches assigned to them
+* Consultants within those branches
+* Applications from those branches
+They should not automatically see all branches belonging to the same Partner Organisation.
+________________
+
+
+Sales Area Manager
+Can view:
+* All Sales Representatives within their area
+* All assigned branches
+* All applications within that area
+________________
+
+
+Challenor Management
+Can view all partner organisations, branches, consultants and applications.
+________________
+
+
+Partner 360
+Each Partner Organisation should have its own Partner 360 screen.
+Suggested sections include:
+* Organisation Summary
+* Branches
+* Consultants
+* Agreements
+* Applications
+* Loans Paid Out
+* Total Loan Value
+* Approval Rate
+* Decline Rate
+* Cancellation Rate
+* Customer Payment Performance
+* Communications
+* Notes
+* Timeline
+________________
+
+
+Partner Timeline
+Partner Organisations should have their own timeline, separate from Customer Timelines.
+Examples:
+* Partner Onboarded
+* Agreement Signed
+* Branch Added
+* Consultant Registered
+* Training Completed
+* Banking Details Changed
+* Payment Arrangement Updated
+* Partner Suspended
+* Partner Reactivated
+This timeline records Challenor's relationship with the Partner Organisation rather than individual customer activity.
+________________
+
+
+Future Flexibility
+Partner Types should be configurable.
+Examples:
+* Dealer
+* Employer
+* HR Partner
+* Hero
+* Broker
+* Marketing Partner
+* Government Department
+* Corporate Client
+This allows the platform to support future business models without structural changes.
+________________
+
+
+Business Benefits
+Sales
+* Better management of partner relationships.
+* Accurate ownership of branches.
+* Improved visibility of consultant activity.
+Management
+* Better reporting by Partner, Branch and Sales Area.
+* National partner reporting.
+* Performance comparisons across branches.
+Operations
+* Simpler onboarding.
+* Easier branch management.
+* Clear ownership of partner relationships.
+Future Development
+This structure allows future modules such as commissions, reporting, AI analysis and customer performance tracking to naturally link back to both the Partner Organisation hierarchy and the Challenor Sales hierarchy.
+The objective is to build a structure that reflects how Challenor actually operates while remaining flexible enough to support future growth.

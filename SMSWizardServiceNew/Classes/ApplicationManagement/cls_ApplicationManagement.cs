@@ -160,7 +160,7 @@ namespace SMSWizardServiceCloud.Classes.ApplicationManagement
             // 3. Construct the final SQL query
             string ssql = $@"SELECT ApplicationID, DateApplyed, Firstname1, Phone_cell, DATEDIFF(day, DateApplyed, GETDATE()) as DaysIdle 
                      FROM ApplicationData 
-                     WHERE {dateCondition} AND (Appr_Decl IS NULL)";
+                     WHERE {dateCondition} AND (Appr_Decl IS NULL) AND (DataCapturedDate IS NULL)";
 
             SqlDataAdapter da = new SqlDataAdapter();
             using (SqlConnection connection = new SqlConnection(_db.ConnectionString()))
@@ -182,7 +182,7 @@ namespace SMSWizardServiceCloud.Classes.ApplicationManagement
             string daysList = enableCancellations ? "7, 14, 21, 28" : "7, 14, 21";
             string ssql = $@"SELECT ApplicationID, DateApplyed, Firstname1, Phone_cell, DATEDIFF(day, DateApplyed, GETDATE()) as DaysIdle
                             FROM ApplicationData
-                            WHERE (DATEDIFF(day, DateApplyed, GETDATE()) IN ({daysList})) AND (Appr_Decl IS NULL)";
+                            WHERE (DATEDIFF(day, DateApplyed, GETDATE()) IN ({daysList})) AND (Appr_Decl IS NULL) AND (DataCapturedDate IS NULL)";
 
             SqlDataAdapter da = new SqlDataAdapter();
             using (SqlConnection connection = new SqlConnection(_db.ConnectionString()))

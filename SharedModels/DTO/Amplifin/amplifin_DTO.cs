@@ -323,6 +323,7 @@ namespace SharedModels.DTO.Amplifin
         public string TelHome { get; set; } // Mapped from Tel_Home
         public string TelWork { get; set; } // Mapped from Tel_Work
         public string Acc { get; set; }
+        public string? CrCtrlr { get; set; }
     }
 
     public class IncompleteInstallmentDto
@@ -347,6 +348,7 @@ namespace SharedModels.DTO.Amplifin
         public string TelHome { get; set; }
         public string TelWork { get; set; }
         public string Acc { get; set; }
+        public string? CrCtrlr { get; set; }
     }
 
     public class FailedDebitDto

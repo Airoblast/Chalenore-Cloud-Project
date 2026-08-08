@@ -7,6 +7,7 @@ using System.Data.SqlClient;
 using Newtonsoft.Json;
 using SharedModels.DTO.Experian;
 using System;
+using System.Data;
 using System.ServiceModel;
 using NssWcf = NS_WCFService;
 using System.Globalization;
@@ -282,6 +283,7 @@ namespace HeroHubRest.Services.Experian
                             EnqCC_Warnings = new List<EnqCCWarning>(),
                             EnqCC_DMATCHES = new List<EnqCCDMATCH>(),
                             EnqCC_ADVERSE = new List<EnqCCADVERSE>(),
+                            EnqCC_PUBLIC_DEFAULTS = new List<EnqCCPUBLICDEFAULT>(),
                             EnqCC_ENQ_COUNTS = new List<EnqCCENQCOUNT>(),
                             EnqCC_ACTIVITIES = new List<EnqCCACTIVITy>(),
                             EnqCC_STATS = new List<EnqCCSTAT>()
@@ -445,7 +447,7 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
                 string[] tables = {
             "CPA_Accounts", "NLR_Accounts", "CompuScores", "SearchCriteria",
             "ReportSummary", "Telephones", "PreviousEnquiries", "Addresses",
-            "Employers", "Warnings", "DMATCHES", "AdverseAccounts"
+            "Employers", "Warnings", "DMATCHES", "AdverseAccounts", "PublicDefaults"
         };
 
                 foreach (var table in tables)
@@ -501,6 +503,7 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
                         InsertWarnings(connection, enquiryId, report.CC_RESULTS.EnqCC_Warnings);
                         InsertDMatches(connection, enquiryId, report.CC_RESULTS.EnqCC_DMATCHES);
                         InsertAdverseAccounts(connection, enquiryId, report.CC_RESULTS.EnqCC_ADVERSE);
+                        InsertPublicDefaults(connection, enquiryId, report.CC_RESULTS.EnqCC_PUBLIC_DEFAULTS);
 
                         // NOTE: You would add calls for other lists (e.g., Addresses, Employers) here.
                     }
@@ -614,6 +617,38 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
                         command.Parameters.AddWithValue("@overdue", decimal.TryParse(acc.OVERDUE_AMOUNT, out decimal od) ? (object)od : 0m);
                         command.Parameters.AddWithValue("@arrears", int.TryParse(acc.ARREARS_PERIOD, out int arr) ? (object)arr : 0);
                         command.Parameters.AddWithValue("@dateCreated", ParseBureauDate(acc.DATE_CREATED));
+
+                        command.ExecuteNonQuery();
+                    }
+                }
+            }
+
+            private void InsertPublicDefaults(SqlConnection connection, string enquiryId, List<EnqCCPUBLICDEFAULT> publicDefaults)
+            {
+                if (publicDefaults == null || !publicDefaults.Any()) return;
+
+                string sql = @"
+        INSERT INTO PublicDefaults (
+            CC_ENQUIRY_ID, FK_SUBSCR_CODE, BRANCH_NAME, ACCOUNT_REF_NUMBER, 
+            DEFAULT_AMOUNT, DEFAULT_DATE, LEGAL_ACTION_CODE, LEGAL_ACTION_DESC, DATE_CREATED
+        ) VALUES (
+            @enquiryId, @subCode, @branchName, @accRef, 
+            @defAmount, @defDate, @legalCode, @legalDesc, @dateCreated
+        );";
+
+                foreach (var item in publicDefaults)
+                {
+                    using (SqlCommand command = new SqlCommand(sql, connection))
+                    {
+                        command.Parameters.AddWithValue("@enquiryId", enquiryId);
+                        command.Parameters.AddWithValue("@subCode", (object)item.FK_SUBSCR_CODE ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@branchName", (object)item.BRANCH_NAME ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@accRef", (object)item.ACCOUNT_REF_NUMBER ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@defAmount", decimal.TryParse(item.DEFAULT_AMOUNT, out decimal amt) ? (object)amt : 0m);
+                        command.Parameters.AddWithValue("@defDate", ParseBureauDate(item.DEFAULT_DATE));
+                        command.Parameters.AddWithValue("@legalCode", (object)item.LEGAL_ACTION_CODE ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@legalDesc", (object)item.LEGAL_ACTION_DESC ?? DBNull.Value);
+                        command.Parameters.AddWithValue("@dateCreated", ParseBureauDate(item.DATE_CREATED));
 
                         command.ExecuteNonQuery();
                     }
@@ -1077,6 +1112,7 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
                 results.EnqCC_EMPLOYER = new List<EnqCCEMPLOYER>();
                 results.EnqCC_TELEPHONE = new List<EnqCCTELEPHONE>(); // ADDED
                 results.EnqCC_PREVENQ = new List<EnqCCPREVENQ>(); // ADDED
+                results.EnqCC_PUBLIC_DEFAULTS = new List<EnqCCPUBLICDEFAULT>();
                 results.NLR_SUMMARY = new NLRSUMMARY { Summary = new Summary() };
 
                 // We use a single connection/command pattern to execute multiple SELECTs efficiently
@@ -1089,7 +1125,15 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
                         connection.Open();
                         using (SqlCommand command = new SqlCommand(sql, connection))
                         {
-                            command.Parameters.AddWithValue("@enquiryId", enquiryId);
+                            command.CommandTimeout = 60;
+                            if (long.TryParse(enquiryId, out long idAsLong))
+                            {
+                                command.Parameters.Add("@enquiryId", SqlDbType.BigInt).Value = idAsLong;
+                            }
+                            else
+                            {
+                                command.Parameters.AddWithValue("@enquiryId", enquiryId);
+                            }
 
                             using (SqlDataReader reader = command.ExecuteReader())
                             {
@@ -1168,7 +1212,14 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
                                     }
                                 }
 
-                                // Add mapping for other tables (e.g., Telephones, Previous Enquiries) here...
+                                // 10. Public Defaults
+                                if (reader.NextResult())
+                                {
+                                    while (reader.Read())
+                                    {
+                                        results.EnqCC_PUBLIC_DEFAULTS.Add(MapPublicDefault(reader));
+                                    }
+                                }
                             }
                         }
                     }
@@ -1267,6 +1318,15 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
         FROM NLR_Accounts 
         WHERE CC_ENQUIRY_ID = @enquiryId 
         ORDER BY OPEN_DATE DESC;
+    ";
+
+                // SELECT 10: Public Defaults
+                sql += @"
+        SELECT 
+            FK_SUBSCR_CODE, BRANCH_NAME, ACCOUNT_REF_NUMBER, DEFAULT_AMOUNT, 
+            DEFAULT_DATE, LEGAL_ACTION_CODE, LEGAL_ACTION_DESC, DATE_CREATED
+        FROM PublicDefaults 
+        WHERE CC_ENQUIRY_ID = @enquiryId;
     ";
 
                 return sql;
@@ -1429,6 +1489,21 @@ WHERE RowNum = 1 AND (ApplicationID = @ApplicationID)";
                     PAYMENT_HISTORY = reader["PAYMENT_HISTORY"].ToString(),
                     OVERDUE_AMOUNT = reader.ToNullableString("OVERDUE_AMOUNT"),
                     MONTH_END_DATE = reader.ToNullableString("MONTH_END_DATE"),
+                };
+            }
+
+            private EnqCCPUBLICDEFAULT MapPublicDefault(SqlDataReader reader)
+            {
+                return new EnqCCPUBLICDEFAULT
+                {
+                    FK_SUBSCR_CODE = reader["FK_SUBSCR_CODE"].ToString(),
+                    BRANCH_NAME = reader["BRANCH_NAME"].ToString(),
+                    ACCOUNT_REF_NUMBER = reader["ACCOUNT_REF_NUMBER"].ToString(),
+                    DEFAULT_AMOUNT = reader.ToNullableString("DEFAULT_AMOUNT"),
+                    DEFAULT_DATE = reader.ToNullableString("DEFAULT_DATE"),
+                    LEGAL_ACTION_CODE = reader["LEGAL_ACTION_CODE"].ToString(),
+                    LEGAL_ACTION_DESC = reader["LEGAL_ACTION_DESC"].ToString(),
+                    DATE_CREATED = reader.ToNullableString("DATE_CREATED")
                 };
             }
 

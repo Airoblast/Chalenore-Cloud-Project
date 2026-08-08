@@ -425,6 +425,7 @@ namespace SMSWizardREST.Model
         public string? UserGroup { get; set; }
         public string? WhatsAppLink { get; set; }
         public string? approverType { get; set; }
+        public string? CrCtrlr { get; set; }
     }
 
     public class Mod_Applications

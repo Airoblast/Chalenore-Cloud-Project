@@ -1,0 +1,190 @@
+﻿Development Brief
+Partner Goods Categories & Interest Rate Allocation
+Objective
+To enable Challenor Finance to apply the correct interest rate based on the type of goods being financed, while also allowing management to analyse the performance of different partner categories.
+The solution should allow every Partner and Branch to be assigned to a Goods Category.
+This will provide:
+* Correct interest rate selection
+* Better reporting
+* Future flexibility as Challenor expands into new industries
+________________
+
+
+New Goods Category
+Create a Goods Category table.
+Example categories:
+Category
+	Hardware
+	Loans
+	Furniture
+	Motorbikes
+	Firearms
+	Website
+	
+
+	Each category should be editable by administrators.
+________________
+
+
+Partner & Branch Setup
+Add a Goods Category field to:
+* Partner
+* Branch
+When a branch has its own category it should override the Partner category.
+Example
+ABC Group
+* Durban Branch → Hardware
+* PMB Branch → Furniture
+This allows one partner to sell different product types.
+________________
+
+
+Interest Rate Rules
+Each Goods Category should determine which pricing model is used.
+Hardware
+If Net Income < R7,500
+→ Developmental Finance Interest Rate
+If Net Income ≥ R7,500
+→ Standard Interest Rate
+________________
+
+
+Loans
+If Net Income < R7,500
+→ Developmental Finance Interest Rate
+If Net Income ≥ R7,500
+→ Standard Interest Rate
+________________
+
+
+Furniture
+Always use
+→ Standard Interest Rate
+________________
+
+
+Motorbikes
+Always use
+→ Standard Interest Rate
+________________
+
+
+Firearms
+Always use
+→ Standard Interest Rate
+________________
+
+
+Website Applications
+If Net Income < R7,500
+→ Developmental Finance Interest Rate
+If Net Income ≥ R7,500
+→ Standard Interest Rate
+________________
+
+
+Loan Agents
+Currently all applications from:
+* Penny
+* Jabu
+must be categorised as Loans.
+Rather than using Area Code, I would recommend adding a Application Source.
+Examples
+Source
+	Goods Category
+	Partner Branch
+	Branch Category
+	Website
+	Website
+	Loan Agent
+	Loans
+	Hero
+	Partner Category
+	HR Programme
+	Loans
+	This is much cleaner than using Area Codes, because area codes are geographical, not business channels.
+________________
+
+
+Interest Rate Selection Logic
+When an application is created:
+1. Determine Application Source.
+2. Determine Goods Category.
+3. Determine Customer Net Income.
+4. Apply the correct interest rate.
+Example
+Hardware Store
+↓
+Hardware Category
+↓
+Income R6,800
+↓
+Developmental Interest Rate
+________________
+
+
+Furniture Store
+↓
+Furniture Category
+↓
+Income R4,500
+↓
+Standard Interest Rate
+________________
+
+
+Website
+↓
+Website Category
+↓
+Income R6,200
+↓
+Developmental Interest Rate
+________________
+
+
+Reporting
+Management should be able to report on:
+* Applications by Goods Category
+* Approval rate by Goods Category
+* Average loan amount
+* Average income
+* Approval %
+* Decline %
+* Average credit score
+* Arrears % (Later)
+* Bad debt % (Later)
+* Gross Profit
+* Interest earned
+* Number of repeat customers
+This will quickly show whether one category performs better than another.
+________________
+
+
+Future Expansion
+The design should allow additional Goods Categories to be added without software changes.
+Examples:
+* Solar
+* Medical
+* Agricultural Equipment
+* Security Equipment
+* Home Improvement
+* Appliances
+* Education
+* Tyres
+* Electronics
+Only the category configuration should need updating.
+One suggestion
+I would actually go one step further and avoid storing "Higher Interest Rate" or "Lower Interest Rate" in the category. Instead, store an Interest Rate Profile.
+For example:
+Interest Profile
+	Rule
+	Standard
+	Always standard rate
+	Developmental
+	Higher rate if income < R7,500, otherwise standard
+	Promotional
+	Special promotional rate
+	Custom
+	Future bespoke rules
+	Then each Goods Category simply points to an Interest Rate Profile. This makes the system far more scalable if the NCR rules change or if Challenor introduces new pricing models later. I think Carel would also find this easier to maintain than embedding separate rules for each goods category.

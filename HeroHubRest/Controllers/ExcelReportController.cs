@@ -95,6 +95,22 @@ namespace HeroHubRest.Controllers
                 byte[] fileBytes = await _reportService.GenerateCreditVettingPerformanceReportAsync(startDateStr, endDateStr);
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CreditVettingPerformanceReport_{resolvedStart:yyyy-MM-dd}_to_{resolvedEnd:yyyy-MM-dd}.xlsx");
             }
+            else if (p.ReportName == "Incomplete Installments Report")
+            {
+                var startDateStr = p.Par1;
+                var endDateStr = p.Par2;
+                var crCtrlr = p.Par3;
+                byte[] fileBytes = await _reportService.GenerateIncompleteInstallmentsReportAsync(startDateStr, endDateStr, crCtrlr);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"IncompleteInstallmentsReport_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
+            }
+            else if (p.ReportName == "Tracking Manifests Report")
+            {
+                var startDateStr = p.Par1;
+                var endDateStr = p.Par2;
+                var crCtrlr = p.Par3;
+                byte[] fileBytes = await _reportService.GenerateTrackingManifestsReportAsync(startDateStr, endDateStr, crCtrlr);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"TrackingManifestsReport_{DateTime.Now:yyyyMMdd_HHmmss}.xlsx");
+            }
             else if (p.ReportName == "Credit Vetting Weekly Report")
             {
                 var startDateStr = p.Par1;
@@ -131,12 +147,50 @@ namespace HeroHubRest.Controllers
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"OutstandingDealsBalance_{startDateStr}_to_{endDateStr}.xlsx");
             }
 
-            if (p.ReportName == "Vetting Dept. Action Report")
+            if (p.ReportName == "Vetting Dept. Action Monthly Report")
             {
                 var startDateStr = p.Par1;
                 var endDateStr = p.Par2;
                 byte[] fileBytes = await _reportService.GenerateVettingDeptActionReportAsync(startDateStr, endDateStr);
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"VettingDeptActionReport.xlsx");
+            }
+            
+            if (p.ReportName == "Weekly Communication Sales Office")
+            {
+                var dateFrom = p.Par1;
+                var dateTo = p.Par2;
+                var userGroup = p.Par3;
+                byte[] fileBytes = await _reportService.GenerateWeeklyCommunicationSalesOfficeReportAsync(dateFrom, dateTo, userGroup);
+                return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"WeeklyCommunicationSalesOffice_{dateFrom}_to_{dateTo}.xlsx");
+            }
+
+            if (p.ReportName == "Sales Stats by Area Code")
+            {
+                try
+                {
+                    var monthEnd = !string.IsNullOrEmpty(p.Par1) ? p.Par1 : "Current";
+                    byte[] fileBytes = await _reportService.GenerateSalesStatsByAreaCodeReportAsync(monthEnd);
+                    return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"SalesStatsByAreaCode_{monthEnd}.xlsx");
+                }
+                catch (Exception ex)
+                {
+                    return StatusCode(500, $"Error generating report: {ex.Message}\nStack trace: {ex.StackTrace}");
+                }
+            }
+
+            if (p.ReportName == "Goods Category Performance Report")
+            {
+                try
+                {
+                    var startDateStr = p.Par1;
+                    var endDateStr = p.Par2;
+                    byte[] fileBytes = await _reportService.GenerateGoodsCategoryPerformanceReportAsync(startDateStr, endDateStr);
+                    return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"GoodsCategoryPerformanceReport_{DateTime.Now:yyyyMMdd}.xlsx");
+                }
+                catch (Exception ex)
+                {
+                    return StatusCode(500, $"Error generating Goods Category Performance report: {ex.Message}\nStack trace: {ex.StackTrace}");
+                }
             }
 
             return BadRequest($"Excel generation for {p.ReportName} is not implemented.");

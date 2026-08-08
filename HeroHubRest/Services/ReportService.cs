@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
 using System.IO;
@@ -219,7 +220,7 @@ public class ReportService : IReportInterface
 		numberRange.Style.NumberFormat.Format = "#,##0";
 		numberRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 		IXLRange currencyRange = worksheet.Range(3, 2, 3, lastCol);
-		currencyRange.Style.NumberFormat.Format = "R #,##0.00";
+		currencyRange.Style.NumberFormat.Format = "#,##0";
 		worksheet.Columns().AdjustToContents();
 		using MemoryStream stream = new MemoryStream();
 		workbook.SaveAs(stream);
@@ -262,13 +263,13 @@ public class ReportService : IReportInterface
 			wsDetails.Cell(rowIdx, 3).Value = log.CalculationDateTime;
 			wsDetails.Cell(rowIdx, 3).Style.DateFormat.Format = "yyyy-MM-dd HH:mm";
 			wsDetails.Cell(rowIdx, 4).Value = log.NetIncome;
-			wsDetails.Cell(rowIdx, 4).Style.NumberFormat.Format = "R #,##0.00";
+			wsDetails.Cell(rowIdx, 4).Style.NumberFormat.Format = "#,##0";
 			wsDetails.Cell(rowIdx, 5).Value = log.LivingExpenses;
-			wsDetails.Cell(rowIdx, 5).Style.NumberFormat.Format = "R #,##0.00";
+			wsDetails.Cell(rowIdx, 5).Style.NumberFormat.Format = "#,##0";
 			wsDetails.Cell(rowIdx, 6).Value = log.ExistingDebtInstalments;
-			wsDetails.Cell(rowIdx, 6).Style.NumberFormat.Format = "R #,##0.00";
+			wsDetails.Cell(rowIdx, 6).Style.NumberFormat.Format = "#,##0";
 			wsDetails.Cell(rowIdx, 7).Value = log.Rent;
-			wsDetails.Cell(rowIdx, 7).Style.NumberFormat.Format = "R #,##0.00";
+			wsDetails.Cell(rowIdx, 7).Style.NumberFormat.Format = "#,##0";
 			wsDetails.Cell(rowIdx, 8).Value = log.CreditScore;
 			wsDetails.Cell(rowIdx, 9).Value = log.Term;
 			wsDetails.Cell(rowIdx, 10).Value = log.RequestType;
@@ -276,17 +277,17 @@ public class ReportService : IReportInterface
 			wsDetails.Cell(rowIdx, 12).Value = (log.IsQualified ? "Yes" : "No");
 			wsDetails.Cell(rowIdx, 13).Value = log.QualificationMessage;
 			wsDetails.Cell(rowIdx, 14).Value = log.CalculatedFreeCash;
-			wsDetails.Cell(rowIdx, 14).Style.NumberFormat.Format = "R #,##0.00";
+			wsDetails.Cell(rowIdx, 14).Style.NumberFormat.Format = "#,##0";
 			wsDetails.Cell(rowIdx, 15).Value = log.SurplusRatio;
 			wsDetails.Cell(rowIdx, 15).Style.NumberFormat.Format = "0.00%";
 			wsDetails.Cell(rowIdx, 16).Value = log.MaxLoanAmountCap;
-			wsDetails.Cell(rowIdx, 16).Style.NumberFormat.Format = "R #,##0.00";
+			wsDetails.Cell(rowIdx, 16).Style.NumberFormat.Format = "#,##0";
 			if (log.VettingOffer.HasValue)
 			{
 				wsDetails.Cell(rowIdx, 17).Value = log.VettingOffer.Value;
-				wsDetails.Cell(rowIdx, 17).Style.NumberFormat.Format = "R #,##0.00";
+				wsDetails.Cell(rowIdx, 17).Style.NumberFormat.Format = "#,##0";
 				wsDetails.Cell(rowIdx, 18).FormulaA1 = $"=Q{rowIdx}-P{rowIdx}";
-				wsDetails.Cell(rowIdx, 18).Style.NumberFormat.Format = "R #,##0.00";
+				wsDetails.Cell(rowIdx, 18).Style.NumberFormat.Format = "#,##0";
 				wsDetails.Cell(rowIdx, 19).FormulaA1 = $"=IF(P{rowIdx}=0, 0, R{rowIdx}/P{rowIdx})";
 				wsDetails.Cell(rowIdx, 19).Style.NumberFormat.Format = "0.00%";
 			}
@@ -353,13 +354,13 @@ public class ReportService : IReportInterface
 			wsSummary.Cell(sRow, 2).Value = group.TotalCount;
 			wsSummary.Cell(sRow, 3).Value = group.VettedCount;
 			wsSummary.Cell(sRow, 4).Value = group.TotalSystemOffer;
-			wsSummary.Cell(sRow, 4).Style.NumberFormat.Format = "R #,##0.00";
+			wsSummary.Cell(sRow, 4).Style.NumberFormat.Format = "#,##0";
 			wsSummary.Cell(sRow, 5).Value = group.TotalVettingOffer;
-			wsSummary.Cell(sRow, 5).Style.NumberFormat.Format = "R #,##0.00";
+			wsSummary.Cell(sRow, 5).Style.NumberFormat.Format = "#,##0";
 			wsSummary.Cell(sRow, 6).Value = group.AvgDiff;
-			wsSummary.Cell(sRow, 6).Style.NumberFormat.Format = "R #,##0.00";
+			wsSummary.Cell(sRow, 6).Style.NumberFormat.Format = "#,##0";
 			wsSummary.Cell(sRow, 7).Value = group.MaxDiff;
-			wsSummary.Cell(sRow, 7).Style.NumberFormat.Format = "R #,##0.00";
+			wsSummary.Cell(sRow, 7).Style.NumberFormat.Format = "#,##0";
 			wsSummary.Cell(sRow, 8).Value = group.AvgDiffPct;
 			wsSummary.Cell(sRow, 8).Style.NumberFormat.Format = "0.00%";
 			sRow++;
@@ -695,7 +696,7 @@ public class ReportService : IReportInterface
 		if (rowIdx > 4)
 		{
 			IXLRange amountRange = ws.Range(4, 5, rowIdx, 5);
-			amountRange.Style.NumberFormat.Format = "R #,##0.00";
+			amountRange.Style.NumberFormat.Format = "#,##0";
 			IXLRange countRange = ws.Range(4, 6, rowIdx, 6);
 			countRange.Style.NumberFormat.Format = "#,##0";
 		}
@@ -850,6 +851,7 @@ public class ReportService : IReportInterface
                 weeks.Add((weekStart, weekEnd));
                 current = weekStart.AddDays(-1);
             }
+            weeks.Reverse();
             
             string sqlQuery = @"
                 SELECT 
@@ -1016,29 +1018,29 @@ public class ReportService : IReportInterface
 
                     // Formulas
                     ws.Cell(r, 4).FormulaA1 = $"=IF(B{r}>0, C{r}/B{r}, 0)";
-                    ws.Cell(r, 5).FormulaA1 = $"=IF(SUM(B{r}:B${lastRow})>0, SUM(C{r}:C${lastRow})/SUM(B{r}:B${lastRow}), 0)";
+                    ws.Cell(r, 5).FormulaA1 = $"=IF(SUM(B$5:B{r})>0, SUM(C$5:C{r})/SUM(B$5:B{r}), 0)";
 
                     ws.Cell(r, 6).Value = rowData.PreOfferApproved;
                     ws.Cell(r, 7).FormulaA1 = $"=IF(B{r}>0, F{r}/B{r}, 0)";
 
                     ws.Cell(r, 8).Value = rowData.Afford;
                     ws.Cell(r, 9).FormulaA1 = $"=IF(C{r}>0, H{r}/C{r}, 0)";
-                    ws.Cell(r, 10).FormulaA1 = $"=IF(SUM(C{r}:C${lastRow})>0, SUM(H{r}:H${lastRow})/SUM(C{r}:C${lastRow}), 0)";
+                    ws.Cell(r, 10).FormulaA1 = $"=IF(SUM(C$5:C{r})>0, SUM(H$5:H{r})/SUM(C$5:C{r}), 0)";
 
                     ws.Cell(r, 11).Value = rowData.Auth;
                     ws.Cell(r, 12).FormulaA1 = $"=IF(C{r}>0, K{r}/C{r}, 0)";
-                    ws.Cell(r, 13).FormulaA1 = $"=IF(SUM(C{r}:C${lastRow})>0, SUM(K{r}:K${lastRow})/SUM(C{r}:C${lastRow}), 0)";
+                    ws.Cell(r, 13).FormulaA1 = $"=IF(SUM(C$5:C{r})>0, SUM(K$5:K{r})/SUM(C$5:C{r}), 0)";
                     ws.Cell(r, 14).FormulaA1 = $"=IF(B{r}>0, K{r}/B{r}, 0)";
-                    ws.Cell(r, 15).FormulaA1 = $"=IF(SUM(B{r}:B${lastRow})>0, SUM(K{r}:K${lastRow})/SUM(B{r}:B${lastRow}), 0)";
+                    ws.Cell(r, 15).FormulaA1 = $"=IF(SUM(B$5:B{r})>0, SUM(K$5:K{r})/SUM(B$5:B{r}), 0)";
                     ws.Cell(r, 16).FormulaA1 = $"=IF(H{r}>0, K{r}/H{r}, 0)";
-                    ws.Cell(r, 17).FormulaA1 = $"=IF(SUM(H{r}:H${lastRow})>0, SUM(K{r}:K${lastRow})/SUM(H{r}:H${lastRow}), 0)";
+                    ws.Cell(r, 17).FormulaA1 = $"=IF(SUM(H$5:H{r})>0, SUM(K$5:K{r})/SUM(H$5:H{r}), 0)";
 
                     ws.Cell(r, 18).Value = rowData.WklyAvgLoan ?? 0.0;
                     ws.Cell(r, 19).Value = rowData.WklyAvgGP ?? 0.0;
 
                     ws.Cell(r, 20).Value = rowData.Declined;
                     ws.Cell(r, 21).FormulaA1 = $"=IF(B{r}>0, T{r}/B{r}, 0)";
-                    ws.Cell(r, 22).FormulaA1 = $"=IF(SUM(B{r}:B${lastRow})>0, SUM(T{r}:T${lastRow})/SUM(B{r}:B${lastRow}), 0)";
+                    ws.Cell(r, 22).FormulaA1 = $"=IF(SUM(B$5:B{r})>0, SUM(T$5:T{r})/SUM(B$5:B{r}), 0)";
 
                     ws.Cell(r, 23).Value = rowData.Pending;
                     ws.Cell(r, 24).FormulaA1 = $"=IF(B{r}>0, W{r}/B{r}, 0)";
@@ -1166,27 +1168,27 @@ public class ReportService : IReportInterface
                 // Formats for Averages
                 ws.Cell(avgRow, 2).Style.NumberFormat.Format = "#,##0";
                 ws.Cell(avgRow, 3).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 4).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 5).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 4).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 5).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 6).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 7).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 7).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 8).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 9).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 10).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 9).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 10).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 11).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 12).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 13).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 14).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 15).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 16).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 17).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 18).Style.NumberFormat.Format = "R #,##0.00";
-                ws.Cell(avgRow, 19).Style.NumberFormat.Format = "R #,##0.00";
+                ws.Cell(avgRow, 12).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 13).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 14).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 15).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 16).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 17).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 18).Style.NumberFormat.Format = "#,##0";
+                ws.Cell(avgRow, 19).Style.NumberFormat.Format = "#,##0";
                 ws.Cell(avgRow, 20).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 21).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 22).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 21).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 22).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 23).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 24).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 24).Style.NumberFormat.Format = "0%";
 
                 for (int col = 1; col <= 27; col++)
                 {
@@ -1279,27 +1281,27 @@ public class ReportService : IReportInterface
                     // Formats
                     ws.Cell(fourWkRow, 2).Style.NumberFormat.Format = "#,##0";
                     ws.Cell(fourWkRow, 3).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(fourWkRow, 4).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 5).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(fourWkRow, 4).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 5).Style.NumberFormat.Format = "0%";
                     ws.Cell(fourWkRow, 6).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(fourWkRow, 7).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(fourWkRow, 7).Style.NumberFormat.Format = "0%";
                     ws.Cell(fourWkRow, 8).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(fourWkRow, 9).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 10).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(fourWkRow, 9).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 10).Style.NumberFormat.Format = "0%";
                     ws.Cell(fourWkRow, 11).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(fourWkRow, 12).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 13).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 14).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 15).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 16).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 17).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 18).Style.NumberFormat.Format = "R #,##0.00";
-                    ws.Cell(fourWkRow, 19).Style.NumberFormat.Format = "R #,##0.00";
+                    ws.Cell(fourWkRow, 12).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 13).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 14).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 15).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 16).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 17).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 18).Style.NumberFormat.Format = "#,##0";
+                    ws.Cell(fourWkRow, 19).Style.NumberFormat.Format = "#,##0";
                     ws.Cell(fourWkRow, 20).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(fourWkRow, 21).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(fourWkRow, 22).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(fourWkRow, 21).Style.NumberFormat.Format = "0%";
+                    ws.Cell(fourWkRow, 22).Style.NumberFormat.Format = "0%";
                     ws.Cell(fourWkRow, 23).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(fourWkRow, 24).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(fourWkRow, 24).Style.NumberFormat.Format = "0%";
 
                     for (int col = 1; col <= 27; col++)
                     {
@@ -1324,30 +1326,45 @@ public class ReportService : IReportInterface
                     }
                 }
 
-                // Auto-fit Columns based on data rows, then enforce minimum width to allow wrapping
-                int lastDataOrSummaryRow = reportRows.Count >= 4 ? avgRow + 2 : avgRow + 1;
-                for (int col = 1; col <= 27; col++)
-                {
-                    ws.Column(col).AdjustToContents(5, lastDataOrSummaryRow);
-                    double currentWidth = ws.Column(col).Width;
-                    
-                    double minWidth = 10;
-                    if (col == 1) minWidth = 24; // Week label
-                    else if (col == 13) minWidth = 16; // Pre-Offer to Approved Accum %
-                    else if (col == 18 || col == 19) minWidth = 18; // Currency values
-                    else if (col == 25 || col == 26) minWidth = 18; // Duration strings
-                    
-                    if (currentWidth < minWidth)
-                    {
-                        ws.Column(col).Width = minWidth;
-                    }
-                    else
-                    {
-                        ws.Column(col).Width = currentWidth + 2;
-                    }
-                }
-
+                // Recalculate formulas first
                 workbook.RecalculateAllFormulas();
+
+                // Set explicit compact column widths to match desired layout and prevent server-side AdjustToContents font/recalculation issues (####)
+                ws.Column(1).Width = 22;   // Week label
+                
+                // Integer columns (9 width)
+                ws.Column(2).Width = 9;    // Quick Check
+                ws.Column(3).Width = 9;    // Pre-Offer
+                ws.Column(6).Width = 9;    // Pre-Offer Approved
+                ws.Column(8).Width = 9;    // Afford
+                ws.Column(11).Width = 9;   // Auth
+                ws.Column(20).Width = 9;   // App.s Declined / Rejected
+                ws.Column(23).Width = 9;   // Still Pending
+                
+                // Percentage columns (8 width)
+                ws.Column(4).Width = 8;    // Wkly %
+                ws.Column(5).Width = 8;    // Accum %
+                ws.Column(7).Width = 8;    // Pre-Offer Approved %
+                ws.Column(9).Width = 8;    // Wkly %
+                ws.Column(10).Width = 8;   // Accum %
+                ws.Column(12).Width = 8;   // Au. to Pre-offer
+                ws.Column(13).Width = 8;   // Pre-Offer to Approved Accum %
+                ws.Column(14).Width = 8;   // Auth.to Total Apps
+                ws.Column(15).Width = 8;   // Auth.to Total Accum %
+                ws.Column(16).Width = 8;   // AU to AFF
+                ws.Column(17).Width = 8;   // Auth to Afford Accum %
+                ws.Column(21).Width = 8;   // Wkly Decl to Total Apps %
+                ws.Column(22).Width = 8;   // Accum %
+                ws.Column(24).Width = 8;   // % Pending
+                
+                // Deal Value columns (12 width)
+                ws.Column(18).Width = 12;  // Wkly Avg Value of Deals
+                ws.Column(19).Width = 12;  // Wkly GP Value of Deals
+                
+                // Duration columns (15 width)
+                ws.Column(25).Width = 15;  // Quick Check to Affordability
+                ws.Column(26).Width = 15;  // Affordability to Approval
+                ws.Column(27).Width = 15;  // Quick Check to Approval
 
                 using (var stream = new MemoryStream())
                 {
@@ -2253,27 +2270,27 @@ FROM BaseData";
                 // Formats for Averages
                 ws.Cell(avgRow, 2).Style.NumberFormat.Format = "#,##0";
                 ws.Cell(avgRow, 3).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 4).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 5).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 4).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 5).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 6).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 7).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 7).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 8).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 9).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 10).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 9).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 10).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 11).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 12).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 13).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 14).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 15).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 16).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 17).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 18).Style.NumberFormat.Format = "R #,##0.00";
-                ws.Cell(avgRow, 19).Style.NumberFormat.Format = "R #,##0.00";
+                ws.Cell(avgRow, 12).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 13).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 14).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 15).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 16).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 17).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 18).Style.NumberFormat.Format = "#,##0";
+                ws.Cell(avgRow, 19).Style.NumberFormat.Format = "#,##0";
                 ws.Cell(avgRow, 20).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 21).Style.NumberFormat.Format = "0.0%";
-                ws.Cell(avgRow, 22).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 21).Style.NumberFormat.Format = "0%";
+                ws.Cell(avgRow, 22).Style.NumberFormat.Format = "0%";
                 ws.Cell(avgRow, 23).Style.NumberFormat.Format = "#,##0";
-                ws.Cell(avgRow, 24).Style.NumberFormat.Format = "0.0%";
+                ws.Cell(avgRow, 24).Style.NumberFormat.Format = "0%";
 
                 for (int col = 1; col <= 27; col++)
                 {
@@ -2367,27 +2384,27 @@ FROM BaseData";
                     // Formats for 6Month Average
                     ws.Cell(sixMonthRow, 2).Style.NumberFormat.Format = "#,##0";
                     ws.Cell(sixMonthRow, 3).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(sixMonthRow, 4).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 5).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(sixMonthRow, 4).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 5).Style.NumberFormat.Format = "0%";
                     ws.Cell(sixMonthRow, 6).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(sixMonthRow, 7).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(sixMonthRow, 7).Style.NumberFormat.Format = "0%";
                     ws.Cell(sixMonthRow, 8).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(sixMonthRow, 9).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 10).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(sixMonthRow, 9).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 10).Style.NumberFormat.Format = "0%";
                     ws.Cell(sixMonthRow, 11).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(sixMonthRow, 12).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 13).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 14).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 15).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 16).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 17).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 18).Style.NumberFormat.Format = "R #,##0.00";
-                    ws.Cell(sixMonthRow, 19).Style.NumberFormat.Format = "R #,##0.00";
+                    ws.Cell(sixMonthRow, 12).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 13).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 14).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 15).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 16).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 17).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 18).Style.NumberFormat.Format = "#,##0";
+                    ws.Cell(sixMonthRow, 19).Style.NumberFormat.Format = "#,##0";
                     ws.Cell(sixMonthRow, 20).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(sixMonthRow, 21).Style.NumberFormat.Format = "0.0%";
-                    ws.Cell(sixMonthRow, 22).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(sixMonthRow, 21).Style.NumberFormat.Format = "0%";
+                    ws.Cell(sixMonthRow, 22).Style.NumberFormat.Format = "0%";
                     ws.Cell(sixMonthRow, 23).Style.NumberFormat.Format = "#,##0";
-                    ws.Cell(sixMonthRow, 24).Style.NumberFormat.Format = "0.0%";
+                    ws.Cell(sixMonthRow, 24).Style.NumberFormat.Format = "0%";
 
                     for (int col = 1; col <= 27; col++)
                     {
@@ -2412,29 +2429,45 @@ FROM BaseData";
                     }
                 }
 
-                // Auto-fit Columns based on data rows, then enforce minimum width to allow wrapping
-                for (int col = 1; col <= 27; col++)
-                {
-                    ws.Column(col).AdjustToContents(5, lastRow + 2);
-                    double currentWidth = ws.Column(col).Width;
-                    
-                    double minWidth = 10;
-                    if (col == 1) minWidth = 12; // Month label
-                    else if (col == 13) minWidth = 16; // Pre-Offer to Approved Accum %
-                    else if (col == 18 || col == 19) minWidth = 18; // Currency values
-                    else if (col == 25 || col == 26) minWidth = 18; // Duration strings
-                    
-                    if (currentWidth < minWidth)
-                    {
-                        ws.Column(col).Width = minWidth;
-                    }
-                    else
-                    {
-                        ws.Column(col).Width = currentWidth + 2;
-                    }
-                }
-
+                // Recalculate formulas first
                 workbook.RecalculateAllFormulas();
+
+                // Set explicit compact column widths to match desired layout and prevent server-side AdjustToContents font/recalculation issues (####)
+                ws.Column(1).Width = 12;   // Month label
+                
+                // Integer columns (9 width)
+                ws.Column(2).Width = 9;    // Quick Check
+                ws.Column(3).Width = 9;    // Pre-Offer
+                ws.Column(6).Width = 9;    // Pre-Offer Approved
+                ws.Column(8).Width = 9;    // Afford
+                ws.Column(11).Width = 9;   // Auth
+                ws.Column(20).Width = 9;   // Rejected
+                ws.Column(23).Width = 9;   // Still Pending
+                
+                // Percentage columns (8 width)
+                ws.Column(4).Width = 8;    // Mthly %
+                ws.Column(5).Width = 8;    // Accum %
+                ws.Column(7).Width = 8;    // Pre-Offer Approved %
+                ws.Column(9).Width = 8;    // Mthly %
+                ws.Column(10).Width = 8;   // Accum %
+                ws.Column(12).Width = 8;   // Au. to Pre-offer
+                ws.Column(13).Width = 8;   // Pre-Offer to Approved Accum %
+                ws.Column(14).Width = 8;   // Auth.to Total Apps
+                ws.Column(15).Width = 8;   // Auth.to Total Accum %
+                ws.Column(16).Width = 8;   // AU to AFF
+                ws.Column(17).Width = 8;   // Auth to Afford Accum %
+                ws.Column(21).Width = 8;   // Mthly %
+                ws.Column(22).Width = 8;   // Accum %
+                ws.Column(24).Width = 8;   // % Pending
+                
+                // Deal Value columns (12 width)
+                ws.Column(18).Width = 12;  // Avg Size Deals
+                ws.Column(19).Width = 12;  // Avg GP Deals
+                
+                // Duration columns (15 width)
+                ws.Column(25).Width = 15;  // Quick Check to Affordability
+                ws.Column(26).Width = 15;  // Affordability to Approval
+                ws.Column(27).Width = 15;  // Quick Check to Approval
 
                 using (var stream = new MemoryStream())
                 {
@@ -2788,7 +2821,7 @@ GROUP BY OutstandingStep;";
                 ws.PageSetup.FitToPages(1, 0);
 
                 // Title Block
-                ws.Cell(1, 1).Value = "Vetting Dept. Action Report.";
+                ws.Cell(1, 1).Value = "Vetting Dept. Action Monthly Report.";
                 ws.Range(1, 1, 1, stepsList.Count + 2).Merge();
                 ws.Cell(1, 1).Style.Font.Bold = true;
                 ws.Cell(1, 1).Style.Font.FontSize = 14;
@@ -3900,4 +3933,1678 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
             public int CFwd { get; set; }
             public int Differ { get; set; }
         }
-}
+
+        public async Task<byte[]> GenerateSalesStatsByAreaCodeReportAsync(string monthEnd)
+        {
+            string connectionString = _db.ConnectionString();
+
+            int targetMonth;
+            int targetYear;
+            if (string.IsNullOrEmpty(monthEnd) || monthEnd.Equals("Current", StringComparison.OrdinalIgnoreCase) || monthEnd.Equals("null", StringComparison.OrdinalIgnoreCase))
+            {
+                DateTime? maxClosedDate = null;
+                try
+                {
+                    using SqlConnection connection = new SqlConnection(connectionString);
+                    await connection.OpenAsync();
+                    foreach (string me in await connection.QueryAsync<string>("SELECT DISTINCT MonthEnd FROM ApplicationData WHERE MonthEnd IS NOT NULL AND MonthEnd LIKE '[0-9][0-9]-[0-9][0-9][0-9][0-9]'"))
+                    {
+                        if (DateTime.TryParseExact(me, "MM-yyyy", null, System.Globalization.DateTimeStyles.None, out var parsedDate) && (!maxClosedDate.HasValue || parsedDate > maxClosedDate.Value))
+                        {
+                            maxClosedDate = parsedDate;
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                }
+                if (maxClosedDate.HasValue)
+                {
+                    DateTime nextMonthDate = maxClosedDate.Value.AddMonths(1);
+                    targetMonth = nextMonthDate.Month;
+                    targetYear = nextMonthDate.Year;
+                }
+                else
+                {
+                    DateTime today = DateTime.Today;
+                    if (today.Day >= 21)
+                    {
+                        DateTime nextMonth = today.AddMonths(1);
+                        targetMonth = nextMonth.Month;
+                        targetYear = nextMonth.Year;
+                    }
+                    else
+                    {
+                        targetMonth = today.Month;
+                        targetYear = today.Year;
+                    }
+                }
+                monthEnd = $"{targetMonth:D2}-{targetYear}";
+            }
+            else
+            {
+                string[] parts = monthEnd.Split('-');
+                if (parts.Length != 2 || !int.TryParse(parts[0], out var m) || !int.TryParse(parts[1], out var y))
+                {
+                    throw new ArgumentException("Invalid monthEnd format. Expected MM-yyyy.");
+                }
+                targetMonth = m;
+                targetYear = y;
+            }
+
+            // Create workbook from scratch
+            using (var workbook = new XLWorkbook())
+            {
+                // Query historical data
+                List<HistoricalRowDto> historicalData = new List<HistoricalRowDto>();
+                using (var conn = new SqlConnection(connectionString))
+                {
+                    await conn.OpenAsync();
+                    historicalData = (await conn.QueryAsync<HistoricalRowDto>("SELECT * FROM dbo.HistoricalSalesStats ORDER BY Year ASC, Month ASC")).ToList();
+                }
+
+                var sheetsToBuild = new[]
+                {
+                    "Company",
+                    "Greg SLS1",
+                    "Ash SLS3",
+                    "Rowna - S017",
+                    "Nomfa S015",
+                    "Limpopo - Deli S018",
+                    "Unati (SL19)",
+                    "OFFICE"
+                };
+
+                int endYear = (targetMonth >= 3) ? targetYear + 1 : targetYear;
+                int startYearOf48 = endYear - 4;
+
+                // Generate 48 months list
+                List<DateTime> all48Months = new List<DateTime>();
+                DateTime loopMonth = new DateTime(startYearOf48, 3, 20);
+                DateTime maxMonth = new DateTime(endYear, 2, 20);
+                while (loopMonth <= maxMonth)
+                {
+                    all48Months.Add(loopMonth);
+                    loopMonth = loopMonth.AddMonths(1);
+                    loopMonth = new DateTime(loopMonth.Year, loopMonth.Month, 20);
+                }
+
+                DateTime targetMonthEnd = new DateTime(targetYear, targetMonth, 20);
+
+                // Months for dynamic population from May 2026 to targetMonthEnd
+                List<DateTime> monthsToPopulate = new List<DateTime>();
+                DateTime dynStart = new DateTime(2026, 5, 20);
+                DateTime loopDyn = dynStart;
+                while (loopDyn <= targetMonthEnd)
+                {
+                    monthsToPopulate.Add(loopDyn);
+                    loopDyn = loopDyn.AddMonths(1);
+                    loopDyn = new DateTime(loopDyn.Year, loopDyn.Month, 20);
+                }
+
+                // Target rows mapping
+                int selectedRowIndex = 5 + (targetYear - startYearOf48) * 12 + (targetMonth - 3);
+
+                foreach (var wsName in sheetsToBuild)
+                {
+                    var ws = workbook.Worksheets.Add(wsName);
+                    if (wsName.Equals("OFFICE", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SetupOfficeSheetStructure(ws);
+                    }
+                    else
+                    {
+                        string repName = wsName;
+                        if (wsName.Equals("Company", StringComparison.OrdinalIgnoreCase)) repName = "COMPANY";
+                        SetupRepSheetStructure(ws, wsName, repName);
+                    }
+
+                    // Fill 48 rows
+                    for (int i = 0; i < all48Months.Count; i++)
+                    {
+                        DateTime mEnd = all48Months[i];
+                        int rIdx = 5 + i;
+
+                        string monthLabel = mEnd.Month == 1 
+                            ? $"January {mEnd.Year}" 
+                            : mEnd.ToString("MMMM", System.Globalization.CultureInfo.InvariantCulture);
+                        
+                        ws.Cell(rIdx, 1).Value = monthLabel;
+
+                        if (mEnd <= targetMonthEnd)
+                        {
+                            if (mEnd < new DateTime(2026, 5, 20))
+                            {
+                                // Load historical data
+                                var hist = historicalData.FirstOrDefault(h => h.SheetName.Equals(wsName, StringComparison.OrdinalIgnoreCase)
+                                    && h.Year == mEnd.Year && h.Month == mEnd.Month);
+                                if (hist != null)
+                                {
+                                    if (hist.ColB.HasValue) ws.Cell(rIdx, 2).Value = hist.ColB.Value;
+                                    if (hist.ColC.HasValue) ws.Cell(rIdx, 3).Value = hist.ColC.Value;
+                                    if (hist.ColD.HasValue) ws.Cell(rIdx, 4).Value = hist.ColD.Value;
+                                    if (hist.ColE.HasValue) ws.Cell(rIdx, 5).Value = hist.ColE.Value;
+                                    if (hist.ColF.HasValue) ws.Cell(rIdx, 6).Value = hist.ColF.Value;
+                                    if (hist.ColG.HasValue) ws.Cell(rIdx, 7).Value = hist.ColG.Value;
+                                    if (hist.ColH.HasValue) ws.Cell(rIdx, 8).Value = hist.ColH.Value;
+                                    if (hist.ColI.HasValue) ws.Cell(rIdx, 9).Value = hist.ColI.Value;
+                                    if (hist.ColJ.HasValue) ws.Cell(rIdx, 10).Value = hist.ColJ.Value;
+                                    if (hist.ColK.HasValue) ws.Cell(rIdx, 11).Value = hist.ColK.Value;
+                                    if (hist.ColL.HasValue) ws.Cell(rIdx, 12).Value = hist.ColL.Value;
+                                    if (hist.ColM.HasValue) ws.Cell(rIdx, 13).Value = hist.ColM.Value;
+                                    if (hist.ColN.HasValue) ws.Cell(rIdx, 14).Value = hist.ColN.Value;
+                                    if (hist.ColO.HasValue) ws.Cell(rIdx, 15).Value = hist.ColO.Value;
+                                    if (hist.ColP.HasValue) ws.Cell(rIdx, 16).Value = hist.ColP.Value;
+
+                                    if (wsName.Equals("OFFICE", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        if (hist.ColQ.HasValue) ws.Cell(rIdx, 17).Value = hist.ColQ.Value;
+                                        if (hist.ColR.HasValue) ws.Cell(rIdx, 18).Value = hist.ColR.Value;
+                                        if (hist.ColS.HasValue) ws.Cell(rIdx, 19).Value = hist.ColS.Value;
+                                        if (hist.ColT.HasValue) ws.Cell(rIdx, 20).Value = hist.ColT.Value;
+                                        if (hist.ColU.HasValue) ws.Cell(rIdx, 21).Value = hist.ColU.Value;
+                                        if (hist.ColV.HasValue) ws.Cell(rIdx, 22).Value = hist.ColV.Value;
+                                        if (hist.ColW.HasValue) ws.Cell(rIdx, 23).Value = hist.ColW.Value;
+                                        if (hist.ColX.HasValue) ws.Cell(rIdx, 24).Value = hist.ColX.Value;
+                                        if (hist.ColY.HasValue) ws.Cell(rIdx, 25).Value = hist.ColY.Value;
+                                        if (hist.ColZ.HasValue) ws.Cell(rIdx, 26).Value = hist.ColZ.Value;
+                                        if (hist.ColAA.HasValue) ws.Cell(rIdx, 27).Value = hist.ColAA.Value;
+                                        if (hist.ColAB.HasValue) ws.Cell(rIdx, 28).Value = hist.ColAB.Value;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (wsName.Equals("OFFICE", StringComparison.OrdinalIgnoreCase))
+                            ApplyOfficeRowFormatting(ws, rIdx);
+                        else
+                            ApplyRepRowFormatting(ws, rIdx);
+                    }
+                }
+
+                // Fill dynamic calculations from May 2026 onwards
+                if (monthsToPopulate.Count > 0)
+                {
+                    using (SqlConnection conn = new SqlConnection(connectionString))
+                    {
+                        await conn.OpenAsync();
+
+                        foreach (var mEnd in monthsToPopulate)
+                        {
+                            string currMonthEndStr = $"{mEnd.Month:D2}-{mEnd.Year}";
+                            DateTime currStartDate = new DateTime(mEnd.Year, mEnd.Month, 21).AddMonths(-1);
+                            DateTime currEndDate = mEnd;
+                            DateTime currSixMonthsAgo = currEndDate.AddMonths(-6);
+                            DateTime currTwelveMonthsAgo = currEndDate.AddMonths(-12);
+                            DateTime currFourWeeksAgo = currEndDate.AddDays(-28);
+
+                            DateTime m1 = currEndDate;
+                            DateTime m2 = m1.AddMonths(-1);
+                            DateTime m3 = m1.AddMonths(-2);
+                            string m1Str = $"{m1.Month:D2}-{m1.Year}";
+                            string m2Str = $"{m2.Month:D2}-{m2.Year}";
+                            string m3Str = $"{m3.Month:D2}-{m3.Year}";
+
+                            // 1. Concluded Deals GP for all reps
+                            string gpQuery = @"
+                            WITH NormalizedPWords AS (
+                                SELECT 
+                                    ID, PName, Role, isActive,
+                                    CAST(COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS VARCHAR(50)) AS ActiveCode,
+                                    RepCode
+                                FROM dbo.PWords
+                            ),
+                            UserHierarchyPaths AS (
+                                SELECT 
+                                    ID AS StartUserID, 
+                                    ID AS CurrentUserID, 
+                                    Role AS CurrentRole, 
+                                    IsSubRep,
+                                    0 AS Level
+                                FROM dbo.PWords
+                                
+                                UNION ALL
+                                
+                                SELECT 
+                                    uhp.StartUserID, 
+                                    parent.ID, 
+                                    parent.Role, 
+                                    parent.IsSubRep,
+                                    uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT 
+                                    StartUserID, 
+                                    MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths 
+                                GROUP BY StartUserID
+                            )
+                            SELECT 
+                                hm.RepUserID,
+                                repInfo.RepCode,
+                                SUM((ad.FinalTerm * ad.FinalInstallment) - ad.FinalLoanAmount) AS GPAmount
+                            FROM dbo.ApplicationData ad
+                            LEFT JOIN dbo.PWords startingUser ON CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.ConsultentID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.DealerID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.RepID AS VARCHAR(50))
+                            LEFT JOIN HierarchyMap hm ON startingUser.ID = hm.StartUserID
+                            LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                            WHERE ad.Appr_Decl IN ('Approved', 'A') 
+                              AND ad.MonthEnd = @MonthEnd
+                              AND ad.Firstname1 <> 'Test'
+                              AND ad.Authno IS NOT NULL AND ad.Authno > 0
+                            GROUP BY hm.RepUserID, repInfo.RepCode";
+
+                            var gpList = await conn.QueryAsync(gpQuery, new { MonthEnd = currMonthEndStr });
+                            var repGPs = gpList.Where(g => g.RepCode != null).ToDictionary(
+                                g => (string)g.RepCode,
+                                g => (decimal)g.GPAmount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 2. Targets for this year/month
+                            var targetsList = await conn.QueryAsync<RepTargetDto>(
+                                "SELECT RepCode, Value FROM dbo.RepTargets WHERE Year = @Year AND Month = @Month",
+                                new { Year = mEnd.Year, Month = mEnd.Month }
+                            );
+                            var repTargetsDict = targetsList.Where(t => t.RepCode != null).ToDictionary(
+                                t => t.RepCode,
+                                t => t.Value,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 3. No. of Dealers
+                            string dlrsQuery = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT repInfo.RepCode, COUNT(*) AS DealerCount
+                            FROM dbo.PWords pw
+                            LEFT JOIN HierarchyMap hm ON pw.ID = hm.StartUserID
+                            LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                            WHERE pw.Role = 'Dealer' 
+                              AND pw.isActive = 1
+                              AND pw.CreatedDate < @CutoffDate
+                            GROUP BY repInfo.RepCode";
+
+                            var dlrsList = await conn.QueryAsync(dlrsQuery, new { CutoffDate = currEndDate.AddDays(1) });
+                            var repDlrsDict = dlrsList.Where(d => d.RepCode != null).ToDictionary(
+                                d => (string)d.RepCode,
+                                d => (int)d.DealerCount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 4. Active 6
+                            string active6Query = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT repInfo.RepCode, COUNT(DISTINCT pw.ID) AS ActiveCount
+                            FROM dbo.ApplicationData ad
+                            INNER JOIN dbo.PWords pw ON CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.ConsultentID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.DealerID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.RepID AS VARCHAR(50))
+                            LEFT JOIN HierarchyMap hm ON pw.ID = hm.StartUserID
+                            LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                            WHERE ad.DateApplyed >= @StartDate AND ad.DateApplyed < @EndDate
+                              AND ad.Firstname1 <> 'Test'
+                            GROUP BY repInfo.RepCode";
+
+                            var active6List = await conn.QueryAsync(active6Query, new { StartDate = currSixMonthsAgo, EndDate = currEndDate.AddDays(1) });
+                            var repActive6Dict = active6List.Where(a => a.RepCode != null).ToDictionary(
+                                a => (string)a.RepCode,
+                                a => (int)a.ActiveCount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 5. Active 12
+                            var active12List = await conn.QueryAsync(active6Query, new { StartDate = currTwelveMonthsAgo, EndDate = currEndDate.AddDays(1) });
+                            var repActive12Dict = active12List.Where(a => a.RepCode != null).ToDictionary(
+                                a => (string)a.RepCode,
+                                a => (int)a.ActiveCount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 6. New Dealers
+                            string newDealerQuery = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT repInfo.RepCode, COUNT(*) AS NewDealerCount
+                            FROM dbo.PWords pw
+                            LEFT JOIN HierarchyMap hm ON pw.ID = hm.StartUserID
+                            LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                            WHERE pw.Role = 'Dealer' 
+                              AND pw.CreatedDate >= @StartDate AND pw.CreatedDate < @EndDate
+                            GROUP BY repInfo.RepCode";
+
+                            var newDealerList = await conn.QueryAsync(newDealerQuery, new { StartDate = currStartDate, EndDate = currEndDate.AddDays(1) });
+                            var repNewDealerDict = newDealerList.Where(n => n.RepCode != null).ToDictionary(
+                                n => (string)n.RepCode,
+                                n => (int)n.NewDealerCount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 7. Consultants
+                            string cnsltsQuery = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT repInfo.RepCode, COUNT(*) AS ConsultantsCount
+                            FROM dbo.PWords pw
+                            LEFT JOIN HierarchyMap hm ON pw.ID = hm.StartUserID
+                            LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                            WHERE pw.Role = 'Consultant'
+                              AND pw.isActive = 1
+                              AND pw.CreatedDate < @CutoffDate
+                            GROUP BY repInfo.RepCode";
+
+                            var cnsltsList = await conn.QueryAsync(cnsltsQuery, new { CutoffDate = currEndDate.AddDays(1) });
+                            var repCnsltsDict = cnsltsList.Where(c => c.RepCode != null).ToDictionary(
+                                c => (string)c.RepCode,
+                                c => (int)c.ConsultantsCount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 8. Str Pd
+                            string strPdQuery = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT repInfo.RepCode, COUNT(DISTINCT pw.ID) AS StrPdCount
+                            FROM dbo.ApplicationData ad
+                            INNER JOIN dbo.PWords pw ON CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.ConsultentID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.DealerID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.RepID AS VARCHAR(50))
+                            LEFT JOIN HierarchyMap hm ON pw.ID = hm.StartUserID
+                            LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                            WHERE ad.Appr_Decl IN ('Approved', 'A')
+                              AND ad.MonthEnd = @MonthEnd
+                              AND ad.Authno IS NOT NULL AND ad.Authno > 0
+                              AND ad.Firstname1 <> 'Test'
+                            GROUP BY repInfo.RepCode";
+
+                            var strPdList = await conn.QueryAsync(strPdQuery, new { MonthEnd = currMonthEndStr });
+                            var repStrPdDict = strPdList.Where(s => s.RepCode != null).ToDictionary(
+                                s => (string)s.RepCode,
+                                s => (int)s.StrPdCount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 9. Dealers > 9
+                            string dlrsOver9Query = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT RepCode, COUNT(*) AS CountOfDealers FROM (
+                                SELECT repInfo.RepCode, pw.ID, COUNT(*) AS DealsCount
+                                FROM dbo.ApplicationData ad
+                                INNER JOIN dbo.PWords pw ON CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.ConsultentID AS VARCHAR(50))
+                                    OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.DealerID AS VARCHAR(50))
+                                    OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(pw.RepID AS VARCHAR(50))
+                                LEFT JOIN HierarchyMap hm ON pw.ID = hm.StartUserID
+                                LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                                WHERE ad.Appr_Decl IN ('Approved', 'A') 
+                                  AND ad.ApprovedDatetime >= @StartDate AND ad.ApprovedDatetime < @EndDate
+                                  AND ad.Firstname1 <> 'Test'
+                                  AND ad.Authno IS NOT NULL AND ad.Authno > 0
+                                GROUP BY repInfo.RepCode, pw.ID
+                                HAVING COUNT(*) > 9
+                            ) AS t
+                            GROUP BY RepCode";
+
+                            var dlrsOver9List = await conn.QueryAsync(dlrsOver9Query, new { StartDate = currStartDate, EndDate = currEndDate.AddDays(1) });
+                            var repDlrsOver9Dict = dlrsOver9List.Where(d => d.RepCode != null).ToDictionary(
+                                d => (string)d.RepCode,
+                                d => (int)d.CountOfDealers,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 10. Consultants > 30k
+                            string cnsltOver30kQuery = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT RepCode, COUNT(*) AS CountOfConsultants FROM (
+                                SELECT repInfo.RepCode, startingUser.ID, SUM(COALESCE(ad.FinalLoanAmount, 0)) AS DealsSum
+                                FROM dbo.ApplicationData ad
+                                LEFT JOIN dbo.PWords startingUser ON CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.ConsultentID AS VARCHAR(50))
+                                    OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.DealerID AS VARCHAR(50))
+                                    OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.RepID AS VARCHAR(50))
+                                LEFT JOIN HierarchyMap hm ON startingUser.ID = hm.StartUserID
+                                LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                                WHERE ad.Appr_Decl IN ('Approved', 'A')
+                                  AND ad.MonthEnd IN (@Month1, @Month2, @Month3)
+                                  AND ad.Firstname1 <> 'Test'
+                                GROUP BY repInfo.RepCode, startingUser.ID
+                                HAVING SUM(COALESCE(ad.FinalLoanAmount, 0)) / 3.0 > 30000
+                            ) AS t
+                            GROUP BY RepCode";
+
+                            var cnsltOver30kList = await conn.QueryAsync(cnsltOver30kQuery, new { Month1 = m1Str, Month2 = m2Str, Month3 = m3Str });
+                            var repCnsltOver30kDict = cnsltOver30kList.Where(c => c.RepCode != null).ToDictionary(
+                                c => (string)c.RepCode,
+                                c => (int)c.CountOfConsultants,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 11. Cnslt Act 3 Mnths
+                            string cnsltAct3MQuery = @"
+                            WITH UserHierarchyPaths AS (
+                                SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, IsSubRep, 0 AS Level FROM dbo.PWords
+                                UNION ALL
+                                SELECT uhp.StartUserID, parent.ID, parent.Role, parent.IsSubRep, uhp.Level + 1
+                                FROM UserHierarchyPaths uhp
+                                INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+                                INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+                                WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+                            ),
+                            HierarchyMap AS (
+                                SELECT StartUserID, MAX(CASE WHEN CurrentRole = 'Rep' AND ISNULL(IsSubRep, 0) = 0 THEN CurrentUserID END) AS RepUserID
+                                FROM UserHierarchyPaths GROUP BY StartUserID
+                            )
+                            SELECT repInfo.RepCode, COUNT(DISTINCT startingUser.ID) AS ActiveConsultantsCount
+                            FROM dbo.ApplicationData ad
+                            LEFT JOIN dbo.PWords startingUser ON CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.ConsultentID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.DealerID AS VARCHAR(50))
+                                OR CAST(ad.Dealer_code AS VARCHAR(50)) = CAST(startingUser.RepID AS VARCHAR(50))
+                            LEFT JOIN HierarchyMap hm ON startingUser.ID = hm.StartUserID
+                            LEFT JOIN dbo.PWords repInfo ON hm.RepUserID = repInfo.ID
+                            WHERE ad.Appr_Decl IN ('Approved', 'A')
+                              AND ad.MonthEnd IN (@Month1, @Month2, @Month3)
+                              AND ad.Firstname1 <> 'Test'
+                            GROUP BY repInfo.RepCode";
+
+                            var cnsltAct3MList = await conn.QueryAsync(cnsltAct3MQuery, new { Month1 = m1Str, Month2 = m2Str, Month3 = m3Str });
+                            var repCnsltAct3MDict = cnsltAct3MList.Where(c => c.RepCode != null).ToDictionary(
+                                c => (string)c.RepCode,
+                                c => (int)c.ActiveConsultantsCount,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // 12. Calls
+                            string callsQuery = @"
+                            SELECT Employee, AVG(Calls) AS AvgCalls
+                            FROM dbo.Daily_Communication
+                            WHERE Date > @FourWeeksAgo AND Date <= @MonthEndDate
+                            GROUP BY Employee";
+
+                            var callsList = await conn.QueryAsync(callsQuery, new { FourWeeksAgo = currFourWeeksAgo, MonthEndDate = currEndDate });
+                            var employeeCallsDict = callsList.Where(c => c.Employee != null).ToDictionary(
+                                c => (string)c.Employee,
+                                c => Convert.ToDecimal(c.AvgCalls),
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            var repsList = new[] { "Greg SLS1", "Ash SLS3", "Rowna - S017", "Nomfa S015", "Limpopo - Deli S018", "Unati (SL19)" };
+                            var repToCodeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                { "Greg SLS1", "SLS1" },
+                                { "Ash SLS3", "SLS3" },
+                                { "Rowna - S017", "S017" },
+                                { "Nomfa S015", "S015" },
+                                { "Limpopo - Deli S018", "S018" },
+                                { "Unati (SL19)", "SL19" }
+                            };
+                            var repToEmployeeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                { "SLS1", "Greg" },
+                                { "SLS3", "Matt" },
+                                { "S017", "Rowna" },
+                                { "S015", "Nomfaneleko" },
+                                { "S018", "Deli" },
+                                { "SL19", "Unathi" },
+                                { "SLS7", "Penelope" },
+                                { "SLS0", "Jabu" }
+                            };
+
+                            foreach (var sheetName in repsList)
+                            {
+                                var ws = workbook.Worksheet(sheetName);
+                                int rIdx = 5 + (mEnd.Year - startYearOf48) * 12 + (mEnd.Month - 3);
+                                if (rIdx < 5 || rIdx > 52) continue;
+
+                                string rCode = repToCodeMap[sheetName];
+
+                                // B: GP
+                                decimal gpVal = repGPs.ContainsKey(rCode) ? repGPs[rCode] : 0m;
+                                ws.Cell(rIdx, 2).Value = gpVal;
+
+                                // C: Target
+                                if (repTargetsDict.ContainsKey(rCode))
+                                {
+                                    ws.Cell(rIdx, 3).Value = repTargetsDict[rCode];
+                                }
+
+                                // D: %
+                                ws.Cell(rIdx, 4).FormulaA1 = $"+B{rIdx}/C{rIdx}";
+
+                                // E: No. of Dlrs
+                                int totalDlrs = repDlrsDict.ContainsKey(rCode) ? repDlrsDict[rCode] : 0;
+                                ws.Cell(rIdx, 5).Value = totalDlrs;
+
+                                // F: Active 6
+                                int active6 = repActive6Dict.ContainsKey(rCode) ? repActive6Dict[rCode] : 0;
+                                ws.Cell(rIdx, 6).Value = active6;
+
+                                // G: Active 12
+                                int active12 = repActive12Dict.ContainsKey(rCode) ? repActive12Dict[rCode] : 0;
+                                ws.Cell(rIdx, 7).Value = active12;
+
+                                // H: Dorm
+                                ws.Cell(rIdx, 8).FormulaA1 = $"+E{rIdx}-G{rIdx}";
+
+                                // I: New dealer
+                                int newDlrs = repNewDealerDict.ContainsKey(rCode) ? repNewDealerDict[rCode] : 0;
+                                ws.Cell(rIdx, 9).Value = newDlrs;
+
+                                // J: Cnslts
+                                int cnslts = repCnsltsDict.ContainsKey(rCode) ? repCnsltsDict[rCode] : 0;
+                                ws.Cell(rIdx, 10).Value = cnslts;
+
+                                // K: Str Pd
+                                int strPd = repStrPdDict.ContainsKey(rCode) ? repStrPdDict[rCode] : 0;
+                                ws.Cell(rIdx, 11).Value = strPd;
+
+                                // L: 6 Mth Ave GP
+                                ws.Cell(rIdx, 12).FormulaA1 = $"AVERAGE(B{rIdx-5}:B{rIdx})";
+
+                                // M: Dlrs > 9
+                                int dlrsOver9 = repDlrsOver9Dict.ContainsKey(rCode) ? repDlrsOver9Dict[rCode] : 0;
+                                ws.Cell(rIdx, 13).Value = dlrsOver9;
+
+                                // N: Cnslt > 30k
+                                int cnsltOver30k = repCnsltOver30kDict.ContainsKey(rCode) ? repCnsltOver30kDict[rCode] : 0;
+                                ws.Cell(rIdx, 14).Value = cnsltOver30k;
+
+                                // O: Cnslt Act 3 M
+                                int cnsltAct3M = repCnsltAct3MDict.ContainsKey(rCode) ? repCnsltAct3MDict[rCode] : 0;
+                                ws.Cell(rIdx, 15).Value = cnsltAct3M;
+
+                                // P: Calls
+                                if (rCode == "SLS1" || rCode == "SLS3")
+                                {
+                                    ws.Cell(rIdx, 16).Value = 0;
+                                }
+                                else if (repToEmployeeMap.TryGetValue(rCode, out var empName) && employeeCallsDict.TryGetValue(empName, out var callsVal))
+                                {
+                                    ws.Cell(rIdx, 16).Value = callsVal;
+                                }
+                                else
+                                {
+                                    ws.Cell(rIdx, 16).Value = 0;
+                                }
+
+                                ApplyRepRowFormatting(ws, rIdx);
+                            }
+
+                            // OFFICE Sheet
+                            var officeWS = workbook.Worksheet("OFFICE");
+                            int officeRow = 5 + (mEnd.Year - startYearOf48) * 12 + (mEnd.Month - 3);
+                            if (officeRow >= 5 && officeRow <= 52)
+                            {
+                                // S001 (Online)
+                                decimal onlineGP = repGPs.ContainsKey("S001") ? repGPs["S001"] : 0m;
+                                officeWS.Cell(officeRow, 5).Value = onlineGP;
+                                if (repTargetsDict.ContainsKey("S001"))
+                                    officeWS.Cell(officeRow, 6).Value = repTargetsDict["S001"];
+                                officeWS.Cell(officeRow, 7).FormulaA1 = $"=IF(F{officeRow}>0, E{officeRow}/F{officeRow}, 0)";
+                                officeWS.Cell(officeRow, 8).Value = repDlrsDict.ContainsKey("S001") ? repDlrsDict["S001"] : 0;
+                                officeWS.Cell(officeRow, 9).Value = repActive6Dict.ContainsKey("S001") ? repActive6Dict["S001"] : 0;
+                                officeWS.Cell(officeRow, 10).Value = repActive12Dict.ContainsKey("S001") ? repActive12Dict["S001"] : 0;
+                                officeWS.Cell(officeRow, 11).FormulaA1 = $"=H{officeRow}-J{officeRow}";
+
+                                // SLS0 (Jabu)
+                                decimal jabuGP = repGPs.ContainsKey("SLS0") ? repGPs["SLS0"] : 0m;
+                                officeWS.Cell(officeRow, 12).Value = jabuGP;
+                                if (repTargetsDict.ContainsKey("SLS0"))
+                                    officeWS.Cell(officeRow, 13).Value = repTargetsDict["SLS0"];
+                                officeWS.Cell(officeRow, 14).FormulaA1 = $"=IF(M{officeRow}>0, L{officeRow}/M{officeRow}, 0)";
+
+                                // SLS5 (New SLS5)
+                                decimal sls5GP = repGPs.ContainsKey("SLS5") ? repGPs["SLS5"] : 0m;
+                                officeWS.Cell(officeRow, 15).Value = sls5GP;
+                                if (repTargetsDict.ContainsKey("SLS5"))
+                                    officeWS.Cell(officeRow, 16).Value = repTargetsDict["SLS5"];
+                                officeWS.Cell(officeRow, 17).FormulaA1 = $"=IF(P{officeRow}>0, O{officeRow}/P{officeRow}, 0)";
+
+                                // SLS7 (Penelope)
+                                decimal peneGP = repGPs.ContainsKey("SLS7") ? repGPs["SLS7"] : 0m;
+                                officeWS.Cell(officeRow, 18).Value = peneGP;
+                                if (repTargetsDict.ContainsKey("SLS7"))
+                                    officeWS.Cell(officeRow, 19).Value = repTargetsDict["SLS7"];
+                                officeWS.Cell(officeRow, 20).FormulaA1 = $"=IF(S{officeRow}>0, R{officeRow}/S{officeRow}, 0)";
+
+                                // FACTORIES (Factories)
+                                decimal factoriesGP = repGPs.ContainsKey("FACTORIES") ? repGPs["FACTORIES"] : 0m;
+                                officeWS.Cell(officeRow, 21).Value = factoriesGP;
+                                if (repTargetsDict.ContainsKey("FACTORIES"))
+                                    officeWS.Cell(officeRow, 22).Value = repTargetsDict["FACTORIES"];
+                                officeWS.Cell(officeRow, 23).FormulaA1 = $"=IF(V{officeRow}>0, U{officeRow}/V{officeRow}, 0)";
+
+                                // SLS6 / S006 (SLS6)
+                                decimal s006GP = repGPs.ContainsKey("S006") ? repGPs["S006"] : (repGPs.ContainsKey("SLS6") ? repGPs["SLS6"] : 0m);
+                                officeWS.Cell(officeRow, 24).Value = s006GP;
+                                officeWS.Cell(officeRow, 25).Value = repDlrsDict.ContainsKey("S006") ? repDlrsDict["S006"] : (repDlrsDict.ContainsKey("SLS6") ? repDlrsDict["SLS6"] : 0);
+                                officeWS.Cell(officeRow, 26).Value = repActive6Dict.ContainsKey("S006") ? repActive6Dict["S006"] : (repActive6Dict.ContainsKey("SLS6") ? repActive6Dict["SLS6"] : 0);
+                                officeWS.Cell(officeRow, 27).Value = repActive12Dict.ContainsKey("S006") ? repActive12Dict["S006"] : (repActive12Dict.ContainsKey("SLS6") ? repActive12Dict["SLS6"] : 0);
+                                officeWS.Cell(officeRow, 28).FormulaA1 = $"=IF(Y{officeRow}>0, X{officeRow}/Y{officeRow}, 0)";
+
+                                // Totals formulas
+                                officeWS.Cell(officeRow, 2).FormulaA1 = $"=SUM(E{officeRow}, L{officeRow}, O{officeRow}, R{officeRow}, U{officeRow}, X{officeRow})";
+                                officeWS.Cell(officeRow, 3).FormulaA1 = $"=SUM(F{officeRow}, M{officeRow}, P{officeRow}, S{officeRow}, V{officeRow})";
+                                officeWS.Cell(officeRow, 4).FormulaA1 = $"=IF(C{officeRow}>0, B{officeRow}/C{officeRow}, 0)";
+
+                                ApplyOfficeRowFormatting(officeWS, officeRow);
+                            }
+                        }
+                    }
+                }
+
+                // Fill Targets for Future Months on Rep/Office sheets
+                var allRepsList = new[] { "Greg SLS1", "Ash SLS3", "Rowna - S017", "Nomfa S015", "Limpopo - Deli S018", "Unati (SL19)" };
+                var allRepToCodeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    { "Greg SLS1", "SLS1" },
+                    { "Ash SLS3", "SLS3" },
+                    { "Rowna - S017", "S017" },
+                    { "Nomfa S015", "S015" },
+                    { "Limpopo - Deli S018", "S018" },
+                    { "Unati (SL19)", "SL19" }
+                };
+
+                using (var conn = new SqlConnection(connectionString))
+                {
+                    await conn.OpenAsync();
+
+                    for (int i = 0; i < all48Months.Count; i++)
+                    {
+                        DateTime mEnd = all48Months[i];
+                        if (mEnd > targetMonthEnd)
+                        {
+                            int rIdx = 5 + i;
+
+                            // Query targets for this future month
+                            var targetsList = await conn.QueryAsync<RepTargetDto>(
+                                "SELECT RepCode, Value FROM dbo.RepTargets WHERE Year = @Year AND Month = @Month",
+                                new { Year = mEnd.Year, Month = mEnd.Month }
+                            );
+                            var repTargetsDict = targetsList.Where(t => t.RepCode != null).ToDictionary(
+                                t => t.RepCode,
+                                t => t.Value,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+
+                            // Rep sheets
+                            foreach (var sheetName in allRepsList)
+                            {
+                                var ws = workbook.Worksheet(sheetName);
+                                string rCode = allRepToCodeMap[sheetName];
+                                if (repTargetsDict.TryGetValue(rCode, out var val))
+                                {
+                                    ws.Cell(rIdx, 3).Value = val;
+                                }
+                                ApplyRepRowFormatting(ws, rIdx);
+                            }
+
+                            // OFFICE sheet
+                            var officeWS = workbook.Worksheet("OFFICE");
+                            if (repTargetsDict.TryGetValue("SLS0", out var targetSLS0)) officeWS.Cell(rIdx, 6).Value = targetSLS0;
+                            if (repTargetsDict.TryGetValue("SLS5", out var targetSLS5)) officeWS.Cell(rIdx, 9).Value = targetSLS5;
+                            if (repTargetsDict.TryGetValue("SLS7", out var targetSLS7)) officeWS.Cell(rIdx, 12).Value = targetSLS7;
+
+                            // Totals Target formula
+                            officeWS.Cell(rIdx, 3).FormulaA1 = $"=SUM(F{rIdx}, I{rIdx}, L{rIdx}, O{rIdx})";
+                            officeWS.Cell(rIdx, 4).FormulaA1 = $"=IF(C{rIdx}>0, B{rIdx}/C{rIdx}, 0)";
+
+                            ApplyOfficeRowFormatting(officeWS, rIdx);
+                        }
+                    }
+                }
+
+                // Populate Company Sheet B-P sum formulas
+                var coWS = workbook.Worksheet("Company");
+                for (int r = 5; r <= 52; r++)
+                {
+                    if (r <= selectedRowIndex)
+                    {
+                        coWS.Cell(r, 2).FormulaA1 = $"='Greg SLS1'!B{r}+'Ash SLS3'!B{r}+'Rowna - S017'!B{r}+'Nomfa S015'!B{r}+'Limpopo - Deli S018'!B{r}+OFFICE!B{r}+'Unati (SL19)'!B{r}";
+                        coWS.Cell(r, 3).FormulaA1 = $"='Greg SLS1'!C{r}+'Ash SLS3'!C{r}+'Rowna - S017'!C{r}+'Nomfa S015'!C{r}+'Limpopo - Deli S018'!C{r}+OFFICE!C{r}+'Unati (SL19)'!C{r}";
+                        coWS.Cell(r, 4).FormulaA1 = $"+B{r}/C{r}";
+                        coWS.Cell(r, 5).FormulaA1 = $"='Greg SLS1'!E{r}+'Ash SLS3'!E{r}+'Rowna - S017'!E{r}+'Nomfa S015'!E{r}+'Limpopo - Deli S018'!E{r}+'Unati (SL19)'!E{r}";
+                        coWS.Cell(r, 6).FormulaA1 = $"='Greg SLS1'!F{r}+'Ash SLS3'!F{r}+'Rowna - S017'!F{r}+'Nomfa S015'!F{r}+'Limpopo - Deli S018'!F{r}+'Unati (SL19)'!F{r}";
+                        coWS.Cell(r, 7).FormulaA1 = $"='Greg SLS1'!G{r}+'Ash SLS3'!G{r}+'Rowna - S017'!G{r}+'Nomfa S015'!G{r}+'Limpopo - Deli S018'!G{r}+'Unati (SL19)'!G{r}";
+                        coWS.Cell(r, 8).FormulaA1 = $"+E{r}-G{r}";
+                        coWS.Cell(r, 9).FormulaA1 = $"='Greg SLS1'!I{r}+'Ash SLS3'!I{r}+'Rowna - S017'!I{r}+'Nomfa S015'!I{r}+'Limpopo - Deli S018'!I{r}+'Unati (SL19)'!I{r}";
+                        coWS.Cell(r, 10).FormulaA1 = $"='Greg SLS1'!J{r}+'Ash SLS3'!J{r}+'Rowna - S017'!J{r}+'Nomfa S015'!J{r}+'Limpopo - Deli S018'!J{r}+'Unati (SL19)'!J{r}";
+                        coWS.Cell(r, 11).FormulaA1 = $"='Greg SLS1'!K{r}+'Ash SLS3'!K{r}+'Rowna - S017'!K{r}+'Nomfa S015'!K{r}+'Limpopo - Deli S018'!K{r}+'Unati (SL19)'!K{r}";
+                        
+                        int startAvg = Math.Max(5, r - 5);
+                        coWS.Cell(r, 12).FormulaA1 = $"AVERAGE(B{startAvg}:B{r})";
+                        
+                        coWS.Cell(r, 13).FormulaA1 = $"='Greg SLS1'!M{r}+'Ash SLS3'!M{r}+'Rowna - S017'!M{r}+'Nomfa S015'!M{r}+'Limpopo - Deli S018'!M{r}+'Unati (SL19)'!M{r}";
+                        coWS.Cell(r, 14).FormulaA1 = $"='Greg SLS1'!N{r}+'Ash SLS3'!N{r}+'Rowna - S017'!N{r}+'Nomfa S015'!N{r}+'Limpopo - Deli S018'!N{r}+'Unati (SL19)'!N{r}";
+                        coWS.Cell(r, 15).FormulaA1 = $"='Greg SLS1'!O{r}+'Ash SLS3'!O{r}+'Rowna - S017'!O{r}+'Nomfa S015'!O{r}+'Limpopo - Deli S018'!O{r}+'Unati (SL19)'!O{r}";
+                        coWS.Cell(r, 16).FormulaA1 = $"='Greg SLS1'!P{r}+'Ash SLS3'!P{r}+'Rowna - S017'!P{r}+'Nomfa S015'!P{r}+'Limpopo - Deli S018'!P{r}+'Unati (SL19)'!P{r}";
+                    }
+                    else
+                    {
+                        // Future months: only Target column
+                        coWS.Cell(r, 3).FormulaA1 = $"='Greg SLS1'!C{r}+'Ash SLS3'!C{r}+'Rowna - S017'!C{r}+'Nomfa S015'!C{r}+'Limpopo - Deli S018'!C{r}+OFFICE!C{r}+'Unati (SL19)'!C{r}";
+                    }
+                    ApplyRepRowFormatting(coWS, r);
+                }
+
+                // Bottom Summary Section on Company sheet
+                int currentYearStartRow = 5 + (endYear - 1 - startYearOf48) * 12;
+                int prevYearStartRow = currentYearStartRow - 12;
+                int prevYearEndRow = currentYearStartRow - 1;
+                int prevPrevYearStartRow = prevYearStartRow - 12;
+                int prevPrevYearEndRow = prevYearStartRow - 1;
+                int prevPrevPrevYearStartRow = prevPrevYearStartRow - 12;
+                int prevPrevPrevYearEndRow = prevPrevYearStartRow - 1;
+
+                // Row 53: empty spacer
+                coWS.Row(53).Height = 15;
+
+                // Row 54: Total Averages
+                coWS.Cell(54, 1).Value = "Total Averages";
+                coWS.Cell(54, 2).FormulaA1 = $"AVERAGE(B5:B{selectedRowIndex})";
+                coWS.Cell(54, 3).FormulaA1 = $"AVERAGE(C5:C{selectedRowIndex})";
+                coWS.Cell(54, 4).FormulaA1 = $"+B54/C54";
+                ApplySummaryRowFormatting(coWS, 54, false);
+
+                // Row 55: 6 months Avg
+                coWS.Cell(55, 1).Value = "6 months Avg";
+                int avg6Start = Math.Max(5, selectedRowIndex - 5);
+                coWS.Cell(55, 2).FormulaA1 = $"AVERAGE(B{avg6Start}:B{selectedRowIndex})";
+                coWS.Cell(55, 3).FormulaA1 = $"AVERAGE(C{avg6Start}:C{selectedRowIndex})";
+                coWS.Cell(55, 4).FormulaA1 = $"+B55/C55";
+                ApplySummaryRowFormatting(coWS, 55, false);
+
+                // Row 56: 12 months Avg
+                coWS.Cell(56, 1).Value = "12 months Avg";
+                int avg12Start = Math.Max(5, selectedRowIndex - 11);
+                coWS.Cell(56, 2).FormulaA1 = $"AVERAGE(B{avg12Start}:B{selectedRowIndex})";
+                coWS.Cell(56, 3).FormulaA1 = $"AVERAGE(C{avg12Start}:C{selectedRowIndex})";
+                coWS.Cell(56, 4).FormulaA1 = $"+B56/C56";
+                ApplySummaryRowFormatting(coWS, 56, false);
+
+                // Row 57: Prev Year Avg
+                coWS.Cell(57, 1).Value = "Prev Year Avg";
+                coWS.Cell(57, 2).FormulaA1 = $"AVERAGE(B{prevYearStartRow}:B{prevYearEndRow})";
+                coWS.Cell(57, 3).FormulaA1 = $"AVERAGE(C{prevYearStartRow}:C{prevYearEndRow})";
+                coWS.Cell(57, 4).FormulaA1 = $"+B57/C57";
+                coWS.Cell(57, 5).Value = "Act/ Trgt";
+                coWS.Cell(57, 6).Value = "Act /";
+                coWS.Cell(57, 7).Value = "Trgt /";
+                foreach (int c in new[] { 5, 6, 7 })
+                {
+                    coWS.Cell(57, c).Style.Font.Bold = true;
+                    coWS.Cell(57, c).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                }
+                ApplySummaryRowFormatting(coWS, 57, false);
+
+                // Row 58: headers
+                coWS.Cell(58, 3).Value = "Over / -Short";
+                coWS.Cell(58, 6).Value = "Pr Yr";
+                coWS.Cell(58, 7).Value = "Pr Yr";
+                foreach (int c in new[] { 3, 6, 7 })
+                {
+                    coWS.Cell(58, c).Style.Font.Bold = true;
+                    coWS.Cell(58, c).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                }
+
+                // Row 59: YTD
+                coWS.Cell(59, 1).Value = $"YTD - Feb {endYear}";
+                coWS.Cell(59, 2).FormulaA1 = $"SUM(B{currentYearStartRow}:B{selectedRowIndex})";
+                coWS.Cell(59, 3).FormulaA1 = $"SUM(C{currentYearStartRow}:C{selectedRowIndex})";
+                coWS.Cell(59, 4).FormulaA1 = $"+B59-C59";
+                coWS.Cell(59, 5).FormulaA1 = $"+B59/C59";
+                coWS.Cell(59, 6).FormulaA1 = $"=(+C59-B59)/B60";
+                coWS.Cell(59, 7).FormulaA1 = $"=(+C59-C60)/C60";
+                ApplySummaryRowFormatting(coWS, 59, true);
+
+                // Row 60: Yr ended Feb (endYear - 1)
+                coWS.Cell(60, 1).Value = $"Yr ended Feb {endYear - 1}";
+                coWS.Cell(60, 2).FormulaA1 = $"SUM(B{prevYearStartRow}:B{prevYearEndRow})";
+                coWS.Cell(60, 3).FormulaA1 = $"SUM(C{prevYearStartRow}:C{prevYearEndRow})";
+                coWS.Cell(60, 4).FormulaA1 = $"+B60-C60";
+                coWS.Cell(60, 5).FormulaA1 = $"+B60/C60";
+                coWS.Cell(60, 6).FormulaA1 = $"=(+C60-B60)/B61";
+                coWS.Cell(60, 7).FormulaA1 = $"=(+C60-C61)/C61";
+                ApplySummaryRowFormatting(coWS, 60, true);
+
+                // Row 61: Yr ended Feb (endYear - 2)
+                coWS.Cell(61, 1).Value = $"Yr ended Feb {endYear - 2}";
+                coWS.Cell(61, 2).FormulaA1 = $"SUM(B{prevPrevYearStartRow}:B{prevPrevYearEndRow})";
+                coWS.Cell(61, 3).FormulaA1 = $"SUM(C{prevPrevYearStartRow}:C{prevPrevYearEndRow})";
+                coWS.Cell(61, 4).FormulaA1 = $"+B61-C61";
+                coWS.Cell(61, 5).FormulaA1 = $"+B61/C61";
+                coWS.Cell(61, 6).FormulaA1 = $"=(+B61-B62)/B62";
+                coWS.Cell(61, 7).FormulaA1 = $"=(+C61-C62)/C62";
+                ApplySummaryRowFormatting(coWS, 61, true);
+
+                // Row 62: Yr ended Feb (endYear - 3)
+                coWS.Cell(62, 1).Value = $"Yr ended Feb {endYear - 3}";
+                coWS.Cell(62, 2).FormulaA1 = $"SUM(B{prevPrevPrevYearStartRow}:B{prevPrevPrevYearEndRow})";
+                coWS.Cell(62, 3).FormulaA1 = $"SUM(C{prevPrevPrevYearStartRow}:C{prevPrevPrevYearEndRow})";
+                coWS.Cell(62, 4).FormulaA1 = $"+B62-C62";
+                coWS.Cell(62, 5).FormulaA1 = $"+B62/C62";
+                coWS.Cell(62, 6).FormulaA1 = $"=(+B62-B63)/B63";
+                coWS.Cell(62, 7).FormulaA1 = $"=(+C62-C63)/C63";
+                ApplySummaryRowFormatting(coWS, 62, true);
+
+                // Static historical years
+                var staticHistYears = new Dictionary<int, (decimal GP, decimal Target)>
+                {
+                    { 2023, (25733250.34m, 31090000m) },
+                    { 2022, (20994402m, 26968000m) },
+                    { 2021, (18353246m, 32609000m) },
+                    { 2020, (24180656m, 31552000m) },
+                    { 2019, (20572221m, 29140000m) },
+                    { 2018, (19199712m, 26340000m) },
+                    { 2017, (20492055.33m, 27575000m) },
+                    { 2016, (9677203.55m, 11790000m) },
+                    { 2015, (17951917m, 24540000m) },
+                    { 2014, (10431776m, 14140000m) },
+                    { 2013, (9129334.31m, 12622002.13m) },
+                    { 2012, (8631297.61m, 9235000m) },
+                    { 2011, (6167936.89m, 6370000m) },
+                    { 2010, (4101718.79m, 4990000m) },
+                    { 2009, (3655272.02m, 3840000m) },
+                    { 2008, (2989673.65m, 4470000m) },
+                    { 2007, (3302072.54m, 4060000m) }
+                };
+
+                int rSum = 63;
+                foreach (var kvp in staticHistYears)
+                {
+                    int yr = kvp.Key;
+                    if (yr == 2007)
+                    {
+                        coWS.Row(rSum).Height = 15; // Row 79 spacer
+                        rSum++;
+                    }
+
+                    coWS.Cell(rSum, 1).Value = $"Yr ended Feb {yr}";
+                    coWS.Cell(rSum, 2).Value = kvp.Value.GP;
+                    coWS.Cell(rSum, 3).Value = kvp.Value.Target;
+                    coWS.Cell(rSum, 4).FormulaA1 = $"+B{rSum}-C{rSum}";
+                    coWS.Cell(rSum, 5).FormulaA1 = $"+B{rSum}/C{rSum}";
+
+                    if (yr > 2008)
+                    {
+                        int nextR = (yr == 2008) ? rSum + 2 : rSum + 1; // account for spacer row
+                        coWS.Cell(rSum, 6).FormulaA1 = $"=(+B{rSum}-B{nextR})/B{nextR}";
+                        coWS.Cell(rSum, 7).FormulaA1 = $"=(+C{rSum}-C{nextR})/C{nextR}";
+                    }
+
+                    ApplySummaryRowFormatting(coWS, rSum, true);
+                    rSum++;
+                }
+
+                // Adjust columns
+                foreach (var ws in workbook.Worksheets)
+                {
+                    ws.Columns().AdjustToContents(4, ws.LastRowUsed()?.RowNumber() ?? 5);
+                }
+
+                // Recalculate
+                try { workbook.RecalculateAllFormulas(); } catch {}
+
+                using (var stream = new MemoryStream())
+                {
+                    workbook.SaveAs(stream);
+                    return stream.ToArray();
+                }
+            }
+        }
+
+        private void SetupRepSheetStructure(IXLWorksheet ws, string wsName, string repName)
+        {
+            ws.Cell("A1").Value = "Sales Statistics";
+            ws.Cell("A1").Style.Font.FontSize = 16;
+            ws.Cell("A1").Style.Font.Bold = true;
+
+            ws.Cell("C2").Value = repName;
+            ws.Cell("C2").Style.Font.FontSize = 12;
+            ws.Cell("C2").Style.Font.Bold = true;
+
+            ws.Cell("F3").Value = "Months Active";
+            ws.Cell("F3").Style.Font.Bold = true;
+            ws.Cell("F3").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range("F3:G3").Merge();
+
+            // Set up column headers
+            string[] headers = new[]
+            {
+                "Month", "Monthly GP", "Target", "%", "No. of Dlrs", "6", "12", "Dorm",
+                "New dealer", "Cnslts", "Str Pd", "6 Mth Ave GP", "Dlrs > 9", "Cnslt > 30k", "Cnslt Act 3M", "4 week Ave calls"
+            };
+
+            for (int col = 1; col <= 16; col++)
+            {
+                var cell = ws.Cell(4, col);
+                cell.Value = headers[col - 1];
+                cell.Style.Font.Bold = true;
+                cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                cell.Style.Fill.BackgroundColor = XLColor.LightGray;
+                cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            }
+
+            ws.ShowGridLines = true;
+        }
+
+        private void SetupOfficeSheetStructure(IXLWorksheet ws)
+        {
+            ws.Cell("A1").Value = "Office Statistics";
+            ws.Cell("A1").Style.Font.FontSize = 16;
+            ws.Cell("A1").Style.Font.Bold = true;
+
+            ws.Cell("C2").Value = "OFFICE";
+            ws.Cell("C2").Style.Font.FontSize = 12;
+            ws.Cell("C2").Style.Font.Bold = true;
+
+            ws.Cell("E3").Value = "Jabu";
+            ws.Cell("E3").Style.Font.Bold = true;
+            ws.Cell("E3").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range("E3:G3").Merge();
+
+            ws.Cell("H3").Value = "New SLS5";
+            ws.Cell("H3").Style.Font.Bold = true;
+            ws.Cell("H3").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range("H3:J3").Merge();
+
+            ws.Cell("K3").Value = "Penelope";
+            ws.Cell("K3").Style.Font.Bold = true;
+            ws.Cell("K3").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range("K3:M3").Merge();
+
+            ws.Cell("N3").Value = "SLS6";
+            ws.Cell("N3").Style.Font.Bold = true;
+            ws.Cell("N3").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range("N3:P3").Merge();
+
+            ws.Cell("Q3").Value = "OFFICE";
+            ws.Cell("Q3").Style.Font.Bold = true;
+            ws.Cell("Q3").Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range("Q3:R3").Merge();
+
+            string[] headers = new[]
+            {
+                "Month", "GP Totals", "Target Totals", "%",
+                "Jabu GP", "Jabu Target", "Jabu %",
+                "New SLS5 GP", "New SLS5 Target", "New SLS5 %",
+                "Penelope GP", "Penelope Target", "Penelope %",
+                "SLS6 GP", "SLS6 Target", "SLS6 %",
+                "OFFICE Active Dealers", "OFFICE Active Consultants"
+            };
+
+            for (int col = 1; col <= 18; col++)
+            {
+                var cell = ws.Cell(4, col);
+                cell.Value = headers[col - 1];
+                cell.Style.Font.Bold = true;
+                cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                cell.Style.Fill.BackgroundColor = XLColor.LightGray;
+                cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            }
+
+            ws.ShowGridLines = true;
+        }
+
+        private void ApplyRepRowFormatting(IXLWorksheet ws, int row)
+        {
+            ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0"; // GP
+            ws.Cell(row, 3).Style.NumberFormat.Format = "#,##0"; // Target
+            ws.Cell(row, 4).Style.NumberFormat.Format = "0%";      // %
+            ws.Cell(row, 5).Style.NumberFormat.Format = "#,##0";     // No. of Dlrs
+            ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";     // Active 6
+            ws.Cell(row, 7).Style.NumberFormat.Format = "#,##0";     // Active 12
+            ws.Cell(row, 8).Style.NumberFormat.Format = "#,##0";     // Dormant
+            ws.Cell(row, 9).Style.NumberFormat.Format = "#,##0";     // New Dealer
+            ws.Cell(row, 10).Style.NumberFormat.Format = "#,##0";    // Consultants
+            ws.Cell(row, 11).Style.NumberFormat.Format = "#,##0";    // Str Paid
+            ws.Cell(row, 12).Style.NumberFormat.Format = "#,##0"; // 6 Mth Ave GP
+            ws.Cell(row, 13).Style.NumberFormat.Format = "#,##0";    // Dlrs > 9
+            ws.Cell(row, 14).Style.NumberFormat.Format = "#,##0";    // Cnslt > 30k
+            ws.Cell(row, 15).Style.NumberFormat.Format = "#,##0";    // Cnslt Act 3M
+            ws.Cell(row, 16).Style.NumberFormat.Format = "#,##0";    // Calls
+
+            // Apply thin borders to all data cells
+            for (int col = 1; col <= 16; col++)
+            {
+                ws.Cell(row, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            }
+        }
+
+        private void ApplyOfficeRowFormatting(IXLWorksheet ws, int row)
+        {
+            ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0";  // GP Totals
+            ws.Cell(row, 3).Style.NumberFormat.Format = "#,##0";  // Target Totals
+            ws.Cell(row, 4).Style.NumberFormat.Format = "0%";       // %
+            
+            ws.Cell(row, 5).Style.NumberFormat.Format = "#,##0";  // Jabu GP
+            ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0";  // Jabu Target
+            ws.Cell(row, 7).Style.NumberFormat.Format = "0%";       // Jabu %
+            
+            ws.Cell(row, 8).Style.NumberFormat.Format = "#,##0";  // New SLS5 GP
+            ws.Cell(row, 9).Style.NumberFormat.Format = "#,##0";  // New SLS5 Target
+            ws.Cell(row, 10).Style.NumberFormat.Format = "0%";      // New SLS5 %
+
+            ws.Cell(row, 11).Style.NumberFormat.Format = "#,##0"; // Penelope GP
+            ws.Cell(row, 12).Style.NumberFormat.Format = "#,##0"; // Penelope Target
+            ws.Cell(row, 13).Style.NumberFormat.Format = "0%";      // Penelope %
+
+            ws.Cell(row, 14).Style.NumberFormat.Format = "#,##0"; // SLS6 GP
+            ws.Cell(row, 15).Style.NumberFormat.Format = "#,##0"; // SLS6 Target
+            ws.Cell(row, 16).Style.NumberFormat.Format = "0%";      // SLS6 %
+            
+            ws.Cell(row, 17).Style.NumberFormat.Format = "#,##0";     // OFFICE Active Dealers
+            ws.Cell(row, 18).Style.NumberFormat.Format = "#,##0";     // OFFICE Active Consultants
+
+            // Apply thin borders to all data cells
+            for (int col = 1; col <= 18; col++)
+            {
+                ws.Cell(row, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            }
+        }
+
+        private void ApplySummaryRowFormatting(IXLWorksheet ws, int row, bool hasRates)
+        {
+            ws.Cell(row, 1).Style.Font.Bold = true;
+            ws.Cell(row, 2).Style.NumberFormat.Format = "#,##0;(#,##0);\"-\"";
+            ws.Cell(row, 3).Style.NumberFormat.Format = "#,##0;(#,##0);\"-\"";
+            
+            if (hasRates)
+            {
+                ws.Cell(row, 4).Style.NumberFormat.Format = "#,##0;(#,##0);\"-\"";
+                ws.Cell(row, 5).Style.NumberFormat.Format = "0%;(0%);\"-\"";
+                ws.Cell(row, 6).Style.NumberFormat.Format = "0%;(0%);\"-\"";
+                ws.Cell(row, 7).Style.NumberFormat.Format = "0%;(0%);\"-\"";
+                
+                for (int col = 1; col <= 7; col++)
+                {
+                    ws.Cell(row, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                }
+            }
+            else
+            {
+                ws.Cell(row, 4).Style.NumberFormat.Format = "0.00%;(0.00%);\"-\"";
+                
+                for (int col = 1; col <= 4; col++)
+                {
+                    ws.Cell(row, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                }
+            }
+        }
+
+        private class HistoricalRowDto
+        {
+            public string SheetName { get; set; } = "";
+            public int Year { get; set; }
+            public int Month { get; set; }
+            public string? ColA { get; set; }
+            public decimal? ColB { get; set; }
+            public decimal? ColC { get; set; }
+            public decimal? ColD { get; set; }
+            public decimal? ColE { get; set; }
+            public decimal? ColF { get; set; }
+            public decimal? ColG { get; set; }
+            public decimal? ColH { get; set; }
+            public decimal? ColI { get; set; }
+            public decimal? ColJ { get; set; }
+            public decimal? ColK { get; set; }
+            public decimal? ColL { get; set; }
+            public decimal? ColM { get; set; }
+            public decimal? ColN { get; set; }
+            public decimal? ColO { get; set; }
+            public decimal? ColP { get; set; }
+            public decimal? ColQ { get; set; }
+            public decimal? ColR { get; set; }
+            public decimal? ColS { get; set; }
+            public decimal? ColT { get; set; }
+            public decimal? ColU { get; set; }
+            public decimal? ColV { get; set; }
+            public decimal? ColW { get; set; }
+            public decimal? ColX { get; set; }
+            public decimal? ColY { get; set; }
+            public decimal? ColZ { get; set; }
+            public decimal? ColAA { get; set; }
+            public decimal? ColAB { get; set; }
+        }
+        private class WeeklyCommunicationRow
+        {
+            public DateTime Date { get; set; }
+            public string Employee { get; set; }
+            public string RepCode { get; set; }
+            public int? Calls { get; set; }
+            public int? WhatsApp { get; set; }
+            public int? Email { get; set; }
+            public int? SMS { get; set; }
+            public decimal? AvgCallMin { get; set; }
+            public decimal? CallMin { get; set; }
+            public int? Comments { get; set; }
+            public int? Total { get; set; }
+        }
+
+        public async Task<byte[]> GenerateWeeklyCommunicationSalesOfficeReportAsync(string dateFrom, string dateTo, string userGroup)
+        {
+            DateTime resolvedStart;
+            if (!DateTime.TryParse(dateFrom, out resolvedStart))
+                resolvedStart = DateTime.Today.AddMonths(-1);
+            DateTime resolvedEnd;
+            if (!DateTime.TryParse(dateTo, out resolvedEnd))
+                resolvedEnd = DateTime.Today;
+
+            string sqlQuery = @"
+SELECT DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0) AS Date, Daily_Communication.Employee, 
+       MAX(RepCodeSub.RepCode) AS RepCode,
+       SUM(Daily_Communication.Calls) AS Calls, SUM(Daily_Communication.WhatsApp) AS WhatsApp, 
+       SUM(Daily_Communication.Emails) AS Email, SUM(Daily_Communication.SMS) AS SMS, 
+       AVG(CAST(Daily_Communication.CallMin AS FLOAT) / NULLIF(Daily_Communication.Calls, 0)) AS AvgCallMin, 
+       SUM(Daily_Communication.CallMin) AS CallMin, 
+       SUM(Daily_Communication.Comments) AS Comments,
+       SUM(Daily_Communication.Calls) + SUM(Daily_Communication.WhatsApp) + SUM(Daily_Communication.Emails) + SUM(Daily_Communication.SMS) as Total
+FROM Daily_Communication 
+INNER JOIN PWords ON Daily_Communication.Employee = PWords.PName
+OUTER APPLY (SELECT TOP 1 p2.RepCode FROM PWords p2 WHERE p2.PName = Daily_Communication.Employee AND p2.RepCode IS NOT NULL) AS RepCodeSub
+WHERE (@DateFrom <= Daily_Communication.Date) AND (Daily_Communication.Date <= @DateTo) AND (PWords.UserGroup = @UserGroup)
+GROUP BY DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0), Daily_Communication.Employee";
+
+            List<WeeklyCommunicationRow> rawData = new List<WeeklyCommunicationRow>();
+            clsDatabase db = _db;
+            using (SqlConnection connection = new SqlConnection(db.ConnectionString()))
+            {
+                await connection.OpenAsync();
+                rawData = (await connection.QueryAsync<WeeklyCommunicationRow>(sqlQuery, new
+                {
+                    DateFrom = resolvedStart,
+                    DateTo = resolvedEnd,
+                    UserGroup = userGroup ?? "1"
+                })).ToList();
+            }
+
+            var distinctWeeks = rawData.Select(x => x.Date).Distinct().OrderBy(d => d).ToList();
+            var distinctEmployees = rawData.Select(x => x.Employee).Distinct().OrderBy(e => e).ToList();
+
+            using XLWorkbook workbook = new XLWorkbook();
+            IXLWorksheet ws = workbook.Worksheets.Add("Weekly Comm. Sales Office");
+            
+            ws.Cell(1, 1).Value = "WEEKLY SALES CALL REPORT";
+            ws.Cell(1, 1).Style.Font.Bold = true;
+            ws.Cell(1, 1).Style.Font.FontSize = 14;
+            
+            ws.Cell(2, 1).Value = "LOAN AGENTS";
+            ws.Cell(2, 1).Style.Font.Bold = true;
+            
+            int colIndex = 2; 
+            
+            foreach (var employee in distinctEmployees)
+            {
+                var empData = rawData.FirstOrDefault(x => x.Employee == employee);
+                string repCode = empData?.RepCode ?? "";
+
+                var r1 = ws.Range(3, colIndex, 3, colIndex + 7);
+                r1.Merge();
+                r1.Value = repCode;
+                r1.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
+                r1.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                
+                var r2 = ws.Range(4, colIndex, 4, colIndex + 7);
+                r2.Merge();
+                r2.Value = employee;
+                r2.Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
+                r2.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                
+                string[] headers = { "Calls", "SMS", "WhatsApp", "Emails", "TOTAL", "Total Call Mins", "Ave Min per Call", "Comments" };
+                for (int i = 0; i < headers.Length; i++)
+                {
+                    var cell = ws.Cell(5, colIndex + i);
+                    cell.Value = headers[i];
+                    cell.Style.Font.Bold = true;
+                    cell.Style.Alignment.TextRotation = 90;
+                    cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+                    cell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    cell.Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                }
+                colIndex += 8;
+            }
+            
+            ws.Range(3, 1, 4, 1).Merge();
+            ws.Cell(5, 1).Value = "Week Ended";
+            ws.Cell(5, 1).Style.Font.Bold = true;
+            ws.Cell(5, 1).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+            ws.Cell(5, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Cell(5, 1).Style.Alignment.TextRotation = 90;
+            ws.Cell(5, 1).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            
+            ws.Row(5).Height = 100;
+            
+            int rowIndex = 6;
+            foreach (var week in distinctWeeks)
+            {
+                ws.Cell(rowIndex, 1).Value = week.ToString("dd-MMM-yy");
+                ws.Cell(rowIndex, 1).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                
+                int empColIndex = 2;
+                foreach (var employee in distinctEmployees)
+                {
+                    var data = rawData.FirstOrDefault(x => x.Date == week && x.Employee == employee);
+                    
+                    if (data != null)
+                    {
+                        ws.Cell(rowIndex, empColIndex).Value = data.Calls.GetValueOrDefault();
+                        ws.Cell(rowIndex, empColIndex + 1).Value = data.SMS.GetValueOrDefault();
+                        ws.Cell(rowIndex, empColIndex + 2).Value = data.WhatsApp.GetValueOrDefault();
+                        ws.Cell(rowIndex, empColIndex + 3).Value = data.Email.GetValueOrDefault();
+                        ws.Cell(rowIndex, empColIndex + 4).Value = data.Total.GetValueOrDefault();
+                        
+                        var totalTime = TimeSpan.FromMinutes((double)data.CallMin.GetValueOrDefault());
+                        ws.Cell(rowIndex, empColIndex + 5).Value = totalTime;
+                        ws.Cell(rowIndex, empColIndex + 5).Style.NumberFormat.Format = "[h]:mm:ss";
+                        
+                        var avgTime = TimeSpan.FromMinutes((double)data.AvgCallMin.GetValueOrDefault());
+                        ws.Cell(rowIndex, empColIndex + 6).Value = avgTime;
+                        ws.Cell(rowIndex, empColIndex + 6).Style.NumberFormat.Format = "[h]:mm:ss";
+                        
+                        ws.Cell(rowIndex, empColIndex + 7).Value = data.Comments.GetValueOrDefault();
+                    }
+                    else
+                    {
+                        for (int i = 0; i < 8; i++) ws.Cell(rowIndex, empColIndex + i).Value = 0;
+                        ws.Cell(rowIndex, empColIndex + 5).Value = TimeSpan.Zero;
+                        ws.Cell(rowIndex, empColIndex + 5).Style.NumberFormat.Format = "[h]:mm:ss";
+                        ws.Cell(rowIndex, empColIndex + 6).Value = TimeSpan.Zero;
+                        ws.Cell(rowIndex, empColIndex + 6).Style.NumberFormat.Format = "[h]:mm:ss";
+                    }
+                    
+                    for (int i = 0; i < 8; i++)
+                        ws.Cell(rowIndex, empColIndex + i).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                        
+                    empColIndex += 8;
+                }
+                rowIndex++;
+            }
+            
+            ws.Cell(rowIndex, 1).Value = "AVERAGE";
+            ws.Cell(rowIndex, 1).Style.Font.Bold = true;
+            ws.Cell(rowIndex, 1).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            
+            int cIndex = 2;
+            foreach (var employee in distinctEmployees)
+            {
+                var empData = rawData.Where(x => x.Employee == employee).ToList();
+                var count = empData.Count;
+                if (count > 0)
+                {
+                    ws.Cell(rowIndex, cIndex).Value = empData.Average(x => x.Calls.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 1).Value = empData.Average(x => x.SMS.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 2).Value = empData.Average(x => x.WhatsApp.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 3).Value = empData.Average(x => x.Email.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 4).Value = empData.Average(x => x.Total.GetValueOrDefault());
+                    
+                    ws.Cell(rowIndex, cIndex + 5).Value = TimeSpan.FromMinutes((double)empData.Average(x => x.CallMin.GetValueOrDefault()));
+                    ws.Cell(rowIndex, cIndex + 5).Style.NumberFormat.Format = "[h]:mm:ss";
+                    
+                    ws.Cell(rowIndex, cIndex + 6).Value = TimeSpan.FromMinutes((double)empData.Average(x => x.AvgCallMin.GetValueOrDefault()));
+                    ws.Cell(rowIndex, cIndex + 6).Style.NumberFormat.Format = "[h]:mm:ss";
+                    
+                    ws.Cell(rowIndex, cIndex + 7).Value = empData.Average(x => x.Comments.GetValueOrDefault());
+                }
+                else
+                {
+                    for (int i = 0; i < 8; i++) ws.Cell(rowIndex, cIndex + i).Value = 0;
+                    ws.Cell(rowIndex, cIndex + 5).Value = TimeSpan.Zero;
+                    ws.Cell(rowIndex, cIndex + 5).Style.NumberFormat.Format = "[h]:mm:ss";
+                    ws.Cell(rowIndex, cIndex + 6).Value = TimeSpan.Zero;
+                    ws.Cell(rowIndex, cIndex + 6).Style.NumberFormat.Format = "[h]:mm:ss";
+                }
+                
+                for (int i = 0; i < 8; i++)
+                {
+                    ws.Cell(rowIndex, cIndex + i).Style.Font.Bold = true;
+                    ws.Cell(rowIndex, cIndex + i).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+                    if (i < 5 || i == 7) ws.Cell(rowIndex, cIndex + i).Style.NumberFormat.Format = "0";
+                }
+                cIndex += 8;
+            }
+            rowIndex++;
+            
+            ws.Cell(rowIndex, 1).Value = "4 Wk Avg";
+            ws.Cell(rowIndex, 1).Style.Font.Bold = true;
+            ws.Cell(rowIndex, 1).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+            
+            var last4Weeks = distinctWeeks.OrderByDescending(d => d).Take(4).ToList();
+            cIndex = 2;
+            foreach (var employee in distinctEmployees)
+            {
+                var emp4WkData = rawData.Where(x => x.Employee == employee && last4Weeks.Contains(x.Date)).ToList();
+                var count = emp4WkData.Count;
+                if (count > 0)
+                {
+                    ws.Cell(rowIndex, cIndex).Value = emp4WkData.Average(x => x.Calls.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 1).Value = emp4WkData.Average(x => x.SMS.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 2).Value = emp4WkData.Average(x => x.WhatsApp.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 3).Value = emp4WkData.Average(x => x.Email.GetValueOrDefault());
+                    ws.Cell(rowIndex, cIndex + 4).Value = emp4WkData.Average(x => x.Total.GetValueOrDefault());
+                    
+                    ws.Cell(rowIndex, cIndex + 5).Value = TimeSpan.FromMinutes((double)emp4WkData.Average(x => x.CallMin.GetValueOrDefault()));
+                    ws.Cell(rowIndex, cIndex + 5).Style.NumberFormat.Format = "[h]:mm:ss";
+                    
+                    ws.Cell(rowIndex, cIndex + 6).Value = TimeSpan.FromMinutes((double)emp4WkData.Average(x => x.AvgCallMin.GetValueOrDefault()));
+                    ws.Cell(rowIndex, cIndex + 6).Style.NumberFormat.Format = "[h]:mm:ss";
+                    
+                    ws.Cell(rowIndex, cIndex + 7).Value = emp4WkData.Average(x => x.Comments.GetValueOrDefault());
+                }
+                else
+                {
+                    for (int i = 0; i < 8; i++) ws.Cell(rowIndex, cIndex + i).Value = 0;
+                    ws.Cell(rowIndex, cIndex + 5).Value = TimeSpan.Zero;
+                    ws.Cell(rowIndex, cIndex + 5).Style.NumberFormat.Format = "[h]:mm:ss";
+                    ws.Cell(rowIndex, cIndex + 6).Value = TimeSpan.Zero;
+                    ws.Cell(rowIndex, cIndex + 6).Style.NumberFormat.Format = "[h]:mm:ss";
+                }
+                
+                for (int i = 0; i < 8; i++)
+                {
+                    ws.Cell(rowIndex, cIndex + i).Style.Font.Bold = true;
+                    ws.Cell(rowIndex, cIndex + i).Style.Border.OutsideBorder = XLBorderStyleValues.Medium;
+                    if (i < 5 || i == 7) ws.Cell(rowIndex, cIndex + i).Style.NumberFormat.Format = "0";
+                }
+                cIndex += 8;
+            }
+            
+            ws.Columns().AdjustToContents();
+            
+            using MemoryStream stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return stream.ToArray();
+        }
+
+
+
+        public async Task<byte[]> GenerateGoodsCategoryPerformanceReportAsync(string startDateStr, string endDateStr)
+        {
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("Goods Category Performance");
+            ws.Cell(1, 1).Value = "Goods Category Performance Report";
+            ws.Cell(1, 1).Style.Font.Bold = true;
+            ws.Cell(1, 1).Style.Font.FontSize = 14;
+
+            ws.Cell(3, 1).Value = "Period:";
+            ws.Cell(3, 2).Value = $"{startDateStr} to {endDateStr}";
+
+            ws.Columns().AdjustToContents();
+            using MemoryStream stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return stream.ToArray();
+        }
+
+
+
+        public async Task<byte[]> GenerateIncompleteInstallmentsReportAsync(string? startDateStr, string? endDateStr, string? crCtrlr)
+        {
+            using var conn = new SqlConnection(_db.ConnectionString());
+            var sb = new System.Text.StringBuilder(@"
+                SELECT 
+                    Amplifin_Mandates.LoanRefNo AS [Loan Ref],
+                    data.Acc AS [Account No],
+                    data.[Full First Name] AS [First Name],
+                    data.Surname AS [Surname],
+                    data.ID_No AS [ID Number],
+                    data.Cell AS [Cell],
+                    data.Tel_Home AS [Tel Home],
+                    data.Tel_Work AS [Tel Work],
+                    Amplifin_Instalments.InstalmentNumber AS [Inst #],
+                    Amplifin_Instalments.ActionDate AS [Action Date],
+                    Amplifin_Mandates.InstalmentAmount AS [Amount],
+                    Amplifin_Instalments.Status AS [Installment Status],
+                    Amplifin_Mandates.Status AS [Mandate Status],
+                    data.CrCtrlr AS [Cr Ctrlr],
+                    Amplifin_Instalments.LastUpdated AS [Last Updated]
+                FROM Amplifin_Mandates
+                INNER JOIN Amplifin_Instalments ON Amplifin_Mandates.RecordID = Amplifin_Instalments.RecordID
+                LEFT OUTER JOIN data ON Amplifin_Mandates.LoanRefNo = data.Auth_No
+                WHERE Amplifin_Mandates.Status NOT IN ('CANCELLED', 'STOPPED', 'INVALID')
+                  AND Amplifin_Instalments.Status = 'INCOMPLETE'
+            ");
+
+            var parameters = new DynamicParameters();
+
+            if (!string.IsNullOrWhiteSpace(startDateStr) && DateTime.TryParse(startDateStr, out DateTime startDate))
+            {
+                sb.AppendLine(" AND Amplifin_Instalments.ActionDate >= @StartDate");
+                parameters.Add("StartDate", startDate);
+            }
+
+            if (!string.IsNullOrWhiteSpace(endDateStr) && DateTime.TryParse(endDateStr, out DateTime endDate))
+            {
+                sb.AppendLine(" AND Amplifin_Instalments.ActionDate <= @EndDate");
+                parameters.Add("EndDate", endDate.Date.AddDays(1).AddTicks(-1));
+            }
+
+            if (!string.IsNullOrWhiteSpace(crCtrlr))
+            {
+                sb.AppendLine(" AND RTRIM(LTRIM(data.CrCtrlr)) = @CrCtrlr");
+                parameters.Add("CrCtrlr", crCtrlr.Trim());
+            }
+
+            sb.AppendLine(@"
+                GROUP BY 
+                    Amplifin_Mandates.RecordID, Amplifin_Mandates.ClientNo, Amplifin_Mandates.LoanRefNo, 
+                    Amplifin_Mandates.InstalmentAmount, Amplifin_Mandates.TotalAmount, Amplifin_Mandates.FirstDate, 
+                    Amplifin_Mandates.Status, Amplifin_Instalments.Status, Amplifin_Instalments.InstalmentNumber, 
+                    Amplifin_Instalments.ActionDate, data.Name, data.[Full First Name], data.Surname, 
+                    data.ID_No, data.Cell, data.Tel_Home, data.Tel_Work, data.Acc, data.CrCtrlr, Amplifin_Instalments.LastUpdated
+                ORDER BY Amplifin_Instalments.ActionDate DESC
+            ");
+
+            var list = (await conn.QueryAsync(sb.ToString(), parameters)).ToList();
+
+            DataTable dt = new DataTable("IncompleteInstallments");
+            if (list.Count > 0)
+            {
+                var firstRow = (IDictionary<string, object>)list[0];
+                foreach (var key in firstRow.Keys)
+                {
+                    dt.Columns.Add(key, typeof(string));
+                }
+
+                foreach (var row in list)
+                {
+                    var dict = (IDictionary<string, object>)row;
+                    var dataRow = dt.NewRow();
+                    foreach (var kvp in dict)
+                    {
+                        dataRow[kvp.Key] = kvp.Value?.ToString() ?? "";
+                    }
+                    dt.Rows.Add(dataRow);
+                }
+            }
+            else
+            {
+                dt.Columns.Add("Message");
+                dt.Rows.Add("No incomplete installments found for specified parameters.");
+            }
+
+            using var workbook = new XLWorkbook();
+            var worksheet = workbook.Worksheets.Add("Incomplete Installments");
+            worksheet.Cell(1, 1).InsertTable(dt);
+            worksheet.Columns().AdjustToContents();
+
+            using MemoryStream stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return stream.ToArray();
+        }
+
+        public async Task<byte[]> GenerateTrackingManifestsReportAsync(string? startDateStr, string? endDateStr, string? crCtrlr)
+        {
+            using var conn = new SqlConnection(_db.ConnectionString());
+            var sb = new System.Text.StringBuilder(@"
+                SELECT 
+                    Amplifin_Mandates.LoanRefNo AS [Loan Ref],
+                    data.Acc AS [Account No],
+                    data.[Full First Name] AS [First Name],
+                    data.Surname AS [Surname],
+                    data.ID_No AS [ID Number],
+                    data.Cell AS [Cell],
+                    data.Tel_Home AS [Tel Home],
+                    data.Tel_Work AS [Tel Work],
+                    Amplifin_Instalments.InstalmentNumber AS [Inst #],
+                    Amplifin_Instalments.ActionDate AS [Action Date],
+                    Amplifin_Mandates.InstalmentAmount AS [Amount],
+                    Amplifin_Instalments.Status AS [Installment Status],
+                    Amplifin_Mandates.Status AS [Mandate Status],
+                    data.CrCtrlr AS [Cr Ctrlr],
+                    Amplifin_Instalments.LastUpdated AS [Last Updated]
+                FROM Amplifin_Mandates
+                INNER JOIN Amplifin_Instalments ON Amplifin_Mandates.RecordID = Amplifin_Instalments.RecordID
+                LEFT OUTER JOIN data ON Amplifin_Mandates.LoanRefNo = data.Auth_No
+                WHERE Amplifin_Mandates.Status NOT IN ('CANCELLED', 'STOPPED', 'INVALID')
+                  AND Amplifin_Instalments.Status = 'TRACKING'
+            ");
+
+            var parameters = new DynamicParameters();
+
+            if (!string.IsNullOrWhiteSpace(startDateStr) && DateTime.TryParse(startDateStr, out DateTime startDate))
+            {
+                sb.AppendLine(" AND Amplifin_Instalments.ActionDate >= @StartDate");
+                parameters.Add("StartDate", startDate);
+            }
+
+            if (!string.IsNullOrWhiteSpace(endDateStr) && DateTime.TryParse(endDateStr, out DateTime endDate))
+            {
+                sb.AppendLine(" AND Amplifin_Instalments.ActionDate <= @EndDate");
+                parameters.Add("EndDate", endDate.Date.AddDays(1).AddTicks(-1));
+            }
+
+            if (!string.IsNullOrWhiteSpace(crCtrlr))
+            {
+                sb.AppendLine(" AND RTRIM(LTRIM(data.CrCtrlr)) = @CrCtrlr");
+                parameters.Add("CrCtrlr", crCtrlr.Trim());
+            }
+
+            sb.AppendLine(@"
+                GROUP BY 
+                    Amplifin_Mandates.RecordID, Amplifin_Mandates.ClientNo, Amplifin_Mandates.LoanRefNo, 
+                    Amplifin_Mandates.InstalmentAmount, Amplifin_Mandates.TotalAmount, Amplifin_Mandates.FirstDate, 
+                    Amplifin_Mandates.Status, Amplifin_Instalments.Status, Amplifin_Instalments.InstalmentNumber, 
+                    Amplifin_Instalments.ActionDate, data.Name, data.[Full First Name], data.Surname, 
+                    data.ID_No, data.Cell, data.Tel_Home, data.Tel_Work, data.Acc, data.CrCtrlr, Amplifin_Instalments.LastUpdated
+                ORDER BY Amplifin_Instalments.ActionDate DESC
+            ");
+
+            var list = (await conn.QueryAsync(sb.ToString(), parameters)).ToList();
+
+            DataTable dt = new DataTable("TrackingManifests");
+            if (list.Count > 0)
+            {
+                var firstRow = (IDictionary<string, object>)list[0];
+                foreach (var key in firstRow.Keys)
+                {
+                    dt.Columns.Add(key, typeof(string));
+                }
+
+                foreach (var row in list)
+                {
+                    var dict = (IDictionary<string, object>)row;
+                    var dataRow = dt.NewRow();
+                    foreach (var kvp in dict)
+                    {
+                        dataRow[kvp.Key] = kvp.Value?.ToString() ?? "";
+                    }
+                    dt.Rows.Add(dataRow);
+                }
+            }
+            else
+            {
+                dt.Columns.Add("Message");
+                dt.Rows.Add("No tracking manifests found for specified parameters.");
+            }
+
+            using var workbook = new XLWorkbook();
+            var worksheet = workbook.Worksheets.Add("Tracking Manifests");
+            worksheet.Cell(1, 1).InsertTable(dt);
+            worksheet.Columns().AdjustToContents();
+
+            using MemoryStream stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return stream.ToArray();
+        }
+    }

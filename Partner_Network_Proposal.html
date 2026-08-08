@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Challenor Finance - Partner Network Structure Proposal</title>
+    
+    <!-- Google Fonts & Material Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;700;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+    <style>
+        :root {
+            --slate-55: #f8fafc;
+            --slate-100: #f1f5f9;
+            --slate-200: #e2e8f0;
+            --slate-600: #475569;
+            --slate-700: #334155;
+            --slate-800: #1e293b;
+            --slate-900: #0f172a;
+            --indigo-600: #4f46e5;
+            --indigo-700: #4338ca;
+            --emerald-500: #10b981;
+            --emerald-600: #059669;
+            --sky-500: #0ea5e9;
+            --amber-500: #f59e0b;
+            --rose-500: #f43f5e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background-color: var(--slate-55);
+            color: var(--slate-700);
+            line-height: 1.6;
+            padding: 3rem 1.5rem;
+            display: flex;
+            justify-content: center;
+        }
+
+        .proposal-container {
+            background: #ffffff;
+            max-width: 880px;
+            width: 100%;
+            border-radius: 1.25rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--slate-200);
+            padding: 4rem;
+        }
+
+        /* Header Styles */
+        h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2.25rem;
+            font-weight: 900;
+            color: var(--slate-900);
+            line-height: 1.2;
+            margin-bottom: 0.5rem;
+            letter-spacing: -0.03em;
+        }
+
+        .meta-info {
+            font-size: 0.875rem;
+            color: var(--slate-600);
+            margin-bottom: 2rem;
+            padding-bottom: 2rem;
+            border-bottom: 2px solid var(--slate-100);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.5rem;
+        }
+
+        .meta-info span {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        /* Typography */
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--slate-900);
+            margin: 2.5rem 0 1rem 0;
+            letter-spacing: -0.02em;
+        }
+
+        h3 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--slate-800);
+            margin: 1.75rem 0 0.75rem 0;
+        }
+
+        p {
+            margin-bottom: 1.25rem;
+            font-size: 0.975rem;
+        }
+
+        ul, ol {
+            margin-bottom: 1.5rem;
+            padding-left: 1.5rem;
+        }
+
+        li {
+            margin-bottom: 0.5rem;
+            font-size: 0.975rem;
+        }
+
+        hr {
+            border: 0;
+            height: 1px;
+            background: var(--slate-200);
+            margin: 2.5rem 0;
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1.5rem 0;
+            font-size: 0.9rem;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            border: 1px solid var(--slate-200);
+        }
+
+        th {
+            background-color: var(--slate-900);
+            color: #ffffff;
+            font-weight: 600;
+            text-align: left;
+            padding: 0.75rem 1rem;
+        }
+
+        td {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--slate-100);
+            background-color: #ffffff;
+        }
+
+        tr:nth-child(even) td {
+            background-color: var(--slate-55);
+        }
+
+        /* Callouts / Alerts */
+        .alert-box {
+            padding: 1.25rem 1.5rem;
+            border-radius: 0.75rem;
+            margin: 1.5rem 0;
+            border-left: 4px solid var(--slate-600);
+            background-color: var(--slate-55);
+        }
+
+        .alert-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.5rem;
+            color: var(--slate-900);
+        }
+
+        .alert-header strong {
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.95rem;
+        }
+
+        .alert-header .material-icons {
+            font-size: 1.25rem;
+        }
+
+        .alert-content p {
+            margin-bottom: 0;
+            font-size: 0.925rem;
+            line-height: 1.5;
+        }
+
+        .alert-tip {
+            border-left-color: var(--emerald-600);
+            background-color: #f0fdf4;
+        }
+        .alert-tip .alert-header { color: var(--emerald-600); }
+
+        .alert-note {
+            border-left-color: var(--sky-500);
+            background-color: #f0f9ff;
+        }
+        .alert-note .alert-header { color: var(--sky-500); }
+
+        .alert-important {
+            border-left-color: var(--indigo-600);
+            background-color: #f5f3ff;
+        }
+        .alert-important .alert-header { color: var(--indigo-600); }
+
+        .alert-warning {
+            border-left-color: var(--amber-500);
+            background-color: #fffbeb;
+        }
+        .alert-warning .alert-header { color: var(--amber-500); }
+
+        /* Mermaid Diagram Rendering Container */
+        .mermaid {
+            background-color: #ffffff;
+            border: 1px solid var(--slate-200);
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            margin: 1.75rem 0;
+            display: flex;
+            justify-content: center;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="proposal-container">
+        <div class="meta-info">
+            <span><i class="material-icons" style="font-size:1rem;">business</i> Challenor Finance</span>
+            <span><i class="material-icons" style="font-size:1rem;">description</i> Module 3 Proposal</span>
+            <span><i class="material-icons" style="font-size:1rem;">calendar_today</i> July 2026</span>
+        </div>
+        
+        <h1>PROPOSAL: Partner Network Structure (Module 3) Implementation</h1>
+<p><strong>Prepared for:</strong> Challenor Finance<br><strong>Subject:</strong> Technical Proposal for implementing Module 3 (Partner Network Structure)<br><strong>Status:</strong> Draft for Internal Review  </p>
+<hr>
+<h2>Executive Summary</h2>
+<p>To support Challenor Finance&#39;s growth and scale the <strong>Hero Hub</strong> platform, we must transition from representing partners simply as individual user accounts to treating them as structured business entities. This proposal outlines the implementation of <strong>Module 3 (Partner Network Structure)</strong>. </p>
+<p>Rather than rewriting Challenor&#39;s entire user authentication infrastructure—which is deeply integrated across multiple internal systems, API services, and desktop apps—we recommend a <strong>Hybrid Extension Model</strong>. This model overlays a new, normalized partner data structure on top of the existing authentication system, delivering all requested business features with minimal risk and maximum cost-efficiency.</p>
+<hr>
+<h2>The Core Challenge: Two Overlapping Hierarchies</h2>
+<p>Challenor operates with two distinct organizational structures that intersect:</p>
+<pre class="mermaid">graph TD
+    subgraph Challenor Sales Hierarchy
+        Area[Sales Area] -->|Manages| Rep[Sales Representative]
+        Rep -->|Assigned to| Branch[Partner Branch]
+    end
+
+    subgraph Partner Organisation Hierarchy
+        Org[Partner Organisation] -->|Owns 1..N| Branch
+        Branch -->|Employs 1..N| Consultant[Partner Consultant]
+        Consultant -->|Serves| Customer[Customer]
+    end
+
+    style Branch fill:#f9f,stroke:#333,stroke-width:2px</pre>
+<ul>
+<li><strong>Challenor Sales Hierarchy:</strong> Sales Area $\rightarrow$ Sales Representative $\rightarrow$ Partner Branch.</li>
+<li><strong>Partner Organisation Hierarchy:</strong> Partner Organisation $\rightarrow$ Partner Branch $\rightarrow$ Partner Consultant $\rightarrow$ Customer.</li>
+</ul>
+<p>Under the current database schema, a partner is represented as a flat record in the user table (<code>PWords</code>). Consequently, the system cannot easily support national partner groups with multiple branches operating in different Sales Areas or assigned to different Sales Representatives.</p>
+<hr>
+<h2>Recommended Solution: The Hybrid Extension Model</h2>
+<p>We propose extending the database schema with dedicated partner tables while maintaining the existing authentication table (<code>PWords</code>) for user logins, password management, and API access tokens.</p>
+<h3>1. Database Schema Additions</h3>
+<p>To represent the partner network cleanly, we will introduce the following tables:</p>
+<table>
+<thead>
+<tr>
+<th align="left">Table Name</th>
+<th align="left">Description</th>
+<th align="left">Key Fields</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong><code>PartnerOrganisations</code></strong></td>
+<td align="left">Represents the parent corporate business entity.</td>
+<td align="left">VAT Number, Registration Number, Industry, Agreements, Banking Details.</td>
+</tr>
+<tr>
+<td align="left"><strong><code>PartnerBranches</code></strong></td>
+<td align="left">Represents individual physical outlets belonging to an Organisation.</td>
+<td align="left">OrganisationID, Branch Name, Physical Address, Province, Active Status.</td>
+</tr>
+<tr>
+<td align="left"><strong><code>PartnerBranchAssignments</code></strong></td>
+<td align="left">A historical log tracking which Sales Representative manages a branch.</td>
+<td align="left">BranchID, SalesRepID (from <code>PWords</code>), SalesAreaID, EffectiveFrom, EffectiveTo.</td>
+</tr>
+<tr>
+<td align="left"><strong><code>PartnerTypes</code></strong></td>
+<td align="left">A configurable lookup table for partner categorization.</td>
+<td align="left">TypeID, Name (e.g., Dealer, HR Partner, Hero, Broker, Referral).</td>
+</tr>
+<tr>
+<td align="left"><strong><code>PartnerTimeline</code></strong></td>
+<td align="left">Log of relationship milestones separate from customer activity.</td>
+<td align="left">OrganisationID, EventType (e.g., Onboarded, Suspended), ChangedBy, Timestamp.</td>
+</tr>
+</tbody></table>
+<h3>2. User &amp; Application Mapping</h3>
+<ul>
+<li><strong>User Profiles (<code>PWords</code>):</strong> We will add nullable fields (<code>PartnerOrganisationID</code> and <code>PartnerBranchID</code>) to the existing <code>PWords</code> table.<ul>
+<li><strong>Partner Org Admins</strong> will link to <code>PartnerOrganisationID</code> to view consolidated group-wide data.</li>
+<li><strong>Branch Managers &amp; Consultants</strong> will link to <code>PartnerBranchID</code> to restrict their view to branch-specific data.</li>
+</ul>
+</li>
+<li><strong>Application Data:</strong> When a loan application is submitted, we will snapshot <code>PartnerOrganisationID</code>, <code>PartnerBranchID</code>, <code>PartnerConsultantID</code>, <code>SalesAreaID</code>, and <code>SalesRepresentativeID</code> directly on the application record. This guarantees that historical reports remain 100% accurate, even if a branch changes Sales Reps or a consultant moves stores in the future.</li>
+</ul>
+<hr>
+<h2>Key Benefits of the Recommended Route</h2>
+
+    <div class="alert-box alert-tip">
+        <div class="alert-header">
+            <span class="material-icons">lightbulb</span>
+            <strong>Best Practice / Tip</strong>
+        </div>
+        <div class="alert-content">
+            <p><strong>Minimal Risk of System Disruption</strong>
+Rebuilding the entire user authentication system from scratch would require rewriting login endpoints, password resets, and session states in the REST API, Blazor portal, background services, and legacy desktop applications. The hybrid approach preserves existing authentication infrastructure, keeping core platform systems stable.</p>
+        </div>
+    </div>
+
+    <div class="alert-box alert-note">
+        <div class="alert-header">
+            <span class="material-icons">info</span>
+            <strong>Note</strong>
+        </div>
+        <div class="alert-content">
+            <p><strong>Automatic Backward Compatibility</strong>
+To avoid breaking legacy code, reports, and security CTEs that rely on the old <code>UserHierarchy</code> database table, we will implement database triggers or service-level synchronization. When an administrator updates a partner relationship in the new system, it will automatically update the old hierarchy table behind the scenes.</p>
+        </div>
+    </div>
+
+    <div class="alert-box alert-important">
+        <div class="alert-header">
+            <span class="material-icons">priority_high</span>
+            <strong>Important</strong>
+        </div>
+        <div class="alert-content">
+            <p><strong>Scaleable Commission Management</strong>
+Currently, commission profiles must be set up manually for each individual user account. The new structure allows Challenor to define a <strong>Commission Profile at the Organisation Level</strong> (e.g., a flat 1.5% for all ABC Furniture stores) or set <strong>Branch-Level Overrides</strong> (e.g., 2% for ABC Furniture Durban). The commission engine will dynamically read these hierarchies, saving significant administrative time.</p>
+        </div>
+    </div>
+<hr>
+<h2>Project Phases &amp; Timeline</h2>
+<pre class="mermaid">gantt
+    title Module 3 Implementation Roadmap
+    dateFormat  YYYY-MM-DD
+    section Phase 1: Database & Sync
+    Schema Setup & Triggers        :active, 2026-08-01, 7d
+    Legacy Sync Verification       : 7d
+    section Phase 2: Core Logic
+    REST API Updates               : 2026-08-09, 10d
+    Commission Engine Integration  : 10d
+    section Phase 3: Portal & UI
+    Partner Onboarding Screens     : 2026-08-19, 12d
+    Partner 360 & Timeline Screens : 12d
+    section Phase 4: Data Migration
+    Legacy Dealer Data Import      : 2026-09-02, 5d
+    User Linkage Setup             : 4d</pre>
+<h3>Data Migration Strategy</h3>
+<p>To ensure a smooth transition:</p>
+<ol>
+<li>Existing entries in the <code>Dealers</code> table will be imported into <code>PartnerOrganisations</code> and <code>PartnerBranches</code> (as single-branch entities initially).</li>
+<li>Existing <code>PWords</code> user accounts will be programmatically linked to their corresponding branch records.</li>
+<li>Existing historical loan application records will have their snapshot IDs backfilled based on the current user relationships.</li>
+</ol>
+<hr>
+<h2>Conclusion</h2>
+<p>Implementing the Partner Network Structure using a <strong>Hybrid Extension Model</strong> is the most secure, cost-effective, and scalable path forward. It fulfills all Module 3 business requirements—such as multi-branch tracking, assignment history, Partner 360, and flexible commissions—without risking system downtime or incurring the high development cost of a complete authentication rewrite.</p>
+
+    </div>
+
+    <!-- Mermaid CDN to dynamically render charts -->
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ 
+            startOnLoad: true, 
+            theme: 'neutral',
+            securityLevel: 'loose',
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true
+            }
+        });
+    </script>
+</body>
+</html>

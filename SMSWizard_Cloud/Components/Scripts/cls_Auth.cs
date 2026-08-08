@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using Newtonsoft.Json;
 using RestSharp;
 using SharedModels.Model;
+using SharedModels.DTO;
 using SMSWizard_Cloud.Components.Authentication;
 using SMSWizard_Cloud.Components.Model;
 
@@ -53,11 +54,13 @@ namespace SMSWizard_Cloud.Components.Scripts
 
         private async Task<bool> RefreshToken(string RefreshToken, bool forceLogoutOnFailure)
         {
-            var options = new RestClientOptions(@Configuration["SiteConfiguration:RESTConnection"] + "RefreshToken?RefreshToken=" + RefreshToken);
+            var serverUrl = Configuration["SiteConfiguration:WizardServerUrl"];
+            var options = new RestClientOptions(serverUrl + "RefreshToken");
             var client = new RestClient(options);
             var request = new RestRequest("", Method.Post);
 
             request.AddHeader("accept", "application/json");
+            request.AddJsonBody(new RefreshTokenRequest { RefreshToken = RefreshToken });
             try
             {
                 var response = await client.PostAsync(request);

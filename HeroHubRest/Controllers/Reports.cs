@@ -38,20 +38,32 @@ namespace HeroHubRest.Controllers
                 return new List<SharedReport_Name>();
             }
 
-            // Check if user is a SubRep
+            // Check if user is a SubRep or Partner
             string userId = User.FindFirst("UserID")?.Value;
             bool isSubRep = false;
+            bool isPartner = roles.Contains("Partner", StringComparer.OrdinalIgnoreCase);
             if (!string.IsNullOrEmpty(userId))
             {
-                string checkSubRepSql = "SELECT ISNULL(IsSubRep, 0) FROM PWords WHERE ID = @UserID";
+                string checkSubRepSql = "SELECT ISNULL(IsSubRep, 0), Role FROM PWords WHERE ID = @UserID";
                 using (SqlConnection connection = new SqlConnection(_db.ConnectionString()))
                 {
                     using (SqlCommand cmd = new SqlCommand(checkSubRepSql, connection))
                     {
                         cmd.Parameters.AddWithValue("@UserID", userId);
                         await connection.OpenAsync();
-                        var val = await cmd.ExecuteScalarAsync();
-                        isSubRep = val != null && (val is bool b ? b : Convert.ToInt32(val) != 0);
+                        using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
+                        {
+                            if (await reader.ReadAsync())
+                            {
+                                var val = reader.GetValue(0);
+                                isSubRep = val != null && (val is bool b ? b : Convert.ToInt32(val) != 0);
+                                var dbRole = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                                if (dbRole.Equals("Partner", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    isPartner = true;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -59,6 +71,20 @@ namespace HeroHubRest.Controllers
             if (isSubRep && roles.Contains("Rep"))
             {
                 roles.Remove("Rep");
+                if (!roles.Contains("SubRep")) roles.Add("SubRep");
+            }
+            if (isPartner && roles.Contains("Rep"))
+            {
+                roles.Remove("Rep");
+                if (!roles.Contains("Partner")) roles.Add("Partner");
+            }
+
+            if (roles.Contains("SubRep") && !roles.Contains("Partner"))
+            {
+                roles.Add("Partner");
+            }
+            else if (roles.Contains("Partner") && !roles.Contains("SubRep"))
+            {
                 roles.Add("SubRep");
             }
 

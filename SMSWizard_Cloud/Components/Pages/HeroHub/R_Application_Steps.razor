@@ -201,11 +201,28 @@
                         </div>
 
                         <div class="space-y-4">
-                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Reason for Cancellation</label>
-                            <textarea @bind="cancelReason"
-                                      class="w-full p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-red-500 outline-none transition-all"
-                                      rows="4"
-                                      placeholder="e.g., Client changed their mind, incorrect data entered..."></textarea>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Reason for Cancellation</label>
+                                <select @bind="selectedCancelReason"
+                                        class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-red-500 outline-none transition-all">
+                                    <option value="" class="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100">-- Select Cancellation Reason --</option>
+                                    @foreach (var r in cancelReasonsList)
+                                    {
+                                        <option value="@r.ReasonText" class="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100">@r.ReasonText</option>
+                                    }
+                                </select>
+                            </div>
+
+                            @if (selectedCancelReason != null && selectedCancelReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <div>
+                                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Specify Reason (Comments Required)</label>
+                                    <textarea @bind="cancelOtherComments"
+                                              class="w-full p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-red-500 outline-none transition-all"
+                                              rows="3"
+                                              placeholder="Please enter specific cancellation comments..."></textarea>
+                                </div>
+                            }
                         </div>
 
                         <div class="mt-8 flex gap-4">
@@ -214,7 +231,7 @@
                                 Keep Application
                             </button>
                             <button @onclick="ConfirmCancel"
-                                    disabled="@(string.IsNullOrWhiteSpace(cancelReason))"
+                                    disabled="@(string.IsNullOrWhiteSpace(selectedCancelReason) || (selectedCancelReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(cancelOtherComments)))"
                                     class="flex-1 px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg shadow-red-200 dark:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed">
                                 Confirm Cancellation
                             </button>
@@ -630,6 +647,9 @@
     private AffordabilityReportDto affordabilityReportDto = new AffordabilityReportDto();
     private bool isCancelDialogOpen = false;
     private string cancelReason = "";
+    private List<dto_ApplicationReason> cancelReasonsList = new List<dto_ApplicationReason>();
+    private string selectedCancelReason = "";
+    private string cancelOtherComments = "";
     private AffordabilityVettingDto vettingData;
     private string _newInternalNote = string.Empty;
     private bool isRepeatCustomer = false;
@@ -658,10 +678,31 @@
         new ApplicationStep { Name = "Debi Check", Description = "Final payment method and debit order verification.", Url = "/wizard/debicheck-manager/{ApplicationId}", CurrentStatus = "Incomplete" }
     };
 
-    private void ShowCancelDialog()
+    private async Task ShowCancelDialog()
     {
+        selectedCancelReason = "";
+        cancelOtherComments = "";
         cancelReason = "";
+        if (!cancelReasonsList.Any())
+        {
+            await LoadCancelReasons();
+        }
         isCancelDialogOpen = true;
+    }
+
+    private async Task LoadCancelReasons()
+    {
+        try
+        {
+            var request = new RestRequest("/GetApplicationReasons", Method.Get);
+            request.AddQueryParameter("type", "C");
+            var response = await clientHero.ExecuteAsync<ServiceResponse<List<dto_ApplicationReason>>>(request);
+            if (response.IsSuccessful && response.Data?.Success == true && response.Data?.Data != null)
+            {
+                cancelReasonsList = response.Data.Data;
+            }
+        }
+        catch { }
     }
 
     private async Task AddInternalNote()
@@ -975,16 +1016,23 @@
     {
         try
         {
-            // Using the endpoint pattern you requested: UpdateApplicationStatusAndReasonAsync
+            if (string.IsNullOrWhiteSpace(selectedCancelReason)) return;
+            var cancelObj = cancelReasonsList.FirstOrDefault(r => r.ReasonText == selectedCancelReason);
+            bool isOther = cancelObj?.RequiresComments == true || selectedCancelReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase);
+            if (isOther && string.IsNullOrWhiteSpace(cancelOtherComments)) return;
+
+            string finalReason = selectedCancelReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase)
+                ? (string.IsNullOrWhiteSpace(cancelOtherComments) ? selectedCancelReason : cancelOtherComments.Trim())
+                : (string.IsNullOrWhiteSpace(cancelOtherComments) ? selectedCancelReason : $"{selectedCancelReason} {cancelOtherComments.Trim()}");
+
             var authState = await authStateProvider.GetAuthenticationStateAsync();
             var user = authState.User;
             string UserID = authState.User.FindFirst("UserID")?.Value;
             var request = new RestRequest($"/CancelApplication", Method.Post);
             request.AddQueryParameter("applicationId", ApplicationId);
-            request.AddQueryParameter("reason", cancelReason);
+            request.AddQueryParameter("reason", finalReason);
             request.AddQueryParameter("userId", UserID);
 
-            // Standard token injection from your existing pattern
             var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
             if (session.Success)
             {
@@ -1167,10 +1215,9 @@
                 if (list != null && list.Success && !string.IsNullOrEmpty(list.Data))
                 {
                     var parts = list.Data.Split('|');
-                    int collectionDay = additionalInfo.DoM ?? 0;
                     bool enableDual = false;
                     bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
-                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                    bool isQualifying = enableDual && (additionalInfo.DualMandate == true);
 
                     if (isQualifying)
                     {
@@ -1236,10 +1283,9 @@
                 }
                 else
                 {
-                    int collectionDay = additionalInfo.DoM ?? 0;
                     bool enableDual = false;
                     bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
-                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                    bool isQualifying = enableDual && (additionalInfo.DualMandate == true);
                     if (isQualifying)
                     {
                         await js.InvokeVoidAsync("alert", "Approval blocked: Both DebiCheck Mandates (A and B) must be created and authenticated.");
@@ -1249,10 +1295,9 @@
             }
             else
             {
-                int collectionDay = additionalInfo.DoM ?? 0;
                 bool enableDual = false;
                 bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
-                bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                bool isQualifying = enableDual && (additionalInfo.DualMandate == true);
                 if (isQualifying)
                 {
                     await js.InvokeVoidAsync("alert", "Approval blocked: Failed to fetch DebiCheck status.");
@@ -1528,10 +1573,9 @@
                 if (list != null && list.Success && !string.IsNullOrEmpty(list.Data))
                 {
                     var parts = list.Data.Split('|');
-                    int collectionDay = additionalInfo.DoM ?? 0;
                     bool enableDual = false;
                     bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
-                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                    bool isQualifying = enableDual && (additionalInfo.DualMandate == true);
 
                     if (isQualifying && parts.Length >= 8)
                     {
@@ -1589,10 +1633,9 @@
                 if (list != null && list.Success && !string.IsNullOrEmpty(list.Data))
                 {
                     var parts = list.Data.Split('|');
-                    int collectionDay = additionalInfo.DoM ?? 0;
                     bool enableDual = false;
                     bool.TryParse(Configuration["SiteConfiguration:EnableDecemberDebiCheckDualMandate"], out enableDual);
-                    bool isQualifying = enableDual && (additionalInfo.MandateFequincy == "2") && (collectionDay >= 15) && !(additionalInfo.Permanent_contract?.Contains("SASSA", StringComparison.OrdinalIgnoreCase) == true);
+                    bool isQualifying = enableDual && (additionalInfo.DualMandate == true);
 
                     if (isQualifying)
                     {

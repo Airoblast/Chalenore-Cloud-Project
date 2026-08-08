@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -37,5 +37,7 @@ namespace SharedModels.DTO.Dealers
         public decimal? Cnslt_Per { get; set; }
         public decimal? Str_Per { get; set; }
         public decimal? Basic_Amt { get; set; }
+        public int? GoodsCategoryID { get; set; }
+        public string GoodsCategoryName { get; set; }
     }
 }

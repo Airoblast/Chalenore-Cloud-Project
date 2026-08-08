@@ -10,6 +10,8 @@
 @using SharedModels.Models
 @using SMSWizard_Cloud.Components.Scripts
 @using SharedModels.DTO
+@using Microsoft.Data.SqlClient
+@using SharedModels.Classes
 
 @inject NavigationManager navigationManager
 @inject IJSRuntime js
@@ -182,9 +184,9 @@
                             var app = (HeroHubApplicationGridDto)context.DataItem;
                             <div class="flex flex-col py-1">
                                 @* Main Client Name *@
-                                <span class="font-semibold text-gray-900 dark:text-gray-100">
+                                <a href="/wizard/customer-360/@app.Id_number" class="font-semibold text-gray-900 dark:text-gray-100 hover:text-blue-600 dark:hover:text-blue-400 hover:underline">
                                     @app.ClientName
-                                </span>
+                                </a>
 
                                 @* Application Value *@
                                 <span class="text-[11px] font-bold text-blue-600 dark:text-blue-400">
@@ -264,23 +266,32 @@
                     <CellDisplayTemplate>
                         @{
                             var app = (HeroHubApplicationGridDto)context.DataItem;
+                            bool showTimers = !string.Equals(app.Status, "Approved", StringComparison.OrdinalIgnoreCase) &&
+                                              !string.Equals(app.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                                              !string.Equals(app.Status, "cancled", StringComparison.OrdinalIgnoreCase) &&
+                                              !string.Equals(app.Status, "Declined", StringComparison.OrdinalIgnoreCase);
+
                             <div class="flex flex-col gap-1.5 py-1">
                                 @* Time in Step *@
-                                <div class="flex items-center justify-between">
-                                    <span class="text-[10px] text-gray-400 uppercase font-medium">In Step:</span>
-                                    <span class="text-xs font-bold text-orange-600 dark:text-orange-400">@CalculateTimeInStep(app)</span>
-                                </div>
-                                
-                                @* Total Age *@
-                                <div class="flex items-center justify-between">
-                                    <span class="text-[10px] text-gray-400 uppercase font-medium">Total:</span>
-                                    <span class="text-xs font-bold text-blue-600 dark:text-blue-300">@CalculateTotalTime(app)</span>
-                                </div>
+                                @if (showTimers)
+                                {
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-[10px] text-gray-400 uppercase font-medium">In Step:</span>
+                                        <span class="text-xs font-bold text-orange-600 dark:text-orange-400">@CalculateTimeInStep(app)</span>
+                                    </div>
+                                    
+                                    @* Total Age *@
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-[10px] text-gray-400 uppercase font-medium">Total:</span>
+                                        <span class="text-xs font-bold text-blue-600 dark:text-blue-300">@CalculateTotalTime(app)</span>
+                                    </div>
+                                }
 
                                 @* Vetting Timing (Conditional) *@
-                                @if (Filter == "Approved")
+                                @if (app.Status == "Approved")
                                 {
-                                    <div class="flex flex-col border-t border-gray-100 dark:border-gray-700 pt-1 mt-0.5">
+                                    string borderClass = showTimers ? "border-t border-gray-100 dark:border-gray-700 pt-1 mt-0.5" : "";
+                                    <div class="flex flex-col @borderClass">
                                         <span class="text-[10px] text-gray-400 uppercase font-medium leading-tight">Vetting Timing:</span>
                                         <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400">@CalculateVettingTiming(app)</span>
                                     </div>
@@ -640,6 +651,149 @@
     {
         try
         {
+            clsDatabase db = new clsDatabase();
+            DateTime today = DateTime.Today;
+            DateTime start;
+            DateTime end;
+
+            using (var connection = new SqlConnection(db.ConnectionString()))
+            {
+                await connection.OpenAsync();
+
+                // 1. Get current month dates
+                var monthDatesSql = @"
+                    SELECT TOP 1 [ID], [MonthName], [ShortCode], [DateFrom], [EndDate]
+                    FROM [dbo].[MonthEndDates]
+                    WHERE @today >= [DateFrom] AND @today <= [EndDate]";
+
+                using (var cmd = new SqlCommand(monthDatesSql, connection))
+                {
+                    cmd.Parameters.AddWithValue("@today", today);
+                    using (var reader = await cmd.ExecuteReaderAsync())
+                    {
+                        if (await reader.ReadAsync())
+                        {
+                            start = Convert.ToDateTime(reader["DateFrom"]).Date;
+                            end = Convert.ToDateTime(reader["EndDate"]).Date.AddHours(23).AddMinutes(59).AddSeconds(59);
+                        }
+                        else
+                        {
+                            // fallback if no match
+                            reader.Close();
+                            var fallbackSql = @"
+                                SELECT TOP 1 [ID], [MonthName], [ShortCode], [DateFrom], [EndDate]
+                                FROM [dbo].[MonthEndDates]
+                                ORDER BY [EndDate] DESC";
+                            using (var cmdFallback = new SqlCommand(fallbackSql, connection))
+                            using (var readerFallback = await cmdFallback.ExecuteReaderAsync())
+                            {
+                                if (await readerFallback.ReadAsync())
+                                {
+                                    start = Convert.ToDateTime(readerFallback["DateFrom"]).Date;
+                                    end = Convert.ToDateTime(readerFallback["EndDate"]).Date.AddHours(23).AddMinutes(59).AddSeconds(59);
+                                }
+                                else
+                                {
+                                    // fallback to hardcoded logic if table is empty
+                                    DateTime now = DateTime.Now;
+                                    if (now.Day >= 20)
+                                    {
+                                        start = new DateTime(now.Year, now.Month, 20);
+                                        end = start.AddMonths(1).AddDays(-1).AddHours(23).AddMinutes(59);
+                                    }
+                                    else
+                                    {
+                                        start = new DateTime(now.Year, now.Month, 20).AddMonths(-1);
+                                        end = new DateTime(now.Year, now.Month, 19).AddHours(23).AddMinutes(59);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                CurrentFinancialMonthRange = $"{start:dd MMM} - {end:dd MMM}";
+
+                // 2. Query Avg Vetting Time for Current Month
+                string hierarchySql = @"
+WITH UserHierarchyPaths AS (
+    SELECT ID AS StartUserID, ID AS CurrentUserID, Role AS CurrentRole, ISNULL(IsSubRep, 0) AS IsSubRep, 0 AS Level
+    FROM dbo.PWords
+    UNION ALL
+    SELECT uhp.StartUserID, parent.ID, parent.Role, ISNULL(parent.IsSubRep, 0), uhp.Level + 1
+    FROM UserHierarchyPaths uhp
+    INNER JOIN dbo.UserHierarchy uh ON uhp.CurrentUserID = uh.ChildID
+    INNER JOIN dbo.PWords parent ON uh.ParentID = parent.ID
+    WHERE (uhp.CurrentRole <> 'Rep' OR ISNULL(uhp.IsSubRep, 0) = 1) AND uhp.Level < 10
+),
+HierarchyMap AS (
+    SELECT StartUserID FROM UserHierarchyPaths GROUP BY StartUserID
+)";
+
+                string monthSql = hierarchySql + @"
+SELECT 
+    AVG(CAST(ABS(DATEDIFF(SECOND, ar.VettingDateTime, ad.ApprovedDatetime)) AS FLOAT))
+FROM ApplicationData ad
+INNER JOIN AffordabilityReport ar ON ad.ApplicationID = ar.ApplicationId AND ar.Active = 1
+LEFT JOIN [dbo].[PWords] startingUser 
+    ON CAST(ad.Dealer_code AS VARCHAR(50)) IN (
+        CAST(startingUser.ConsultentID AS VARCHAR(50)), 
+        CAST(startingUser.DealerID AS VARCHAR(50)), 
+        CAST(startingUser.RepID AS VARCHAR(50))
+    )
+LEFT JOIN HierarchyMap hm ON startingUser.ID = hm.StartUserID
+WHERE ad.Appr_Decl = 'A' 
+  AND ad.ApprovedDatetime IS NOT NULL
+  AND ar.VettingDateTime IS NOT NULL
+  AND ad.ApprovedDatetime >= @Start 
+  AND ad.ApprovedDatetime <= @End
+  AND (startingUser.ID = (SELECT ID FROM dbo.PWords WHERE ID = @UserID) OR hm.StartUserID IS NOT NULL)";
+
+                double monthSeconds = 0;
+                using (var cmdMonth = new SqlCommand(monthSql, connection))
+                {
+                    cmdMonth.Parameters.AddWithValue("@Start", start);
+                    cmdMonth.Parameters.AddWithValue("@End", end);
+                    cmdMonth.Parameters.AddWithValue("@UserID", userID);
+                    var val = await cmdMonth.ExecuteScalarAsync();
+                    if (val != null && val != DBNull.Value)
+                    {
+                        monthSeconds = Convert.ToDouble(val);
+                    }
+                }
+                AvgVettingTimeCurrentMonth = FormatDuration(TimeSpan.FromSeconds(monthSeconds));
+
+                // 3. Query All Time Stats (Global - No user filter)
+                string allTimeSql = @"
+SELECT 
+    AVG(CAST(ABS(DATEDIFF(SECOND, ar.VettingDateTime, ad.ApprovedDatetime)) AS FLOAT))
+FROM ApplicationData ad
+INNER JOIN AffordabilityReport ar ON ad.ApplicationID = ar.ApplicationId AND ar.Active = 1
+WHERE ad.Appr_Decl = 'A' AND ad.ApprovedDatetime IS NOT NULL AND ar.VettingDateTime IS NOT NULL";
+
+                double allTimeSeconds = 0;
+                using (var cmdAllTime = new SqlCommand(allTimeSql, connection))
+                {
+                    var val = await cmdAllTime.ExecuteScalarAsync();
+                    if (val != null && val != DBNull.Value)
+                    {
+                        allTimeSeconds = Convert.ToDouble(val);
+                    }
+                }
+                AvgVettingTimeAllTime = FormatDuration(TimeSpan.FromSeconds(allTimeSeconds));
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading stats directly: {ex.Message}");
+            await LoadVettingStatsFromRest(userID);
+        }
+    }
+
+    private async Task LoadVettingStatsFromRest(string userID)
+    {
+        try
+        {
             var request = new RestRequest($"/GetHeroHubVettingStats?userId={userID}", Method.Get);
             var response = await clientHero.ExecuteAsync(request);
             if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
@@ -655,7 +809,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error loading stats: {ex.Message}");
+            Console.WriteLine($"Error loading stats from rest: {ex.Message}");
         }
     }
 

@@ -1,0 +1,225 @@
+﻿New Challenor Platform
+Module 1 – Customer Master Record
+Purpose
+Create a single, shared Customer Record that becomes the foundation of the entire New Challenor platform.
+Instead of storing customer information separately in different modules, every department will work from the same customer record.
+This Customer Master Record will become the single source of truth for customer information across Challenor.
+________________
+
+
+Business Objective
+Today, customer information exists in multiple places.
+Departments often need to search different systems or rely on staff knowledge to understand a customer's history.
+Our objective is to create one customer record that every department can use.
+This will:
+* Reduce duplicate information.
+* Improve decision making.
+* Improve customer service.
+* Reduce administration.
+* Improve reporting.
+* Create the foundation for future analytics and AI.
+________________
+
+
+Current Challenges
+Examples of problems experienced today:
+* Customer information exists in multiple locations.
+* Repeat customer history is difficult to view.
+* Different departments capture similar information.
+* Customer notes are not easily shared.
+* Valuable customer knowledge is lost over time.
+* Staff often rely on memory rather than system information.
+________________
+
+
+Desired Outcome
+Every customer should have one permanent Customer Record.
+Regardless of how many times they:
+* enquire
+* apply
+* borrow
+* pay
+* contact Challenor
+they should always remain one customer.
+Every future module should link back to this customer.
+________________
+
+
+Business Rules
+One customer.
+One Customer ID.
+One customer profile.
+Many:
+* Leads
+* Applications
+* Loans
+* Payments
+* Collections
+* Communications
+* Documents
+* Notes
+* Events
+Customer information should never be duplicated across multiple modules unless technically required.
+________________
+
+
+Information to Store
+Identity
+* Customer ID
+* South African ID Number
+* First Name
+* Surname
+* Date of Birth
+* Gender
+* No of Depandants
+* Marital Status
+________________
+
+
+Contact Information
+* Primary Cell Number
+* Secondary Cell Number
+* Email Address
+________________
+
+
+Address
+* Physical Address
+* Town
+* Province
+________________
+
+
+Employment
+* Employer
+* Employment Type
+* Occupation
+* Salary (latest verified by Vetting)
+* Employment Start Date
+________________
+
+
+Customer Status
+* Current Borrower
+* Previous Customer
+* Active Lead
+* Do Not Contact
+* Fraud Flag
+* Deceased
+________________
+
+
+Customer Preferences
+* Preferred Contact Method
+* Preferred Contact Time
+* Preferred Language
+________________
+
+
+Internal Ownership
+* Current Assigned Consultant
+* Date Created
+* Last Updated
+________________
+
+
+Customer Timeline
+The Customer Record should display a chronological history of all significant customer interactions.
+Examples include:
+* Lead Created
+* Phone Call
+* WhatsApp Sent
+* SMS Sent
+* Email Sent
+* Quick Check Completed
+* Application Submitted
+* Documents Uploaded
+* Employment Verified
+* Loan Approved
+* Loan Paid Out
+* Promise To Pay
+* Debit order failed
+* Loan Settled
+* Payment Received
+The objective is that any authorised staff member can quickly understand the customer's relationship with Challenor.
+________________
+
+
+Customer Relationships
+Every future module should connect back to the Customer Record.
+Initially these include:
+* Sales Leads
+* Loan Applications
+* Loans
+* Payments
+* Collections
+* Admin
+* Communications
+* Documents
+* Notes
+Future modules should be able to connect without redesigning the Customer structure.
+________________
+
+
+Benefits by Department
+Sales
+* Complete view of previous enquiries.
+* View previous loans.
+* Better repeat customer opportunities.
+* Improved lead management.
+________________
+
+
+Vetting
+* Immediate view of customer history.
+* Previous affordability information.
+* Previous application outcomes.
+* Previous employment information.
+* Previous fraud concerns.
+* Better informed lending decisions.
+________________
+
+
+Collections
+* Complete payment history.
+* Previous promises to pay.
+* Communication history.
+* Previous collection outcomes.
+* Easier customer engagement.
+________________
+
+
+Marketing
+* Better customer segmentation.
+* Repeat customer campaigns.
+* Future targeted marketing.
+________________
+
+
+Management
+* Improved reporting.
+* Better customer insights.
+* Single customer view.
+* Improved business intelligence.
+________________
+
+
+Success Criteria
+When any employee opens a customer record they should immediately understand:
+* Who the customer is.
+* How long they have been a customer.
+* Previous loans.
+* Current status.
+* Previous interactions.
+* Payment history.
+* Current opportunities.
+* Any important alerts or flags.
+The Customer Record should become the starting point for every customer interaction across the Challenor platform.
+________________
+
+
+Long-Term Vision
+The Customer Master Record is the foundation of the new Challenor platform.
+Every future module should contribute to building a richer understanding of the customer.
+The objective is not simply to process loans more efficiently, but to build a complete picture of each customer's relationship with Challenor over time.
+This module is therefore considered the cornerstone of the entire platform.

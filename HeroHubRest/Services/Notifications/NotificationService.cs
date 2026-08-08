@@ -66,7 +66,6 @@ namespace HeroHubRest.Services.Notifications
                 N.IsRead = 0 AND
                 (
                     viewer.Role = 'Admin' OR
-                    ad.CreatedByUserID IN (SELECT UserID FROM RecursiveUserHierarchy) OR 
                     (ad.Dealer_code IN (SELECT CONVERT(NVARCHAR(50), UserID) FROM RecursiveUserHierarchy))
                 )";
 
@@ -167,7 +166,6 @@ namespace HeroHubRest.Services.Notifications
         WHERE 
             (
                 viewer.Role = 'Admin' OR
-                ad.CreatedByUserID IN (SELECT UserID FROM RecursiveUserHierarchy) OR 
                 (ad.Dealer_code IN (SELECT CONVERT(NVARCHAR(50), UserID) FROM RecursiveUserHierarchy))
             )
         ORDER BY N.CreatedAt DESC"; // Gets ALL (Read and Unread)
@@ -215,7 +213,6 @@ namespace HeroHubRest.Services.Notifications
                 N.IsRead = 0 AND
                 (
                     viewer.Role = 'Admin' OR
-                    ad.CreatedByUserID IN (SELECT UserID FROM RecursiveUserHierarchy) OR 
                     (ad.Dealer_code IN (SELECT CONVERT(NVARCHAR(50), UserID) FROM RecursiveUserHierarchy))
                 )";
 

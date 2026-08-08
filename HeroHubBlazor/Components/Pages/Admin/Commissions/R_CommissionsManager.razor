@@ -4,6 +4,7 @@
 @using RestSharp
 @using SharedModels.DTO
 @using SharedModels.DTO.Commission
+@using SharedModels.DTO.Partners
 @using MudBlazor
 @using DevExpress.Blazor
 
@@ -81,8 +82,8 @@
                                                 <tr class="hover:bg-slate-50/50">
                                                     <td class="p-4 font-bold text-slate-800">@profile.RecipientName (@profile.RecipientID)</td>
                                                     <td class="p-4">
-                                                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(profile.RecipientType == "Dealer" ? "bg-purple-50 text-purple-700 border border-purple-100" : "bg-orange-50 text-orange-700 border border-orange-100")">
-                                                            @profile.RecipientType
+                                                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold @GetRecipientTypeClass(profile.RecipientType)">
+                                                            @GetRecipientTypeDisplay(profile.RecipientType)
                                                         </span>
                                                     </td>
                                                     <td class="p-4 text-xs font-semibold text-slate-600">
@@ -131,39 +132,92 @@
                                     <DataAnnotationsValidator />
                                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                                         <div>
-                                            <label class="field-label">Recipient / User</label>
+                                            <label class="field-label">Recipient Type</label>
                                             @if (SelectedProfile.ProfileID == 0)
                                             {
-                                                <DxComboBox Data="@UsersListFiltered"
-                                                            TData="dto_AllUsers"
-                                                            TValue="string"
-                                                            Value="SelectedProfile.RecipientID"
-                                                            ValueChanged="OnRecipientChanged"
-                                                            ValueFieldName="UserID"
-                                                            TextFieldName="PName"
-                                                            FilteringMode="DataGridFilteringMode.Contains"
-                                                            CssClass="dx-select-custom"
-                                                            NullText="-- Select Recipient --"
-                                                            ValidationEnabled="false">
-                                                    <Columns>
-                                                        <DxListEditorColumn FieldName="PName" Caption="Name" />
-                                                        <DxListEditorColumn FieldName="UserID" Caption="User ID" />
-                                                        <DxListEditorColumn FieldName="CodeID" Caption="Code/ID" />
-                                                    </Columns>
-                                                </DxComboBox>
+                                                <select value="@SelectedProfile.RecipientType" @onchange="OnRecipientTypeChanged" class="comm-select-custom bg-white">
+                                                    <option value="">-- Select Recipient Type --</option>
+                                                    <option value="Dealer">Dealer (Store)</option>
+                                                    <option value="Consultant">Consultant</option>
+                                                    <option value="DealerAndConsultant">Dealer and Consultant</option>
+                                                    <option value="Branch">Partner Branch</option>
+                                                    <option value="Organisation">Partner Organisation</option>
+                                                </select>
+                                            }
+                                            else
+                                            {
+                                                <input type="text" value="@GetRecipientTypeDisplay(SelectedProfile.RecipientType)" readonly class="comm-input-readonly" />
+                                            }
+                                        </div>
+
+                                        <div>
+                                            <label class="field-label">Recipient / Entity</label>
+                                            @if (SelectedProfile.ProfileID == 0)
+                                            {
+                                                @if (SelectedProfile.RecipientType == "Branch")
+                                                {
+                                                    <select value="@SelectedProfile.RecipientID" @onchange="OnBranchChanged" class="comm-select-custom bg-white">
+                                                        <option value="">-- Select Partner Branch --</option>
+                                                        @foreach (var b in PartnerBranchesList)
+                                                        {
+                                                            <option value="@b.BranchID">@b.OrganisationName - @b.BranchName (@b.BranchID)</option>
+                                                        }
+                                                    </select>
+                                                }
+                                                else if (SelectedProfile.RecipientType == "Organisation")
+                                                {
+                                                    <select value="@SelectedProfile.RecipientID" @onchange="OnOrganisationChanged" class="comm-select-custom bg-white">
+                                                        <option value="">-- Select Partner Organisation --</option>
+                                                        @foreach (var org in PartnerOrganisationsList)
+                                                        {
+                                                            <option value="@org.OrganisationID">@org.OrgName (@org.OrganisationID)</option>
+                                                        }
+                                                    </select>
+                                                }
+                                                else if (SelectedProfile.RecipientType == "Dealer" || SelectedProfile.RecipientType == "Consultant" || SelectedProfile.RecipientType == "DealerAndConsultant")
+                                                {
+                                                    <DxComboBox Data="@(UsersListFiltered.Where(u => SelectedProfile.RecipientType == "Dealer" ? u.Role == "Dealer" : SelectedProfile.RecipientType == "Consultant" ? u.Role == "Consultant" : true).ToList())"
+                                                                TData="dto_AllUsers"
+                                                                TValue="string"
+                                                                Value="SelectedProfile.RecipientID"
+                                                                ValueChanged="OnRecipientChanged"
+                                                                ValueFieldName="UserID"
+                                                                TextFieldName="PName"
+                                                                FilteringMode="DataGridFilteringMode.Contains"
+                                                                CssClass="dx-select-custom"
+                                                                NullText="-- Select User --"
+                                                                ValidationEnabled="false">
+                                                        <Columns>
+                                                            <DxListEditorColumn FieldName="PName" Caption="Name" />
+                                                            <DxListEditorColumn FieldName="UserID" Caption="User ID" />
+                                                            <DxListEditorColumn FieldName="CodeID" Caption="Code/ID" />
+                                                        </Columns>
+                                                    </DxComboBox>
+                                                }
+                                                else
+                                                {
+                                                    <div class="text-sm font-semibold text-slate-400 italic mt-2.5">
+                                                        Please choose a Recipient Type first.
+                                                    </div>
+                                                }
                                             }
                                             else
                                             {
                                                 <input type="text" value="@SelectedProfile.RecipientName (@SelectedProfile.RecipientID)" readonly class="comm-input-readonly" />
                                             }
-                                        </div>
-
-                                        <div>
-                                            <label class="field-label">Recipient Type</label>
-                                            <select @bind="SelectedProfile.RecipientType" class="comm-select-custom">
-                                                <option value="Dealer">Dealer (Store)</option>
-                                                <option value="Consultant">Consultant (Individual)</option>
-                                            </select>
+                                            @if (!string.IsNullOrEmpty(SelectedProfile.RecipientID))
+                                            {
+                                                @if (SelectedProfile.RecipientType == "Dealer" || SelectedProfile.RecipientType == "Consultant" || SelectedProfile.RecipientType == "DealerAndConsultant")
+                                                {
+                                                    var user = UsersList.FirstOrDefault(u => u.UserID == SelectedProfile.RecipientID);
+                                                    if (user != null && !string.IsNullOrEmpty(user.CodeID))
+                                                    {
+                                                        <div class="text-xs font-bold text-slate-500 mt-1.5 px-1">
+                                                            User Code: <span class="text-slate-800 font-extrabold">@user.CodeID</span>
+                                                        </div>
+                                                    }
+                                                }
+                                            }
                                         </div>
 
                                         <div>
@@ -212,7 +266,7 @@
                                                                     <option value="">Dealer Store (Default)</option>
                                                                     @foreach (var consultant in ConsultantsList)
                                                                     {
-                                                                        <option value="@consultant.UserID">Consultant: @consultant.PName (@consultant.UserID)</option>
+                                                                        <option value="@consultant.UserID">Consultant: @consultant.PName (@consultant.UserID) [@consultant.CodeID]</option>
                                                                     }
                                                                 </select>
                                                             </div>
@@ -513,10 +567,10 @@
                                             {
                                                 <tr class="hover:bg-slate-50/50">
                                                     <td class="p-3 font-bold text-slate-800">@(row.ApplicationID == 0 ? "WAGES" : row.ApplicationID.ToString())</td>
-                                                    <td class="p-3 font-bold text-blue-600">@row.RecipientName (@row.RecipientID)</td>
+                                                    <td class="p-3 font-bold text-blue-600">@(!string.IsNullOrWhiteSpace(row.RecipientName) && row.RecipientName != "Partner Organisation" && row.RecipientName != "Partner Branch" ? row.RecipientName : GetRecipientTypeDisplay(row.RecipientType)) (@row.RecipientID)</td>
                                                     <td class="p-3">
-                                                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold @(row.RecipientType == "Dealer" ? "bg-purple-50 text-purple-700 border border-purple-100" : "bg-orange-50 text-orange-700 border border-orange-100")">
-                                                            @row.RecipientType
+                                                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold @GetRecipientTypeClass(row.RecipientType)">
+                                                            @GetRecipientTypeDisplay(row.RecipientType)
                                                         </span>
                                                     </td>
                                                     <td class="p-3">@(row.ApplicationID == 0 ? "-" : (row.HasGoods ? $"Yes (R{row.GoodsAmount:F2})" : "No"))</td>
@@ -922,13 +976,45 @@
 
     private string TargetPeriod => $"{RunMonth}-{RunYear}";
 
-    private List<dto_AllUsers> UsersListFiltered => UsersList.Where(u => u.Role == "Dealer" || u.Role == "Rep" || u.IsSubRep).ToList();
+    private List<dto_AllUsers> UsersListFiltered => UsersList
+        .Where(u => (u.Role == "Dealer" || u.Role == "Rep" || u.Role == "Partner" || u.IsSubRep) 
+                 && string.IsNullOrEmpty(u.PartnerOrganisationID) 
+                 && string.IsNullOrEmpty(u.PartnerBranchID))
+        .ToList();
     private List<HierarchyNodeDto> ConsultantsList { get; set; } = new();
+    private List<PartnerOrganisationDto> PartnerOrganisationsList { get; set; } = new();
+    private List<PartnerBranchDto> PartnerBranchesList { get; set; } = new();
 
     private async Task LoadConsultantsForRecipient(string recipientId)
     {
         ConsultantsList.Clear();
         if (string.IsNullOrEmpty(recipientId)) return;
+
+        if (SelectedProfile != null && SelectedProfile.RecipientType == "Branch")
+        {
+            var list = UsersList.Where(u => u.Role == "Consultant" && u.PartnerBranchID == recipientId).ToList();
+            ConsultantsList = list.Select(u => new HierarchyNodeDto
+            {
+                UserID = u.UserID,
+                PName = u.PName,
+                Role = u.Role,
+                CodeID = u.CodeID
+            }).ToList();
+            return;
+        }
+
+        if (SelectedProfile != null && SelectedProfile.RecipientType == "Organisation")
+        {
+            var list = UsersList.Where(u => u.Role == "Consultant" && u.PartnerOrganisationID == recipientId).ToList();
+            ConsultantsList = list.Select(u => new HierarchyNodeDto
+            {
+                UserID = u.UserID,
+                PName = u.PName,
+                Role = u.Role,
+                CodeID = u.CodeID
+            }).ToList();
+            return;
+        }
 
         try
         {
@@ -961,15 +1047,108 @@
             if (selectedUser != null)
             {
                 SelectedProfile.RecipientName = selectedUser.PName;
-                SelectedProfile.RecipientType = selectedUser.Role;
             }
             else
             {
                 SelectedProfile.RecipientName = string.Empty;
-                SelectedProfile.RecipientType = string.Empty;
             }
 
             await LoadConsultantsForRecipient(val);
+        }
+    }
+
+    private async Task OnRecipientTypeChanged(ChangeEventArgs e)
+    {
+        if (SelectedProfile != null)
+        {
+            string? newType = e.Value?.ToString();
+            SelectedProfile.RecipientType = newType ?? "";
+            SelectedProfile.RecipientID = "";
+            SelectedProfile.RecipientName = "";
+            ConsultantsList.Clear();
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnBranchChanged(ChangeEventArgs e)
+    {
+        if (SelectedProfile != null)
+        {
+            string val = e.Value?.ToString() ?? "";
+            SelectedProfile.RecipientID = val;
+            var branch = PartnerBranchesList.FirstOrDefault(b => b.BranchID.ToString() == val);
+            if (branch != null)
+            {
+                SelectedProfile.RecipientName = $"{branch.OrganisationName} - {branch.BranchName}";
+            }
+            else
+            {
+                SelectedProfile.RecipientName = string.Empty;
+            }
+            await LoadConsultantsForRecipient(val);
+        }
+    }
+
+    private async Task OnOrganisationChanged(ChangeEventArgs e)
+    {
+        if (SelectedProfile != null)
+        {
+            string val = e.Value?.ToString() ?? "";
+            SelectedProfile.RecipientID = val;
+            var org = PartnerOrganisationsList.FirstOrDefault(o => o.OrganisationID.ToString() == val);
+            if (org != null)
+            {
+                SelectedProfile.RecipientName = org.OrgName;
+            }
+            else
+            {
+                SelectedProfile.RecipientName = string.Empty;
+            }
+            await LoadConsultantsForRecipient(val);
+        }
+    }
+
+    private async Task LoadPartnerOrganisations()
+    {
+        try
+        {
+            var request = new RestRequest("Partners/GetOrganisations", Method.Get);
+            AttachAuthHeader(request, await GetTokenAsync());
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<List<PartnerOrganisationDto>>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    PartnerOrganisationsList = serviceResponse.Data ?? new List<PartnerOrganisationDto>();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading partner organisations: {ex.Message}");
+        }
+    }
+
+    private async Task LoadPartnerBranches()
+    {
+        try
+        {
+            var request = new RestRequest("Partners/GetBranches", Method.Get);
+            AttachAuthHeader(request, await GetTokenAsync());
+            var response = await _restClient.ExecuteAsync(request);
+            if (response.IsSuccessful && !string.IsNullOrEmpty(response.Content))
+            {
+                var serviceResponse = JsonConvert.DeserializeObject<ServiceResponse<List<PartnerBranchDto>>>(response.Content);
+                if (serviceResponse != null && serviceResponse.Success)
+                {
+                    PartnerBranchesList = serviceResponse.Data ?? new List<PartnerBranchDto>();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading partner branches: {ex.Message}");
         }
     }
 
@@ -985,6 +1164,8 @@
 
         await LoadProfiles();
         await LoadUsers();
+        await LoadPartnerOrganisations();
+        await LoadPartnerBranches();
         await LoadLedgerData();
         Loading = false;
     }
@@ -1294,6 +1475,32 @@
             "PercentageWithThresholds" => "Pct w/ Threshold",
             "TieredDealArrangement" => "Tiered Arrangements",
             "TargetBasedCompetition" => "Vol Competitions",
+            _ => type
+        };
+    }
+
+    private string GetRecipientTypeClass(string type)
+    {
+        return type switch
+        {
+            "Dealer" => "bg-purple-50 text-purple-700 border border-purple-100",
+            "Consultant" => "bg-orange-50 text-orange-700 border border-orange-100",
+            "DealerAndConsultant" => "bg-blue-50 text-blue-700 border border-blue-100",
+            "Branch" => "bg-teal-50 text-teal-700 border border-teal-100",
+            "Organisation" => "bg-indigo-50 text-indigo-700 border border-indigo-100",
+            _ => "bg-slate-50 text-slate-700 border border-slate-100"
+        };
+    }
+
+    private string GetRecipientTypeDisplay(string type)
+    {
+        return type switch
+        {
+            "Dealer" => "Dealer (Store)",
+            "Consultant" => "Consultant",
+            "DealerAndConsultant" => "Dealer & Consultant",
+            "Branch" => "Partner Branch",
+            "Organisation" => "Partner Organisation",
             _ => type
         };
     }

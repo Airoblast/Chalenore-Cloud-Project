@@ -1,0 +1,45 @@
+TimeCard Task Detail Report 
+
+Generated
+04 August 2026 08:00
+
+Constraints
+"Date Range","Mon Aug 03 00:00:00 SAST 2026 and Mon Aug 03 23:59:59 SAST 2026"
+
+
+Results
+"Name","Device ID","Task ID","Subtask Name","Start","End","Task Time",""
+"DbnSLS1","0722928195","Travel Time",,03 August 2026 07:23,03 August 2026 09:47,"2:23",
+"DbnSLS1","0722928195","Build it Vryheid",,03 August 2026 09:47,03 August 2026 09:59,"0:12",
+"DbnSLS1","0722928195","Build it Vryheid 2",,03 August 2026 09:59,03 August 2026 10:15,"0:16",
+"DbnSLS1","0722928195","Build it Vryheidb1",,03 August 2026 10:15,03 August 2026 11:20,"1:05",
+"DbnSLS1","0722928195","Travel Time",,03 August 2026 11:20,03 August 2026 11:26,"0:06",
+"DbnSLS1","0722928195","Build it Vryheid 2",,03 August 2026 11:26,03 August 2026 12:08,"0:42",
+"DbnSLS1","0722928195","Travel Time",,03 August 2026 12:08,03 August 2026 15:25,"3:17",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 07:30,03 August 2026 09:07,"1:37",
+"Ashley Pillay","0739399925","MARIANHILL HARDWARE","Courtesy call",03 August 2026 09:07,03 August 2026 09:27,"0:21",
+"Ashley Pillay","0739399925","Beta build hardware Marianhill",,03 August 2026 09:27,03 August 2026 09:48,"0:21",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 09:48,03 August 2026 09:51,"0:03",
+"Ashley Pillay","0739399925","Am hardware",,03 August 2026 09:51,03 August 2026 10:12,"0:20",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 10:12,03 August 2026 10:13,"0:01",
+"Ashley Pillay","0739399925","BAWAS",,03 August 2026 10:13,03 August 2026 10:34,"0:21",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 10:34,03 August 2026 10:35,"0:01",
+"Ashley Pillay","0739399925","DESAIS GENERAL MARIANHILL","Courtesy call",03 August 2026 10:35,03 August 2026 10:56,"0:21",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 10:56,03 August 2026 11:16,"0:20",
+"Ashley Pillay","0739399925","E Mart hardware pinetown",,03 August 2026 11:16,03 August 2026 11:36,"0:20",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 11:36,03 August 2026 11:40,"0:03",
+"Ashley Pillay","0739399925","Exclusive leather studio pinetown",,03 August 2026 11:40,03 August 2026 12:20,"0:40",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 12:20,03 August 2026 12:26,"0:06",
+"Ashley Pillay","0739399925","Makoya home furniture pinetown",,03 August 2026 12:26,03 August 2026 12:44,"0:19",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 12:44,03 August 2026 12:49,"0:05",
+"Ashley Pillay","0739399925","NDUTSEKO FURNITURE",,03 August 2026 12:49,03 August 2026 13:10,"0:21",
+"Ashley Pillay","0739399925","bawas pinetown",,03 August 2026 13:10,03 August 2026 13:28,"0:19",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 13:28,03 August 2026 13:30,"0:02",
+"Ashley Pillay","0739399925","TARS hardware pinetown",,03 August 2026 13:30,03 August 2026 13:50,"0:19",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 13:50,03 August 2026 13:54,"0:05",
+"Ashley Pillay","0739399925","BUILD IT PINETOWN","Courtesy call",03 August 2026 13:54,03 August 2026 14:15,"0:20",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 14:15,03 August 2026 14:27,"0:13",
+"Ashley Pillay","0739399925","RBS YAMAHA","Courtesy call",03 August 2026 14:27,03 August 2026 14:47,"0:20",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 14:47,03 August 2026 15:03,"0:16",
+"Ashley Pillay","0739399925","LEATHER GALLERY HO","Courtesy call",03 August 2026 15:03,03 August 2026 15:26,"0:24",
+"Ashley Pillay","0739399925","Travel Time",,03 August 2026 15:26,03 August 2026 16:36,"1:09",

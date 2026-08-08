@@ -73,7 +73,23 @@
             <button @onclick="GoBack" class="btn-wizard-secondary px-4 py-2 rounded-lg text-lg font-semibold shadow-md transform hover:scale-105 transition-transform">
                 &larr; Back to Application Status
             </button>
-
+            @if (canUpload)
+            {
+                <button @onclick="CreateManualReport" disabled="@isCreatingManualReport" class="btn-wizard-primary px-4 py-2 rounded-lg text-lg font-semibold shadow-md transform hover:scale-105 transition-transform flex items-center gap-2">
+                    @if (isCreatingManualReport)
+                    {
+                        <svg class="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span>Creating Manual Report...</span>
+                    }
+                    else
+                    {
+                        <span>Bypass OCR & Create Manual Report</span>
+                    }
+                </button>
+            }
         </div>
     </div>
     
@@ -144,10 +160,27 @@
                             
                             <!-- Left: File Metadata -->
                             <div class="flex-1 min-w-0">
-                                <div class="flex items-center gap-3 mb-2">
+                                <div class="flex flex-wrap items-center gap-3 mb-2">
                                     <span class="px-3 py-1 text-xs font-bold uppercase tracking-wider rounded-full bg-blue-100 text-blue-800">
                                         @file.DocumentType
                                     </span>
+                                    @if (IsBankStatement(file.DocumentType))
+                                    {
+                                        <div class="inline-flex items-center rounded-lg bg-gray-100 p-0.5 border border-gray-300 dark:bg-gray-700 dark:border-gray-600">
+                                            <button type="button"
+                                                    @onclick='() => SetProFlash(file, "Flash")'
+                                                    title="Use Gemini Flash model (Faster)"
+                                                    class="px-2.5 py-0.5 text-xs font-semibold rounded-md transition-all flex items-center gap-1 @(string.Equals(file.Pro_Flash, "Flash", StringComparison.OrdinalIgnoreCase) ? "bg-amber-500 text-white shadow-sm font-bold" : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white")">
+                                                <span>⚡ Flash</span>
+                                            </button>
+                                            <button type="button"
+                                                    @onclick='() => SetProFlash(file, "Pro")'
+                                                    title="Use Gemini Pro model (Higher Precision)"
+                                                    class="px-2.5 py-0.5 text-xs font-semibold rounded-md transition-all flex items-center gap-1 @(string.Equals(file.Pro_Flash, "Flash", StringComparison.OrdinalIgnoreCase) ? "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white" : "bg-blue-600 text-white shadow-sm font-bold")">
+                                                <span>🧠 Pro</span>
+                                            </button>
+                                        </div>
+                                    }
                                     <span class="text-xs text-gray-500 dark:text-gray-400 flex items-center">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -299,6 +332,7 @@
     private LoginResponceModel sessionState;
     private RestClient client;
     private bool isLoading = false;
+    private bool isCreatingManualReport = false;
     private const long MaxFileSize = 20971520;
     private bool isAdmin = false; // Set this based on your actual user role logic
     private bool canUpload = false;
@@ -642,5 +676,79 @@
                    docType.Contains("CFDebitformSigned", StringComparison.OrdinalIgnoreCase) ||
                    docType.Contains("FIC", StringComparison.OrdinalIgnoreCase)
                ));
+    }
+
+    private async Task CreateManualReport()
+    {
+        if (isCreatingManualReport) return;
+
+        bool confirm = await js.InvokeAsync<bool>("confirm", "Are you sure you want to bypass OCR and create a manual Affordability report for this application? This will set OCR status to completed for all Bank Statements and pull through Experian expenses.");
+        if (!confirm) return;
+
+        isCreatingManualReport = true;
+        StateHasChanged();
+
+        try
+        {
+            var request = new RestRequest($"/CreateManualAffordabilityReport/{ApplicationID}", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await client.ExecuteAsync(request);
+            if (response.IsSuccessful)
+            {
+                await js.InvokeVoidAsync("alert", "Manual Affordability Report created successfully!");
+                await CheckApplicationFiles(); // Refresh list to show updated OCR status
+            }
+            else
+            {
+                await js.InvokeVoidAsync("alert", $"Failed to create manual report: {response.ErrorMessage ?? response.Content}");
+            }
+        }
+        catch (Exception ex)
+        {
+            await js.InvokeVoidAsync("alert", $"Error: {ex.Message}");
+        }
+        finally
+        {
+            isCreatingManualReport = false;
+            StateHasChanged();
+        }
+    }
+
+    private bool IsBankStatement(string? docType)
+    {
+        if (string.IsNullOrEmpty(docType)) return false;
+        return docType.Contains("Bank", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task SetProFlash(UploadedFileDto file, string model)
+    {
+        if (file == null || string.Equals(file.Pro_Flash, model, StringComparison.OrdinalIgnoreCase) || (string.IsNullOrEmpty(file.Pro_Flash) && model == "Pro")) return;
+
+        string? previousModel = file.Pro_Flash;
+        file.Pro_Flash = model;
+        StateHasChanged();
+
+        try
+        {
+            var request = new RestRequest($"/UpdateProFlash/{file.FileId}/{model}", Method.Post);
+            request.AddHeader("Authorization", "Bearer " + ((await localStorage.GetAsync<LoginResponceModel>("sessionState")).Value).Token);
+            request.AddHeader("accept", "application/json");
+
+            var response = await client.ExecuteAsync(request);
+            if (!response.IsSuccessful)
+            {
+                file.Pro_Flash = previousModel;
+                await js.InvokeVoidAsync("alert", $"Failed to update model: {response.ErrorMessage ?? response.Content}");
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            file.Pro_Flash = previousModel;
+            await js.InvokeVoidAsync("alert", $"Error updating model: {ex.Message}");
+            StateHasChanged();
+        }
     }
 }

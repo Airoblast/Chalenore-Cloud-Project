@@ -10,6 +10,8 @@
 @using Newtonsoft.Json
 @using RestSharp
 @using SharedModels.DTO
+@using SharedModels.DTO.Partners
+@using SharedModels.DTO.GoodsCategories
 
 @inject NavigationManager navigationManager
 @inject IJSRuntime js
@@ -139,11 +141,22 @@
                         <label class="field-label">Min Score</label>
                         <input type="number" step="0.01" @bind-value="@UserProfile.Min_Score" class="form-input-custom" />
                     </div>
+                    <div class="col-span-1">
+                        <label class="field-label">Device ID <span class="text-xs text-slate-400 font-normal normal-case ml-1">(TimeCard / Road Rep Logs)</span></label>
+                        <input type="text" @bind="@UserProfile.DeviceID" placeholder="e.g. 0739399925" class="form-input-custom" />
+                    </div>
                     <div class="col-span-1 flex items-center p-4 bg-slate-50 rounded-xl border border-slate-100 shadow-sm transition-all hover:border-blue-300 cursor-pointer">
                         <input type="checkbox" @bind="@UserProfile.ReceiveWebApplications" id="receiveWebApps"
                             class="h-5 w-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500 transition-all cursor-pointer" />
                         <label for="receiveWebApps" class="ml-3 block text-xs text-slate-700 font-Montserrat font-extrabold uppercase tracking-wider cursor-pointer">
                             Receive Web Applications
+                        </label>
+                    </div>
+                    <div class="col-span-1 flex items-center p-4 bg-slate-50 rounded-xl border border-slate-100 shadow-sm transition-all hover:border-blue-300 cursor-pointer">
+                        <input type="checkbox" @bind="@UserProfile.Active" id="accountActive"
+                            class="h-5 w-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500 transition-all cursor-pointer" />
+                        <label for="accountActive" class="ml-3 block text-xs text-slate-700 font-Montserrat font-extrabold uppercase tracking-wider cursor-pointer">
+                            Account Active
                         </label>
                     </div>
                 </div>
@@ -175,6 +188,43 @@
                         <DxComboBox Data="@Roles" @bind-Value="SelectedRole" CssClass="dx-select-custom" NullText="Select a Role..." ValidationEnabled="false" />
                     </div>
 
+                    <div class="col-span-1 border border-slate-100 rounded-2xl p-5 bg-slate-50/50 shadow-sm">
+                        <label class="field-label border-b border-slate-100 pb-3 mb-4 text-slate-800">Partner Linkage</label>
+                        <div class="mb-4">
+                            <label class="field-label">Organisation</label>
+                            <select value="@UserProfile.PartnerOrganisationID" @onchange="@(async (e) => await OnOrganisationChanged((string?)e.Value))" class="form-input-custom bg-white">
+                                <option value="">Select Organisation...</option>
+                                @foreach (var org in organisations)
+                                {
+                                    <option value="@org.OrganisationID.ToString()">@org.OrgName</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label">Branch</label>
+                            <select @bind="@UserProfile.PartnerBranchID" class="form-input-custom bg-white">
+                                <option value="">Select Branch...</option>
+                                @foreach (var branch in branches)
+                                {
+                                    <option value="@branch.BranchID.ToString()">@branch.BranchName</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="field-label">Account Level Goods Category (Interest Method)</label>
+                            <select @bind="@UserProfile.GoodsCategoryID" class="form-input-custom bg-white">
+                                <option value="">-- Inherit from Branch / Partner Org --</option>
+                                @if (goodsCategoriesList != null)
+                                {
+                                    @foreach (var cat in goodsCategoriesList)
+                                    {
+                                        <option value="@cat.CategoryID">@cat.CategoryName (@cat.ProfileName)</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                    </div>
+
                     @if (!string.IsNullOrEmpty(SelectedRole) && SelectedRole != "Admin")
                     {
                         <div class="col-span-2 border border-slate-100 rounded-2xl p-5 bg-slate-50/50 shadow-sm">
@@ -191,6 +241,12 @@
                                          <label class="field-label">Area Code <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required for Targets)</span></label>
                                          <input type="text" @bind-value="@UserProfile.RepCode" placeholder="Enter custom Area Code..." class="form-input-custom bg-white" />
                                      </div>
+                                     <div class="col-span-1 md:col-span-2">
+                                         <label class="field-label">Device ID <span class="text-xs text-slate-400 font-normal normal-case ml-2">(For Road Rep Call Logs)</span></label>
+                                         <input type="text" @bind="@UserProfile.DeviceID" placeholder="e.g. 0739399925..." class="form-input-custom bg-white" />
+                                     </div>
+                                     @* Deprecated UI Toggle - Sub-reps managed via Partner Network assignments *@
+                                     @*
                                      <div class="col-span-1 md:col-span-2 flex items-center p-3 bg-white rounded-xl border border-slate-150 shadow-sm transition-all hover:border-blue-300">
                                          <input type="checkbox" @bind="@UserProfile.IsSubRep" id="isSubRep"
                                              class="h-5 w-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500 transition-all cursor-pointer" />
@@ -198,6 +254,7 @@
                                              Is Sub Rep.
                                          </label>
                                      </div>
+                                     *@
                                       @if (!isSupport)
                                       {
                                           <div class="col-span-1 md:col-span-2 mt-4">
@@ -208,13 +265,13 @@
                                       }
                                  }
 
-                                @if (SelectedRole == "Dealer")
+                                @if (SelectedRole == "Dealer" || SelectedRole == "Partner")
                                 {
                                     <div class="col-span-1 md:col-span-2">
                                         <label class="field-label">New Dealer ID <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required)</span></label>
                                         <input type="text" @bind-value="@UserProfile.DealerID" placeholder="Enter custom Dealer Code..." class="form-input-custom bg-white" />
                                     </div>
-                                    <div class="col-span-1">
+                                    <div class="col-span-1 md:col-span-2">
                                         <label class="field-label">Assign Parent Rep <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Required)</span></label>
                                         <DxComboBox Data="@AvailableRepsMapped"
                                                     @bind-Value="ParentRepID"
@@ -223,17 +280,6 @@
                                                     FilteringMode="DataGridFilteringMode.Contains"
                                                     CssClass="dx-select-custom"
                                                     NullText="Select Rep..."
-                                                    ValidationEnabled="false" />
-                                    </div>
-                                    <div class="col-span-1">
-                                        <label class="field-label">Assign Sub Rep <span class="text-xs text-slate-400 font-normal normal-case ml-2">(Optional)</span></label>
-                                        <DxComboBox Data="@AvailableSubRepsMapped"
-                                                    @bind-Value="SubRepID"
-                                                    TextFieldName="DisplayName"
-                                                    ValueFieldName="UserID"
-                                                    FilteringMode="DataGridFilteringMode.Contains"
-                                                    CssClass="dx-select-custom"
-                                                    NullText="Select Sub Rep..."
                                                     ValidationEnabled="false" />
                                     </div>
                                     @if (!isSupport)
@@ -531,6 +577,7 @@
     RecipientID="@CommissionModalRecipientID" 
     RecipientName="@CommissionModalRecipientName" 
     RecipientType="@CommissionModalRecipientType" 
+    DealerCode="@CommissionModalDealerCode"
     IsOpen="@ShowCommissionModal" 
     OnClose="@OnCommissionModalClose" />
 
@@ -578,7 +625,7 @@
     private List<UserSelectorItem> AvailableDealersMapped = new List<UserSelectorItem>();
     private IEnumerable<UserSelectorItem> AvailableSubRepsMapped => AvailableRepsMapped.Where(r => r.UserID != ParentRepID);
 
-    private IEnumerable<string> Roles = new[] { "Admin", "Rep", "Dealer", "Consultant", "Referrer" };
+    private IEnumerable<string> Roles = new[] { "Admin", "Rep", "Dealer", "Consultant", "Referrer", "Partner" };
     private IEnumerable<string> HFOOptions = new[] { "H", "F", "O" };
 
     private void UpdateAvailableRepsMapped()
@@ -586,7 +633,8 @@
         AvailableRepsMapped = AvailableReps.Select(r => new UserSelectorItem
         {
             UserID = r.UserID,
-            PName = r.PName
+            PName = r.PName,
+            CodeID = r.CodeID
         }).ToList();
     }
 
@@ -595,7 +643,8 @@
         AvailableDealersMapped = AvailableDealers.Select(d => new UserSelectorItem
         {
             UserID = d.UserID,
-            PName = d.PName
+            PName = d.PName,
+            CodeID = d.CodeID
         }).ToList();
     }
 
@@ -618,7 +667,32 @@
 
         await LoadReps();
         await LoadAllDealers();
+        await LoadGoodsCategories();
         await LoadUserProfile();
+    }
+
+    private List<GoodsCategoryDto> goodsCategoriesList = new();
+
+    private async Task LoadGoodsCategories()
+    {
+        try
+        {
+            var request = new RestRequest("GoodsCategory", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            var res = await _restClient.ExecuteAsync<ServiceResponse<List<GoodsCategoryDto>>>(request);
+            if (res.IsSuccessful && res.Data != null && res.Data.Success && res.Data.Data != null)
+            {
+                goodsCategoriesList = res.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading goods categories: {ex.Message}");
+        }
     }
 
     private async Task LoadUserProfile()
@@ -644,6 +718,35 @@
                 // Need to extract the Hierarchy manually since the endpoint only returns DTO columns directly from PWords
                 // or we assign the Parent Rep logic. We will fetch Hierarchy to select Parent ID.
                 await LoadUserParents(UserId);
+
+                // Fallback for ParentRepID / ParentDealerID if UserHierarchy record was not present
+                if (_selectedRole == "Dealer" && string.IsNullOrEmpty(ParentRepID) && !string.IsNullOrEmpty(UserProfile.RepID))
+                {
+                    var repMatch = AvailableRepsMapped.FirstOrDefault(r => r.CodeID == UserProfile.RepID || r.UserID == UserProfile.RepID);
+                    if (repMatch != null)
+                    {
+                        ParentRepID = repMatch.UserID;
+                    }
+                }
+                else if ((_selectedRole == "Consultant" || _selectedRole == "Referrer") && string.IsNullOrEmpty(ParentDealerID) && !string.IsNullOrEmpty(UserProfile.DealerID))
+                {
+                    var dealerMatch = AvailableDealersMapped.FirstOrDefault(d => d.CodeID == UserProfile.DealerID || d.UserID == UserProfile.DealerID);
+                    if (dealerMatch != null)
+                    {
+                        ParentDealerID = dealerMatch.UserID;
+                    }
+                }
+
+                await LoadOrganisationsAsync();
+                if (!string.IsNullOrEmpty(UserProfile.PartnerOrganisationID))
+                {
+                    if (int.TryParse(UserProfile.PartnerOrganisationID, out int orgId) && orgId > 0)
+                    {
+                        await LoadBranchesAsync(orgId);
+                    }
+                }
+
+                StateHasChanged();
             }
             else
             {
@@ -803,7 +906,8 @@
                 AvailableDealers = response.Data.Select(x => new dto_AllUsers
                     {
                         UserID = x.UserID?.Trim() ?? "",
-                        PName = x.PName
+                        PName = x.PName,
+                        DealerID = x.CodeID
                     }).ToList();
                 UpdateAvailableDealersMapped();
             }
@@ -816,6 +920,7 @@
 
     private async Task HandleValidSubmit()
     {
+        UserProfile.Role = SelectedRole;
         // Set the parent ID property for backend insertion
         UserProfile.ParentUserID = "";
 
@@ -831,14 +936,8 @@
                 validationMessage = "You must select a Parent Rep for a Dealer.";
                 return;
             }
-            if (SubRepID == ParentRepID)
-            {
-                validationMessage = "Sub Rep cannot be the same as the Parent Rep.";
-                return;
-            }
             UserProfile.ParentUserID = ParentRepID; // Store primary parent mapping
-            UserProfile.SubRepID = SubRepID; // Store optional secondary rep mapping
-            UserProfile.RepID = ""; // Only save RepID on the Rep's profile itself, not the Dealer's
+            UserProfile.RepID = "";
             UserProfile.ConsultentID = "";
         }
         else if (SelectedRole == "Consultant" || SelectedRole == "Referrer")
@@ -854,7 +953,7 @@
                 return;
             }
             UserProfile.ParentUserID = ParentDealerID; // Store parent mapping
-            UserProfile.DealerID = ""; // Only save DealerID on actual Dealer profile
+            UserProfile.DealerID = "";
             UserProfile.RepID = "";
         }
         else if (SelectedRole == "Rep")
@@ -996,6 +1095,9 @@
     private string CommissionModalRecipientID => SelectedRole == "Consultant" ? ParentDealerID : (UserProfile.ID ?? UserId);
     private string CommissionModalRecipientName => SelectedRole == "Consultant" ? (AvailableDealersMapped.FirstOrDefault(x => x.UserID == ParentDealerID)?.DisplayName ?? "Parent Dealer") : UserProfile.PName;
     private string CommissionModalRecipientType => SelectedRole == "Consultant" ? "Dealer" : SelectedRole;
+    private string CommissionModalDealerCode => SelectedRole == "Consultant"
+        ? (AvailableDealersMapped.FirstOrDefault(d => d.UserID == ParentDealerID)?.CodeID ?? string.Empty)
+        : (SelectedRole == "Dealer" ? UserProfile.DealerID : (SelectedRole == "Rep" ? UserProfile.RepID : string.Empty));
 
     private async Task OpenCommissionModal()
     {
@@ -1018,10 +1120,72 @@
         ShowCommissionModal = false;
     }
 
+    private List<PartnerOrganisationDto> organisations = new();
+    private List<PartnerBranchDto> branches = new();
+
+    private async Task OnOrganisationChanged(string? val)
+    {
+        UserProfile.PartnerOrganisationID = val;
+        UserProfile.PartnerBranchID = null; // reset branch selection
+        branches.Clear();
+        
+        if (int.TryParse(val, out int orgId) && orgId > 0)
+        {
+            await LoadBranchesAsync(orgId);
+        }
+    }
+
+    private async Task LoadOrganisationsAsync()
+    {
+        try
+        {
+            var request = new RestRequest("Partners/GetOrganisations", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            request.AddHeader("accept", "application/json");
+            var response = await _restClient.ExecuteAsync<ServiceResponse<List<PartnerOrganisationDto>>>(request);
+            if (response.IsSuccessful && response.Data != null && response.Data.Success)
+            {
+                organisations = response.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading organizations: {ex.Message}");
+        }
+    }
+
+    private async Task LoadBranchesAsync(int orgId)
+    {
+        try
+        {
+            var request = new RestRequest($"Partners/GetBranchesByOrg/{orgId}", Method.Get);
+            var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
+            if (session.Success && session.Value != null)
+            {
+                request.AddHeader("Authorization", "Bearer " + session.Value.Token);
+            }
+            request.AddHeader("accept", "application/json");
+            var response = await _restClient.ExecuteAsync<ServiceResponse<List<PartnerBranchDto>>>(request);
+            if (response.IsSuccessful && response.Data != null && response.Data.Success)
+            {
+                branches = response.Data.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading branches: {ex.Message}");
+        }
+    }
+
     public class UserSelectorItem
     {
         public string UserID { get; set; } = string.Empty;
         public string PName { get; set; } = string.Empty;
+        public string CodeID { get; set; } = string.Empty;
         public string DisplayName => $"{PName} ({UserID})";
     }
 }

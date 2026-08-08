@@ -28,12 +28,23 @@
                 }
                 else
                 {
-                    <MudList T="SharedReport_Name" Clickable="true" @bind-SelectedValue="selectedReport" @bind-SelectedValue:after="OnReportSelected">
-                        @foreach (var report in reports)
-                        {
-                            <MudListItem Value="@report" Text="@report.ReportName" Icon="@(report.IsExcel ? Icons.Custom.FileFormats.FileExcel : Icons.Material.Filled.Assignment)" IconColor="@(report.IsExcel ? Color.Success : Color.Default)" />
-                        }
-                    </MudList>
+                    <MudTextField @bind-Value="SearchString" Immediate="true" Placeholder="Search reports..." Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-4" />
+
+                    <div style="min-height: 480px;">
+                        <MudList T="SharedReport_Name" Clickable="true" @bind-SelectedValue="selectedReport" @bind-SelectedValue:after="OnReportSelected">
+                            @foreach (var report in pagedReports)
+                            {
+                                <MudListItem Value="@report" Text="@report.ReportName" Icon="@(report.IsExcel ? Icons.Custom.FileFormats.FileExcel : Icons.Material.Filled.Assignment)" IconColor="@(report.IsExcel ? Color.Success : Color.Default)" />
+                            }
+                        </MudList>
+                    </div>
+
+                    @if (totalPages > 1)
+                    {
+                        <div class="d-flex justify-center mt-4">
+                            <MudPagination Count="@totalPages" @bind-Selected="currentPage" />
+                        </div>
+                    }
                 }
             </MudPaper>
         </MudItem>
@@ -67,6 +78,18 @@
                                     {
                                         <MudCheckBox T="bool" @bind-Value="par.BoolValue" Label="@par.Label" Color="Color.Primary" />
                                     }
+                                    else if (par.Type == "Select")
+                                    {
+                                        <MudSelect T="string" Label="@par.Label" @bind-Value="par.StringValue" Variant="Variant.Outlined" Margin="Margin.Dense">
+                                            @if (par.Options != null)
+                                            {
+                                                foreach(var opt in par.Options)
+                                                {
+                                                    <MudSelectItem Value="@opt">@opt</MudSelectItem>
+                                                }
+                                            }
+                                        </MudSelect>
+                                    }
                                     else
                                     {
                                         <MudTextField T="string" Label="@par.Label" @bind-Value="par.StringValue" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -97,6 +120,33 @@
     private SharedReport_Name selectedReport;
     private List<DynamicParameterItem> dynamicParameters = new();
 
+    private string _searchString = "";
+    private string SearchString
+    {
+        get => _searchString;
+        set
+        {
+            if (_searchString != value)
+            {
+                _searchString = value;
+                currentPage = 1;
+            }
+        }
+    }
+    
+    private int currentPage = 1;
+    private int pageSize = 10;
+
+    private IEnumerable<SharedReport_Name> filteredReports => 
+        string.IsNullOrWhiteSpace(SearchString) 
+            ? reports 
+            : reports.Where(r => r.ReportName.Contains(SearchString, StringComparison.OrdinalIgnoreCase));
+            
+    private int totalPages => filteredReports == null ? 0 : (int)Math.Ceiling((double)filteredReports.Count() / pageSize);
+    
+    private IEnumerable<SharedReport_Name> pagedReports => 
+        filteredReports?.Skip((currentPage - 1) * pageSize).Take(pageSize) ?? Enumerable.Empty<SharedReport_Name>();
+
     protected override async Task OnInitializedAsync()
     {
         reports = await ReportingService.GetDynamicReportsAsync();
@@ -122,6 +172,11 @@
                         Type = type,
                         StringValue = defaultValue
                     };
+
+                    if (type == "Select" && item["Options"] != null)
+                    {
+                        paramItem.Options = item["Options"].ToObject<List<string>>();
+                    }
 
                     if (!string.IsNullOrEmpty(defaultValue))
                     {
@@ -216,5 +271,6 @@
         public DateTime? DateValue { get; set; }
         public double? NumericValue { get; set; }
         public bool BoolValue { get; set; }
+        public List<string> Options { get; set; }
     }
 }

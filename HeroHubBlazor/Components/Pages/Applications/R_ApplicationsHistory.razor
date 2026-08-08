@@ -145,12 +145,21 @@
                 <p class="page-subtitle">Historical overview of all processed applications since system inception.</p>
             </div>
 
-            <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden p-4">
-                <DxGrid Data="@AllApplications"
+            <div class="bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden p-6">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+                    <h2 class="text-lg font-bold text-slate-800">All Processed Applications</h2>
+                    <div class="w-full sm:w-[450px]">
+                        <DxTextBox @bind-Text="@searchString" 
+                                   NullText="Search by ID, Auth No, ID Number, Name, Dealer, or Status..."
+                                   BindValueMode="BindValueMode.OnDelayedInput"
+                                   ClearButtonDisplayMode="DataEditorClearButtonDisplayMode.Auto" />
+                    </div>
+                </div>
+
+                <DxGrid Data="@FilteredApplications"
                         AllowSort="true"
                         PageSize="50"
-                        AllowSelectRowByClick="true"
-                        ShowSearchBox="true">
+                        AllowSelectRowByClick="true">
                     <Columns>
                         <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.ApplicationId)" Caption="App ID" Width="120px">
                             <HeaderCaptionTemplate>
@@ -160,6 +169,42 @@
                                 @{
                                     var app = (ApplicationHistoryDto)context.DataItem;
                                     <span class="font-bold text-slate-700">@app.ApplicationId</span>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.Authno)" Caption="Auth No" Width="120px">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">Auth No</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    <span class="font-semibold text-slate-600">@app.Authno</span>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.Id_number)" Caption="ID Number" Width="150px">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">ID Number</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    <span class="font-semibold text-slate-600">@app.Id_number</span>
+                                }
+                            </CellDisplayTemplate>
+                        </DxGridDataColumn>
+
+                        <DxGridDataColumn FieldName="@nameof(ApplicationHistoryDto.ClientName)" Caption="Client Name" Width="200px">
+                            <HeaderCaptionTemplate>
+                                <span class="grid-header-caption">Client Name</span>
+                            </HeaderCaptionTemplate>
+                            <CellDisplayTemplate>
+                                @{
+                                    var app = (ApplicationHistoryDto)context.DataItem;
+                                    <span class="font-semibold text-slate-700">@app.ClientName</span>
                                 }
                             </CellDisplayTemplate>
                         </DxGridDataColumn>
@@ -228,6 +273,20 @@
 @code {
     private bool isAuthorized = false;
     private List<ApplicationHistoryDto> AllApplications = new List<ApplicationHistoryDto>();
+    private string searchString = "";
+
+    private IEnumerable<ApplicationHistoryDto> FilteredApplications => 
+        string.IsNullOrWhiteSpace(searchString) 
+            ? Array.Empty<ApplicationHistoryDto>() 
+            : AllApplications.Where(app => 
+                (app.ApplicationId.ToString().Contains(searchString, StringComparison.OrdinalIgnoreCase)) ||
+                (app.Authno != null && app.Authno.Contains(searchString, StringComparison.OrdinalIgnoreCase)) ||
+                (app.Id_number != null && app.Id_number.Contains(searchString, StringComparison.OrdinalIgnoreCase)) ||
+                (app.ClientName != null && app.ClientName.Contains(searchString, StringComparison.OrdinalIgnoreCase)) ||
+                (app.DealerCode != null && app.DealerCode.Contains(searchString, StringComparison.OrdinalIgnoreCase)) ||
+                (app.Status != null && app.Status.Contains(searchString, StringComparison.OrdinalIgnoreCase)) ||
+                (app.Reason != null && app.Reason.Contains(searchString, StringComparison.OrdinalIgnoreCase))
+            );
 
     protected async override void OnAfterRender(bool firstRender)
     {
@@ -235,7 +294,7 @@
         {
             cls_Globals _cls = new cls_Globals();
             string role = await _cls.getLogedinClaim(authStateProvider, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
-            if (role != "Admin" && role != "Support")
+            if (role != "Admin" && role != "Support" && role != "Rep")
             {
                 navigationManager.NavigateTo($"/", true);
                 return;

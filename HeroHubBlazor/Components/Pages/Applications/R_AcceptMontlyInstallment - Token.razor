@@ -389,6 +389,44 @@
     </div>
 </div>
 
+@if (isCancelDialogOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center overflow-x-hidden overflow-y-auto outline-none focus:outline-none">
+        <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"></div>
+        <div class="relative w-full max-w-md mx-auto my-6 z-50 p-4">
+            <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 flex flex-col w-full outline-none focus:outline-none p-6 font-Montserrat">
+                <div class="text-center mb-6">
+                    <h3 class="text-lg font-bold text-slate-800">Cancel Application</h3>
+                    <p class="text-xs text-slate-400 mt-1">Please select a reason for declining this offer.</p>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Reason for Cancellation</label>
+                        <select @bind="selectedCancelReason" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 outline-none">
+                            <option value="">-- Select Cancellation Reason --</option>
+                            @foreach (var r in cancelReasonsList)
+                            {
+                                <option value="@r.ReasonText">@r.ReasonText</option>
+                            }
+                        </select>
+                    </div>
+                    @if (selectedCancelReason == "Other (Comments Required)")
+                    {
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Specify Reason (Comments Required)</label>
+                            <textarea @bind="cancelOtherComments" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 outline-none" rows="3" placeholder="Please enter specific comments..."></textarea>
+                        </div>
+                    }
+                </div>
+                <div class="mt-6 flex gap-3">
+                    <button @onclick="() => isCancelDialogOpen = false" class="flex-1 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors">Go Back</button>
+                    <button @onclick="ConfirmCancel" disabled="@(string.IsNullOrWhiteSpace(selectedCancelReason) || (selectedCancelReason == "Other (Comments Required)" && string.IsNullOrWhiteSpace(cancelOtherComments)))" class="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors">Confirm Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     [Parameter] public Guid Token { get; set; }
 
@@ -415,6 +453,10 @@
     }
     // This value MUST be loaded from your application data
     private decimal CustomerAffordableSurplus { get; set; } = 3500.00m; // Example: R 3,500 surplus
+    private bool isCancelDialogOpen = false;
+    private List<dto_ApplicationReason> cancelReasonsList = new List<dto_ApplicationReason>();
+    private string selectedCancelReason = "";
+    private string cancelOtherComments = "";
 
     private List<LoanOfferDto> LoanOffers { get; set; } = new();
 
@@ -652,37 +694,49 @@
 
     private async Task NotInterested()
     {
-        // Add logic to update application status to "Cancelled" or "Not Interested" via API
-        bool isConfirmed = await js.InvokeAsync<bool>("confirm", "Are you sure you are not interested? This will cancel the application.");
+        selectedCancelReason = "";
+        cancelOtherComments = "";
+        if (!cancelReasonsList.Any())
+        {
+            await LoadCancelReasons();
+        }
+        isCancelDialogOpen = true;
+    }
 
-        if (isConfirmed)
+    private async Task LoadCancelReasons()
+    {
+        try
         {
-            // Call API to cancel
-            // navigationManager.NavigateTo("/"); // Home
-            Console.WriteLine("User Not Interested");
-            await ConfirmCancel();
+            var request = new RestRequest("/GetApplicationReasons", Method.Get);
+            request.AddQueryParameter("type", "C");
+            var response = await _restClient.ExecuteAsync<ServiceResponse<List<dto_ApplicationReason>>>(request);
+            if (response.IsSuccessful && response.Data?.Success == true && response.Data?.Data != null)
+            {
+                cancelReasonsList = response.Data.Data;
+            }
         }
-        else
-        {
-            Console.WriteLine("User dismissed the prompt");
-        }
+        catch { }
     }
 
     private async Task ConfirmCancel()
     {
         try
         {
-            // Construct the cancellation request
-            // Using the existing endpoint pattern: /CancelApplication?applicationId={id}&reason={text}
+            if (string.IsNullOrWhiteSpace(selectedCancelReason)) return;
+            if (selectedCancelReason == "Other (Comments Required)" && string.IsNullOrWhiteSpace(cancelOtherComments)) return;
+
+            string finalReason = selectedCancelReason == "Other (Comments Required)"
+                ? $"Other: {cancelOtherComments.Trim()}"
+                : selectedCancelReason;
+
             HeroHubBlazor.Components.Scripts.cls_Globals _clG = new HeroHubBlazor.Components.Scripts.cls_Globals();
             string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
 
             var request = new RestRequest($"/CancelApplication", Method.Post);
             request.AddQueryParameter("applicationId", ApplicationID.ToString());
-            request.AddQueryParameter("reason", "Client Not intrested.");
+            request.AddQueryParameter("reason", finalReason);
             request.AddQueryParameter("userId", UserID);
 
-            // Add Authorization if not handled by a central client
             var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
             if (session.Success)
             {
@@ -693,8 +747,7 @@
 
             if (response.IsSuccessful)
             {
-                // isCancelDialogOpen = false;
-                // Show success message and redirect to the in-progress list
+                isCancelDialogOpen = false;
                 await js.InvokeVoidAsync("alert", "Application has been cancelled.");
                 navigationManager.NavigateTo("/applications/Inprogress");
             }

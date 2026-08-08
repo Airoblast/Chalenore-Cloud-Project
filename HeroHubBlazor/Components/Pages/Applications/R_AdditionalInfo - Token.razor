@@ -109,7 +109,13 @@
                     <ValidationMessage For="@(() => additionalInfo.Date_of_birth)" class="text-red-500 text-sm mt-1" />
                 </div>
 
-               @*  <div class="relative">
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="dependents">No. of Dependents</label>
+                    <DevExpress.Blazor.DxSpinEdit id="dependents" @bind-Value="additionalInfo.NumberofDependents" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.NumberofDependents)" class="text-red-500 text-sm mt-1" />
+                </div>
+
+               @*   <div class="relative">
                     <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="marital-status">Marital Status</label>
                     <DevExpress.Blazor.DxComboBox Data="@MaritalStatusOptions"
                                                   Enabled="false"
@@ -132,6 +138,13 @@
                     <DevExpress.Blazor.DxTextBox id="employer-name" @bind-Text="additionalInfo.EmployerName" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out required-field" />
                     <ValidationMessage For="@(() => additionalInfo.EmployerName)" class="text-red-500 text-sm mt-1" />
                 </div>
+
+                <div class="relative">
+                    <label class="block text-gray-700 text-sm font-medium mb-1 label-required" for="employer-occupation">Occupation</label>
+                    <DevExpress.Blazor.DxTextBox id="employer-occupation" @bind-Text="additionalInfo.EmployerOcupation" Enabled="false" CssClass="w-full p-1 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-150 ease-in-out" />
+                    <ValidationMessage For="@(() => additionalInfo.EmployerOcupation)" class="text-red-500 text-sm mt-1" />
+                </div>
+
 
                 <div class="relative">
                     <label class="block text-gray-700 text-sm font-medium mb-1" for="employer-supervisor">HR Details</label>

@@ -622,12 +622,29 @@
                     <p class="text-xs text-slate-400 mt-1">This action is permanent. Please provide a reason for the cancellation.</p>
                 </div>
 
-                <div class="space-y-2">
-                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Reason for Cancellation</label>
-                    <textarea @bind="cancelReason"
-                              class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-red-500 outline-none transition-all font-Montserrat"
-                              rows="3"
-                              placeholder="e.g., Client changed their mind..."></textarea>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Reason for Cancellation</label>
+                        <select @bind="selectedCancelReason"
+                                class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-red-500 outline-none transition-all font-Montserrat">
+                            <option value="" class="bg-white text-slate-900">-- Select Cancellation Reason --</option>
+                            @foreach (var r in cancelReasonsList)
+                            {
+                                <option value="@r.ReasonText" class="bg-white text-slate-900">@r.ReasonText</option>
+                            }
+                        </select>
+                    </div>
+
+                    @if (selectedCancelReason != null && selectedCancelReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Specify Reason (Comments Required)</label>
+                            <textarea @bind="cancelOtherComments"
+                                      class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:border-red-500 outline-none transition-all font-Montserrat"
+                                      rows="3"
+                                      placeholder="Please enter specific cancellation comments..."></textarea>
+                        </div>
+                    }
                 </div>
 
                 <div class="mt-6 flex gap-3">
@@ -636,7 +653,7 @@
                         Keep Application
                     </button>
                     <button @onclick="ConfirmCancel"
-                            disabled="@(string.IsNullOrWhiteSpace(cancelReason))"
+                            disabled="@(string.IsNullOrWhiteSpace(selectedCancelReason) || (selectedCancelReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(cancelOtherComments)))"
                             class="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-colors font-Montserrat">
                         Confirm Cancel
                     </button>
@@ -718,6 +735,9 @@
     private bool isOnlyAdmin = false;
     private bool isCancelDialogOpen = false;
     private string cancelReason = "";
+    private List<dto_ApplicationReason> cancelReasonsList = new List<dto_ApplicationReason>();
+    private string selectedCancelReason = "";
+    private string cancelOtherComments = "";
     private bool IsEmploymentComplete = false;
     private bool IsClientConfirmComplete = false;
     private bool IsDebiCheckComplete = false;
@@ -787,26 +807,52 @@
 
     private RenderFragment RenderMobileStep(string title, string subtitle, StepState state, string iconSvg, Action? onClick, string btnText = "Open", bool btnEnabled = false) => builder => {};
 
-    private void ShowCancelDialog()
+    private async Task ShowCancelDialog()
     {
+        selectedCancelReason = "";
+        cancelOtherComments = "";
         cancelReason = "";
+        if (!cancelReasonsList.Any())
+        {
+            await LoadCancelReasons();
+        }
         isCancelDialogOpen = true;
+    }
+
+    private async Task LoadCancelReasons()
+    {
+        try
+        {
+            var request = new RestRequest("/GetApplicationReasons", Method.Get);
+            request.AddQueryParameter("type", "C");
+            var response = await _restClient.ExecuteAsync<ServiceResponse<List<dto_ApplicationReason>>>(request);
+            if (response.IsSuccessful && response.Data?.Success == true && response.Data?.Data != null)
+            {
+                cancelReasonsList = response.Data.Data;
+            }
+        }
+        catch { }
     }
 
     private async Task ConfirmCancel()
     {
         try
         {
-            // Construct the cancellation request
-            // Using the existing endpoint pattern: /CancelApplication?applicationId={id}&reason={text}
+            if (string.IsNullOrWhiteSpace(selectedCancelReason)) return;
+            bool isOther = selectedCancelReason.StartsWith("Other", StringComparison.OrdinalIgnoreCase);
+            if (isOther && string.IsNullOrWhiteSpace(cancelOtherComments)) return;
+
+            string finalReason = isOther
+                ? $"Other: {cancelOtherComments.Trim()}"
+                : selectedCancelReason;
+
             cls_Globals _clG = new cls_Globals();
             string UserID = await _clG.getLogedinClaim(authStateProvider, "UserID");
             var request = new RestRequest($"/CancelApplication", Method.Post);
             request.AddQueryParameter("applicationId", ApplicationID);
-            request.AddQueryParameter("reason", cancelReason);
+            request.AddQueryParameter("reason", finalReason);
             request.AddQueryParameter("userId", UserID);
 
-            // Add Authorization if not handled by a central client
             var session = await localStorage.GetAsync<LoginResponceModel>("sessionState");
             if (session.Success)
             {
@@ -818,9 +864,8 @@
             if (response.IsSuccessful)
             {
                 isCancelDialogOpen = false;
-                // Show success message and redirect to the in-progress list
                 await js.InvokeVoidAsync("alert", "Application has been cancelled.");
-                navigationManager.NavigateTo("/applications/Inprogress");
+                navigationManager.NavigateTo("/applications/Inprogress", true);
             }
             else
             {
@@ -903,85 +948,24 @@
                 var hierarchyMap = JsonConvert.DeserializeObject<HierarchyMapDto>(responseMap.Content);
                 if (hierarchyMap != null)
                 {
-                    bool isTutibuzz = false;
+                    // Partner notification check via partner configuration
+                    var statusRequest = new RestRequest($"Partners/CheckNotificationStatus?repId={hierarchyMap.RepID}&dealerId={hierarchyMap.DealerID}&userId={currentUserProfile}", Method.Get);
+                    statusRequest.AddHeader("Authorization", "Bearer " + session.Value.Token);
+                    var statusResponse = await _restClient.ExecuteAsync(statusRequest);
 
-                    // Check RepID
-                    if (!string.IsNullOrEmpty(hierarchyMap.RepID))
+                    bool sendNotification = false;
+                    if (statusResponse.IsSuccessful && !string.IsNullOrEmpty(statusResponse.Content))
                     {
-                        if (hierarchyMap.RepID.Contains(","))
-                        {
-                            List<string> reps = hierarchyMap.RepID.Split(',').Select(r => r.Trim()).ToList();
-                            foreach (var rep in reps)
-                            {
-                                    var requestRep = new RestRequest($"GetUserAsync?UserID={rep}", Method.Get);
-                                requestRep.AddHeader("Authorization", "Bearer " + session.Value.Token);
-                                var responseRep = await _restClient.ExecuteAsync(requestRep);
-                                if (responseRep.IsSuccessful)
-                                {
-                                    var repProfile = JsonConvert.DeserializeObject<UserProfileDto>(responseRep.Content);
-                                    if (repProfile != null && !string.IsNullOrEmpty(repProfile.PName) && repProfile.PName.Contains("TUTIBUZZ", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        isTutibuzz = true;
-                                    }
-                                }
-                            }
-                        }
-                        else
-                        {
-                            var requestRep = new RestRequest($"GetUserAsync?UserID={hierarchyMap.RepID}", Method.Get);
-                            requestRep.AddHeader("Authorization", "Bearer " + session.Value.Token);
-                            var responseRep = await _restClient.ExecuteAsync(requestRep);
-                            if (responseRep.IsSuccessful)
-                            {
-                                var repProfile = JsonConvert.DeserializeObject<UserProfileDto>(responseRep.Content);
-                                if (repProfile != null && !string.IsNullOrEmpty(repProfile.PName) && repProfile.PName.Contains("TUTIBUZZ", StringComparison.OrdinalIgnoreCase))
-                                {
-                                    isTutibuzz = true;
-                                }
-                            }
-                        }
-
+                        var statusResult = JsonConvert.DeserializeObject<ServiceResponse<bool>>(statusResponse.Content);
+                        sendNotification = statusResult?.Data ?? false;
                     }
 
-                    // Check DealerID if not already Tutibuzz
-                    if (!isTutibuzz && !string.IsNullOrEmpty(hierarchyMap.DealerID))
-                    {
-                        var requestDealer = new RestRequest($"GetUserAsync?UserID={hierarchyMap.DealerID}", Method.Get);
-                        requestDealer.AddHeader("Authorization", "Bearer " + session.Value.Token);
-                        var responseDealer = await _restClient.ExecuteAsync(requestDealer);
-                        if (responseDealer.IsSuccessful)
-                        {
-                            var dealerProfile = JsonConvert.DeserializeObject<UserProfileDto>(responseDealer.Content);
-                            if (dealerProfile != null && !string.IsNullOrEmpty(dealerProfile.PName) && dealerProfile.PName.Contains("Tutibuzz", StringComparison.OrdinalIgnoreCase))
-                            {
-                                isTutibuzz = true;
-                            }
-                        }
-                    }
-
-                    // Also check SubRepID just in case
-                    // if (!isTutibuzz && !string.IsNullOrEmpty(currentUserProfile.SubRepID))
-                    // {
-                    //     var requestSubRep = new RestRequest($"GetUserAsync?UserID={currentUserProfile.SubRepID}", Method.Get);
-                    //     requestSubRep.AddHeader("Authorization", "Bearer " + session.Value.Token);
-                    //     var responseSubRep = await _restClient.ExecuteAsync(requestSubRep);
-                    //     if (responseSubRep.IsSuccessful)
-                    //     {
-                    //         var subRepProfile = JsonConvert.DeserializeObject<UserProfileDto>(responseSubRep.Content);
-                    //         if (subRepProfile != null && !string.IsNullOrEmpty(subRepProfile.PName) && subRepProfile.PName.Contains("Tutibuzz", StringComparison.OrdinalIgnoreCase))
-                    //         {
-                    //             isTutibuzz = true;
-                    //         }
-                    //     }
-                    // }
-
-                    if (isTutibuzz)
+                    if (sendNotification)
                     {
                         // Using the format the user changed to recently
                         var requestTuti = new RestRequest($"PostApplicationNotificationConsultant?ApplicationID={ApplicationID}&TemplateName=HUB APP tuti sign&CellNo=1234&Button=true&Par1=1234", Method.Post);
                         requestTuti.AddHeader("Authorization", "Bearer " + session.Value.Token);
                         await _restClient.ExecuteAsync(requestTuti);
-        
                     }
                 }
             }
@@ -1388,14 +1372,18 @@
         // Check if the DTO is entirely untouched/empty
         bool isUnstarted = string.IsNullOrWhiteSpace(dto.EmployerName) &&
                             dto.DebitOrderAgree != true &&
-                            string.IsNullOrWhiteSpace(dto.RelitiveName1);
+                            string.IsNullOrWhiteSpace(dto.RelitiveName1) &&
+                            dto.NumberofDependents == null &&
+                            string.IsNullOrWhiteSpace(dto.EmployerOcupation);
 
         // Required Text Fields [cite: 183, 184]
         if (dto.Permanent_contract != "SASSA")
         {
             if (string.IsNullOrWhiteSpace(dto.EmployerName)) missingFields.Add("Employer Name");
             if (string.IsNullOrWhiteSpace(dto.Phone_work_number)) missingFields.Add("Work Phone");
+            if (string.IsNullOrWhiteSpace(dto.EmployerOcupation)) missingFields.Add("Occupation");
         }
+        if (dto.NumberofDependents == null) missingFields.Add("Number of Dependents");
         if (string.IsNullOrWhiteSpace(dto.RelitiveName1)) missingFields.Add("Relative 1 Name");
         if (string.IsNullOrWhiteSpace(dto.RelitiveRelationship1)) missingFields.Add("Relative 1 Relation");
         if (string.IsNullOrWhiteSpace(dto.RelitiveHome1)) missingFields.Add("Relative 2 Cell");

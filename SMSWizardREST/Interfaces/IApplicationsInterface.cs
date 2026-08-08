@@ -12,6 +12,11 @@ namespace SMSWizardREST.Interfaces
         Task<dto_ApplicationsHomeScreenStats> getHomeScreenTest();
         Task<ServiceResponse<List<ApplicationNoteDto>>> GetApplicationNotesAsync(int applicationId);
         Task<ServiceResponse<bool>> PostApplicationNoteAsync(ApplicationNoteDto note);
+        Task<ServiceResponse<List<dto_ApplicationReason>>> GetApplicationReasonsAsync(string? type = null);
+        Task<ServiceResponse<List<dto_ApplicationReason>>> GetAllApplicationReasonsAsync();
+        Task<ServiceResponse<bool>> SaveApplicationReasonAsync(dto_ApplicationReason reason);
+        Task<ServiceResponse<bool>> ToggleApplicationReasonStatusAsync(int reasonId);
+        Task<ServiceResponse<bool>> DeleteApplicationReasonAsync(int reasonId);
 
         // GET: Get all log entries for an application
         Task<ServiceResponse<List<ApplicationProgressLogDto>>> GetProgressLogAsync(int applicationId);
@@ -68,6 +73,8 @@ namespace SMSWizardREST.Interfaces
         Task<ServiceResponse<bool>> ResubmitApplicationFileAsync(long fileId);
 
         Task<ServiceResponse<bool>> ResetError(long fileId);
+        Task<ServiceResponse<bool>> UpdateProFlashAsync(long fileId, string proFlash);
+        Task<ServiceResponse<bool>> CreateManualAffordabilityReportAsync(long applicationId);
 
         Task<ServiceResponse<ApprovalStatusDto>> SubmitApprovalAsync(ApprovalRequestDto request);
         Task<ServiceResponse<ApprovalStatusDto>> GetApprovalStatusAsync(int applicationId, string currentUserId);
