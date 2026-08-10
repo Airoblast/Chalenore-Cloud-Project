@@ -1,0 +1,94 @@
+TUTI BUZZ - consultant sms to consultants not being sent
+Example:
+HUB - support, admins, reps can’t change employment status when the additional info has been finalised - please help
+HUB Application History - reps can’t see the decline reason
+HUB reassigning deals bug
+when we are re-assigning deals, currently we can only reassign to a store, but what if there are multiple consultants in a store? We need to be able to see their names and their codes so we can choose them
+DebiCheck Bypassed deal - ALERT appears
+WIZARD - when we change phone number on the customer confirmation page - the affordability log changes
+Example: 720598
+WHATSAPP delay
+Please can you show that the messages have been sent instantly - currently they are delayed by 1 minute
+Please create an alert that is sent to the following emails if WhatsApp is down
+debbiet@challenorfinance.co.za
+tpillay@challenorfinance.co.za
+vhecht@challenorfinance.co.za 
+Deals that are CANCELLED after APPROVED
+REPORTING: The effect on ALL reports must happen in the month that the deal was cancelled NOT the original month when the deal was approved.
+Cancelled deal must appear as a minus in the workings of the concluded deals report
+AREA codes GP must be minused from all reports
+Principle sum etc. must be minused from the reports 
+Total deals - 1 less etc. 
+ 
+AMPLFIN in Wizard - Done
+Amplifin “Failed Debit Order” call lists and “Still tracking” call lists (please send the batch of customers that received the still tracking messages)
+Debtors book has been divided into 4 “Credit Controller” groups > CRC1, 2, 3 and 4
+You can get this info here:
+ 
+Each CRC is assigned to one collections agent (Users on the wizard)
+Can we assign them to a CRC here below in “Users” - select from a dropdown?
+They can then receive their own email lists
+We would need to add Tracy as the “CRC manager” so she gets all of the emails? - to receive via billing email - her email didn’t contain the CRC breakdown
+Please add the CRC number to these reports:
+Tracking-manifests
+Incomplete-installments
+Please can you allow us to export these reports 
+Whole report & by date range
+Can we show the data when the reference number is the account number instead of the auth number:
+HUB: Add customer phone number to decline list so consultant can call them - maybe just above ID number?
+WIZARD & HUB - Goods are being collected/supplied by a different branch
+ 
+Dropdown for reps as well - in the hub - to choose the store or field to add the name
+Invoice is required from the Goods Payment Branch. It gets uploaded to the application pack and must clearly identify the branch supplying the goods.
+At Customer Confirmation, Vetting asks something like: “Which store and branch will you be collecting your goods from?"
+Vetting records branch on Customer confirmation page > If a branch already exists in our current branch list, they select it from a dropdown. If it doesn't, enter the branch name manually in a text field.
+ 
+The system then puts a very prominent warning in RED on the application form:
+ 
+“GOODS PAYMENT BRANCH
+Goods to be supplied by: Build It XYZ”
+ 
+ 
+VETTING NOTES REPEATING
+Postcode - causing issues with experian reports
+Please can you make it mandatory
+Please don’t allow People to type letters into this field
+WIZARD - Customer confirmation page :Owner - please remove this as default when there is no rent
+CONCLUDED DEALS REPORT
+Use Auth number from challenor debtors data to:
+Only show the deals in main part of report when the account is opened
+Show the unopened deals in the pending - yellow area
+Ensure the deal falls into the correct month based on the challenor dates
+Small adjustments of the principle sum are corrected in wizard
+Installment is correct
+CHECK RULES on website
+HUB & WIZARD APP HISTORY - please can we add in and out dates here
+APPROVED apps - showing in step 3, with error “Missing: ID doc” but it’s a image quality error. When you bypass, they stay in step 3
+ 
+12. CANCLED DEAL IN WIZARD - screen hangs
+13. HUB - REMOVE this old goods category
+14. MISSING INFO FROM EXPERIAN API
+APPLICATIONS NOT MATCHING FILES
+Not sure where you get the challenor installment? Is doesn’t match what is in the challenor system
+Instalments don’t look correct
+UPDATE AFFORDABILITY - with latest credit report accounts
+USER PROFILE CHANGES:
+Should we create separate profiles for each user type? 
+Rep
+Loan agent
+Learner
+Partner
+Dealer
+Consultant
+Referrer
+What happens if a Loan Agent or a Learner becomes a Rep or Vise Versa?
+REP PROFILE 
+We can remove these fields
+LOAN AGENT PROFILE:
+LEARNER PROFILE:
+PARTNER PROFILE
+CONSULTANT PROFILE:
+Can you move all the names in “Contact Person” into the “Full name” field for all current consultant profiles?
+Can you show which store they are linked too near the top of the profile?
+Can you also show the name of the store they are linked to here as well:
+We can remove a lot of fields from this profile:

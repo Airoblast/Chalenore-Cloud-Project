@@ -62,6 +62,8 @@ public class ReportService : IReportInterface
 
 		public string PName { get; set; } = string.Empty;
 
+		public string ContactName { get; set; } = string.Empty;
+
 		public string Role { get; set; } = string.Empty;
 
 		public string Email { get; set; } = string.Empty;
@@ -2594,7 +2596,7 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
 		worksheet.Columns().AdjustToContents();
 		IXLWorksheet workingsSheet = workbook.Worksheets.Add("Workings");
 		workingsSheet.PageSetup.PageOrientation = XLPageOrientation.Landscape;
-		string[] headers = new string[12] { "Application ID", "Dealer Code", "Date Applied", "Approved Date", "Status", "Auth No", "Loan Amount", "Installment", "Total Deal Value", "GP Amount", "Resolved Rep Code", "Resolved Rep Name" };
+		string[] headers = new string[15] { "Application ID", "Dealer Code", "Date Applied", "Approved Date", "Status", "Auth No", "Term", "Interest Rate", "Loan Amount", "Capped Loan Amount", "Installment", "Total Deal Value", "GP Amount", "Resolved Rep Code", "Resolved Rep Name" };
 		for (int h3 = 0; h3 < headers.Length; h3++)
 		{
 			IXLCell cell15 = workingsSheet.Cell(1, h3 + 1);
@@ -2626,36 +2628,53 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
 			workingsSheet.Cell(wRow, 6).Value = app.Authno.GetValueOrDefault();
 			workingsSheet.Cell(wRow, 6).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
 			workingsSheet.Cell(wRow, 6).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-			
-			// Loan Amount
-			workingsSheet.Cell(wRow, 7).Value = app.FinalLoanAmount.GetValueOrDefault();
+
+			// Term
+			workingsSheet.Cell(wRow, 7).Value = app.FinalTerm.GetValueOrDefault();
 			workingsSheet.Cell(wRow, 7).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-			workingsSheet.Cell(wRow, 7).Style.NumberFormat.Format = "#,##0";
 			workingsSheet.Cell(wRow, 7).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 
-			// Installment
-			workingsSheet.Cell(wRow, 8).Value = app.FinalInstallment.GetValueOrDefault();
+			// Interest Rate
+			workingsSheet.Cell(wRow, 8).Value = app.IntrestRate;
 			workingsSheet.Cell(wRow, 8).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
-			workingsSheet.Cell(wRow, 8).Style.NumberFormat.Format = "#,##0";
+			workingsSheet.Cell(wRow, 8).Style.NumberFormat.Format = "0.00%";
 			workingsSheet.Cell(wRow, 8).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-
-			// Total Deal Value
-			workingsSheet.Cell(wRow, 9).Value = GetDealTotalRepayment(app);
+			
+			// Loan Amount
+			workingsSheet.Cell(wRow, 9).Value = app.FinalLoanAmount.GetValueOrDefault();
 			workingsSheet.Cell(wRow, 9).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
 			workingsSheet.Cell(wRow, 9).Style.NumberFormat.Format = "#,##0";
 			workingsSheet.Cell(wRow, 9).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
-			
-			// GP Amount
-			bool isConcluded = app.Appr_Decl == "A" && app.Authno.HasValue && app.Authno.Value > 0;
-			workingsSheet.Cell(wRow, 10).Value = isConcluded ? GetDealGP(app, gpCap) : 0m;
+
+			// Capped Loan Amount
+			workingsSheet.Cell(wRow, 10).Value = app.AgreedLoanAmount.GetValueOrDefault() > 0 ? app.AgreedLoanAmount.GetValueOrDefault() : app.FinalLoanAmount.GetValueOrDefault();
 			workingsSheet.Cell(wRow, 10).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
 			workingsSheet.Cell(wRow, 10).Style.NumberFormat.Format = "#,##0";
 			workingsSheet.Cell(wRow, 10).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 
-			string mappedRepCode = GetRepMappedCode(app);
-			workingsSheet.Cell(wRow, 11).Value = mappedRepCode;
-			workingsSheet.Cell(wRow, 11).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			// Installment
+			workingsSheet.Cell(wRow, 11).Value = app.FinalInstallment.GetValueOrDefault();
+			workingsSheet.Cell(wRow, 11).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+			workingsSheet.Cell(wRow, 11).Style.NumberFormat.Format = "#,##0";
 			workingsSheet.Cell(wRow, 11).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+
+			// Total Deal Value
+			workingsSheet.Cell(wRow, 12).Value = GetDealTotalRepayment(app);
+			workingsSheet.Cell(wRow, 12).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+			workingsSheet.Cell(wRow, 12).Style.NumberFormat.Format = "#,##0";
+			workingsSheet.Cell(wRow, 12).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+			
+			// GP Amount
+			bool isConcluded = app.Appr_Decl == "A" && app.Authno.HasValue && app.Authno.Value > 0;
+			workingsSheet.Cell(wRow, 13).Value = isConcluded ? GetDealGP(app, gpCap) : 0m;
+			workingsSheet.Cell(wRow, 13).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+			workingsSheet.Cell(wRow, 13).Style.NumberFormat.Format = "#,##0";
+			workingsSheet.Cell(wRow, 13).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+
+			string mappedRepCode = GetRepMappedCode(app);
+			workingsSheet.Cell(wRow, 14).Value = mappedRepCode;
+			workingsSheet.Cell(wRow, 14).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+			workingsSheet.Cell(wRow, 14).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 			(string Name, string Code, decimal DefaultTarget) foundRep = reps.FirstOrDefault<(string, string, decimal)>(((string Name, string Code, decimal DefaultTarget) tuple3) => string.Equals(tuple3.Code, mappedRepCode, StringComparison.OrdinalIgnoreCase));
 			object obj;
 			if (string.IsNullOrEmpty(foundRep.Code))
@@ -2667,9 +2686,9 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
 				(obj, _, _) = foundRep;
 			}
 			string mappedRepName = (string)obj;
-			workingsSheet.Cell(wRow, 12).Value = mappedRepName;
-			workingsSheet.Cell(wRow, 12).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
-			workingsSheet.Cell(wRow, 12).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+			workingsSheet.Cell(wRow, 15).Value = mappedRepName;
+			workingsSheet.Cell(wRow, 15).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
+			workingsSheet.Cell(wRow, 15).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 			wRow++;
 		}
 		workingsSheet.Columns().AdjustToContents();
@@ -2867,7 +2886,7 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
 		string sqlQuery = (await _reportDataService.GetReportConfigAsync("Rep Comments Per Month"))?.ReportQuery ?? string.Empty;
 		if (string.IsNullOrEmpty(sqlQuery))
 		{
-			sqlQuery = "\r\nWITH UserBase AS (\r\n    SELECT\r\n        ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep, ContactNo as CellNo,\r\n        COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS Dealer_Code,\r\n        CASE\r\n            WHEN (RepID IS NOT NULL AND RepID <> '') THEN 'Rep'\r\n            WHEN (DealerID IS NOT NULL AND DealerID <> '') THEN 'Dealer'\r\n            WHEN (ConsultentID IS NOT NULL AND ConsultentID <> '') THEN 'Consultant'\r\n            ELSE 'Admin'\r\n        END AS AccountType,\r\n        isActive\r\n    FROM\r\n        PWords\r\n    WHERE\r\n        (Platform = 'HeroHub') AND isActive = 1\r\n),\r\nHierarchy AS (\r\n    SELECT \r\n        u.ID,\r\n        -- Rep Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN u.PName\r\n            WHEN u.AccountType = 'Dealer' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN PWords p ON h.ParentID = p.ID WHERE h.ChildID = u.ID AND p.Role = 'Rep')\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 gp.PName FROM UserHierarchy h JOIN UserHierarchy gh ON h.ParentID = gh.ChildID JOIN PWords gp ON gh.ParentID = gp.ID WHERE h.ChildID = u.ID AND gp.Role = 'Rep')\r\n            ELSE 'Admin'\r\n        END AS RepName,\r\n        -- Dealer Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN NULL\r\n            WHEN u.AccountType = 'Dealer' THEN u.PName\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN PWords p ON h.ParentID = p.ID WHERE h.ChildID = u.ID AND p.Role = 'Dealer')\r\n            ELSE NULL\r\n        END AS DealerName\r\n    FROM UserBase u\r\n)\r\nSELECT DISTINCT\r\n    u.ID AS UserID,\r\n    u.PName,\r\n    u.Role,\r\n    u.Email,\r\n    u.CellNo,\r\n    u.Dealer_Code AS DealerCode,\r\n    (SELECT TOP 1 parent.PName \r\n     FROM UserHierarchy uh_parent \r\n     INNER JOIN PWords parent ON uh_parent.ParentID = parent.ID \r\n     WHERE uh_parent.ChildID = u.ID AND uh_parent.IsActive = 1) AS ParentName,\r\n    h.RepName,\r\n    h.DealerName,\r\n    -- Displays the actual comment text for the month (Will be NULL if they have no comment)\r\n    rc.CommentText AS MonthEndComment\r\n\r\nFROM UserBase u\r\nJOIN Hierarchy h ON u.ID = h.ID\r\n-- LEFT JOIN ensures all users are pulled, even if no comment exists for the month\r\nLEFT JOIN RepComments rc ON rc.AccountUserId = u.ID AND rc.MonthEndValue = @Par1\r\nWHERE \r\n    u.Role IN ('Dealer', 'Consultant')\r\nORDER BY h.RepName, h.DealerName, u.PName;";
+			sqlQuery = "\r\nWITH UserBase AS (\r\n    SELECT\r\n        ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep, ContactNo as CellNo, Contact,\r\n        COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS Dealer_Code,\r\n        CASE\r\n            WHEN (RepID IS NOT NULL AND RepID <> '') THEN 'Rep'\r\n            WHEN (DealerID IS NOT NULL AND DealerID <> '') THEN 'Dealer'\r\n            WHEN (ConsultentID IS NOT NULL AND ConsultentID <> '') THEN 'Consultant'\r\n            ELSE 'Admin'\r\n        END AS AccountType,\r\n        isActive\r\n    FROM\r\n        PWords\r\n    WHERE\r\n        (Platform = 'HeroHub') AND isActive = 1\r\n),\r\nHierarchy AS (\r\n    SELECT \r\n        u.ID,\r\n        -- Rep Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN u.PName\r\n            WHEN u.AccountType = 'Dealer' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN PWords p ON h.ParentID = p.ID WHERE h.ChildID = u.ID AND p.Role = 'Rep')\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 gp.PName FROM UserHierarchy h JOIN UserHierarchy gh ON h.ParentID = gh.ChildID JOIN PWords gp ON gh.ParentID = gp.ID WHERE h.ChildID = u.ID AND gp.Role = 'Rep')\r\n            ELSE 'Admin'\r\n        END AS RepName,\r\n        -- Dealer Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN NULL\r\n            WHEN u.AccountType = 'Dealer' THEN u.PName\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN UserHierarchy gh ON h.ParentID = gh.ChildID JOIN PWords gp ON gh.ParentID = gp.ID WHERE h.ChildID = u.ID AND gp.Role = 'Dealer')\r\n            ELSE NULL\r\n        END AS DealerName\r\n    FROM UserBase u\r\n)\r\nSELECT DISTINCT\r\n    u.ID AS UserID,\r\n    u.PName,\r\n    u.Contact AS ContactName,\r\n    u.Role,\r\n    u.Email,\r\n    u.CellNo,\r\n    u.Dealer_Code AS DealerCode,\r\n    (SELECT TOP 1 parent.PName \r\n     FROM UserHierarchy uh_parent \r\n     INNER JOIN PWords parent ON uh_parent.ParentID = parent.ID \r\n     WHERE uh_parent.ChildID = u.ID AND uh_parent.IsActive = 1) AS ParentName,\r\n    h.RepName,\r\n    h.DealerName,\r\n    rc.CommentText AS MonthEndComment\r\n\r\nFROM UserBase u\r\nJOIN Hierarchy h ON u.ID = h.ID\r\nLEFT JOIN RepComments rc ON rc.AccountUserId = u.ID AND rc.MonthEndValue = @Par1\r\nWHERE \r\n    u.Role IN ('Dealer', 'Consultant')\r\nORDER BY h.RepName, h.DealerName, u.PName;";
 		}
 		clsDatabase _db = new clsDatabase();
 		using SqlConnection connection = new SqlConnection(_db.ConnectionString());
@@ -2882,8 +2901,8 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
 		titleCell.Style.Font.FontSize = 14.0;
 		titleCell.Style.Fill.BackgroundColor = XLColor.FromHtml("#1F4E78");
 		titleCell.Style.Font.FontColor = XLColor.White;
-		ws.Range(1, 1, 1, 10).Merge();
-		string[] headers = new string[10] { "User ID", "Name", "Role", "Email", "Cell No", "Dealer Code", "Parent Name", "Rep Name", "Dealer Name", "Month End Comment" };
+		ws.Range(1, 1, 1, 11).Merge();
+		string[] headers = new string[11] { "User ID", "Name", "Contact Name", "Role", "Email", "Cell No", "Dealer Code", "Parent Name", "Rep Name", "Dealer Name", "Month End Comment" };
 		for (int i = 0; i < headers.Length; i++)
 		{
 			IXLCell cell = ws.Cell(2, i + 1);
@@ -2897,16 +2916,17 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
 		{
 			ws.Cell(rowIdx, 1).Value = item.UserID;
 			ws.Cell(rowIdx, 2).Value = item.PName;
-			ws.Cell(rowIdx, 3).Value = item.Role;
-			ws.Cell(rowIdx, 4).Value = item.Email;
-			ws.Cell(rowIdx, 5).Value = item.CellNo;
-			ws.Cell(rowIdx, 6).Value = item.DealerCode;
-			ws.Cell(rowIdx, 7).Value = item.ParentName ?? "-";
-			ws.Cell(rowIdx, 8).Value = item.RepName ?? "-";
-			ws.Cell(rowIdx, 9).Value = item.DealerName ?? "-";
-			ws.Cell(rowIdx, 10).Value = item.MonthEndComment ?? "-";
-			ws.Cell(rowIdx, 10).Style.Alignment.WrapText = true;
-			for (int col = 1; col <= 10; col++)
+			ws.Cell(rowIdx, 3).Value = item.ContactName ?? "-";
+			ws.Cell(rowIdx, 4).Value = item.Role;
+			ws.Cell(rowIdx, 5).Value = item.Email;
+			ws.Cell(rowIdx, 6).Value = item.CellNo;
+			ws.Cell(rowIdx, 7).Value = item.DealerCode;
+			ws.Cell(rowIdx, 8).Value = item.ParentName ?? "-";
+			ws.Cell(rowIdx, 9).Value = item.RepName ?? "-";
+			ws.Cell(rowIdx, 10).Value = item.DealerName ?? "-";
+			ws.Cell(rowIdx, 11).Value = item.MonthEndComment ?? "-";
+			ws.Cell(rowIdx, 11).Style.Alignment.WrapText = true;
+			for (int col = 1; col <= 11; col++)
 			{
 				ws.Cell(rowIdx, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 			}
@@ -7214,8 +7234,8 @@ ORDER BY ad.DateApplyed DESC";
 		// Headers
 		string[] headers = new string[]
 		{
-			"Application ID", "Client Name", "ID Number", "Permanent Contract", "Date Applied",
-			"Appr Decl", "Reason", "Agreed Installment", "Auth No", "Approved Date Time",
+			"Application ID", "Client Name", "ID Number", "Permanent Contract", "Date Applied", "Time Applied",
+			"Appr Decl", "Reason", "Agreed Installment", "Auth No", "Date Approved", "Time Approved",
 			"Sub Rep ID", "Sub Rep Name", "Consultant ID", "Consultant Name", "Dealer ID",
 			"Dealer Name", "Rep ID", "Rep Name", "Area Code", "Uploaded Docs Error",
 			"Additional Info Error", "Is Data Captured", "Employment Confirmed", "Client Confirmed", "Affordability Status",
@@ -7248,70 +7268,71 @@ ORDER BY ad.DateApplyed DESC";
 			SetCell(ws.Cell(rowIdx, 2), dict, "ClientName");
 			SetCell(ws.Cell(rowIdx, 3), dict, "Id_number");
 			SetCell(ws.Cell(rowIdx, 4), dict, "Permanent_contract");
-			SetCell(ws.Cell(rowIdx, 5), dict, "DateApplyed", "yyyy-MM-dd HH:mm:ss");
-			SetCell(ws.Cell(rowIdx, 6), dict, "Appr_Decl");
-			SetCell(ws.Cell(rowIdx, 7), dict, "Reason");
-			SetCell(ws.Cell(rowIdx, 8), dict, "AgreedInstallment", "#,##0");
-			SetCell(ws.Cell(rowIdx, 9), dict, "Authno");
-			SetCell(ws.Cell(rowIdx, 10), dict, "ApprovedDatetime", "yyyy-MM-dd HH:mm:ss");
-			SetCell(ws.Cell(rowIdx, 11), dict, "SubRepId");
-			SetCell(ws.Cell(rowIdx, 12), dict, "SubRepName");
+			SetCell(ws.Cell(rowIdx, 5), dict, "DateApplyed", "yyyy-MM-dd");
+			SetCell(ws.Cell(rowIdx, 6), dict, "DateApplyed", "HH:mm:ss");
+			SetCell(ws.Cell(rowIdx, 7), dict, "Appr_Decl");
+			SetCell(ws.Cell(rowIdx, 8), dict, "Reason");
+			SetCell(ws.Cell(rowIdx, 9), dict, "AgreedInstallment", "#,##0");
+			SetCell(ws.Cell(rowIdx, 10), dict, "Authno");
+			SetCell(ws.Cell(rowIdx, 11), dict, "ApprovedDatetime", "yyyy-MM-dd");
+			SetCell(ws.Cell(rowIdx, 12), dict, "ApprovedDatetime", "HH:mm:ss");
 			SetCell(ws.Cell(rowIdx, 13), dict, "ConsultantID");
 			SetCell(ws.Cell(rowIdx, 14), dict, "ConsultantName");
 			SetCell(ws.Cell(rowIdx, 15), dict, "DealerID");
 			SetCell(ws.Cell(rowIdx, 16), dict, "DealerName");
 			SetCell(ws.Cell(rowIdx, 17), dict, "RepID");
 			SetCell(ws.Cell(rowIdx, 18), dict, "RepName");
-			SetCell(ws.Cell(rowIdx, 19), dict, "AriaCode");
-			SetCell(ws.Cell(rowIdx, 20), dict, "UploadedDocsError");
-			SetCell(ws.Cell(rowIdx, 21), dict, "AdditionalInfoError");
-			SetCell(ws.Cell(rowIdx, 22), dict, "IsDataCaptured");
-			SetCell(ws.Cell(rowIdx, 23), dict, "EmploymentConfirmed");
-			SetCell(ws.Cell(rowIdx, 24), dict, "ClientConfirmed");
-			SetCell(ws.Cell(rowIdx, 25), dict, "AffordabilityStatus");
-			SetCell(ws.Cell(rowIdx, 26), dict, "Signed");
-			SetCell(ws.Cell(rowIdx, 27), dict, "RequiredDocsCount");
-			SetCell(ws.Cell(rowIdx, 28), dict, "PreApprovedAmount", "#,##0");
-			SetCell(ws.Cell(rowIdx, 29), dict, "CustomerConfirmationChangedAmount", "#,##0");
-			SetCell(ws.Cell(rowIdx, 30), dict, "VettedFinalSalary", "#,##0");
-			SetCell(ws.Cell(rowIdx, 31), dict, "VettedFinalAdditionalIncome", "#,##0");
-			SetCell(ws.Cell(rowIdx, 32), dict, "VettedFinalDebitOrders", "#,##0");
-			SetCell(ws.Cell(rowIdx, 33), dict, "VettedFinalExpenses", "#,##0");
-			SetCell(ws.Cell(rowIdx, 34), dict, "Nettsalary", "#,##0");
-			SetCell(ws.Cell(rowIdx, 35), dict, "AdditionalIncome", "#,##0");
-			SetCell(ws.Cell(rowIdx, 36), dict, "Address1");
-			SetCell(ws.Cell(rowIdx, 37), dict, "Address2");
-			SetCell(ws.Cell(rowIdx, 38), dict, "Suburb");
-			SetCell(ws.Cell(rowIdx, 39), dict, "City");
-			SetCell(ws.Cell(rowIdx, 40), dict, "Province");
-			SetCell(ws.Cell(rowIdx, 41), dict, "Postcode");
-			SetCell(ws.Cell(rowIdx, 42), dict, "RentAmount", "#,##0");
-			SetCell(ws.Cell(rowIdx, 43), dict, "Phone_cell");
-			SetCell(ws.Cell(rowIdx, 44), dict, "CustomerEmail");
-			SetCell(ws.Cell(rowIdx, 45), dict, "Sex");
-			SetCell(ws.Cell(rowIdx, 46), dict, "CreditScore");
-			SetCell(ws.Cell(rowIdx, 47), dict, "CPA_Instalment", "#,##0");
-			SetCell(ws.Cell(rowIdx, 48), dict, "NLR_Instalment", "#,##0");
-			SetCell(ws.Cell(rowIdx, 49), dict, "FinalSurplus", "#,##0");
-			SetCell(ws.Cell(rowIdx, 50), dict, "Min_Score");
-			SetCell(ws.Cell(rowIdx, 51), dict, "Declined_Reason");
-			SetCell(ws.Cell(rowIdx, 52), dict, "AgreedLoanAmount", "#,##0");
-			SetCell(ws.Cell(rowIdx, 53), dict, "AgreedTerm");
-			SetCell(ws.Cell(rowIdx, 54), dict, "Vetted_Revised_Offer", "#,##0");
-			SetCell(ws.Cell(rowIdx, 55), dict, "FinalAmount", "#,##0");
-			SetCell(ws.Cell(rowIdx, 56), dict, "FinalInstallment", "#,##0");
-			SetCell(ws.Cell(rowIdx, 57), dict, "FinalTerm");
-			SetCell(ws.Cell(rowIdx, 58), dict, "ROFinalAmount", "#,##0");
-			SetCell(ws.Cell(rowIdx, 59), dict, "ROFinalInstallment", "#,##0");
-			SetCell(ws.Cell(rowIdx, 60), dict, "ROFinalTerms");
-			SetCell(ws.Cell(rowIdx, 61), dict, "CCFinalAmount", "#,##0");
-			SetCell(ws.Cell(rowIdx, 62), dict, "CCFinalInstallment", "#,##0");
-			SetCell(ws.Cell(rowIdx, 63), dict, "CCFinalTerms");
-			SetCell(ws.Cell(rowIdx, 64), dict, "ContactPerson");
-			SetCell(ws.Cell(rowIdx, 65), dict, "MonthEnd");
-			SetCell(ws.Cell(rowIdx, 66), dict, "ReportStatus");
+			SetCell(ws.Cell(rowIdx, 19), dict, "SubRepId");
+			SetCell(ws.Cell(rowIdx, 20), dict, "SubRepName");
+			SetCell(ws.Cell(rowIdx, 21), dict, "AriaCode");
+			SetCell(ws.Cell(rowIdx, 22), dict, "UploadedDocsError");
+			SetCell(ws.Cell(rowIdx, 23), dict, "AdditionalInfoError");
+			SetCell(ws.Cell(rowIdx, 24), dict, "IsDataCaptured");
+			SetCell(ws.Cell(rowIdx, 25), dict, "EmploymentConfirmed");
+			SetCell(ws.Cell(rowIdx, 26), dict, "ClientConfirmed");
+			SetCell(ws.Cell(rowIdx, 27), dict, "AffordabilityStatus");
+			SetCell(ws.Cell(rowIdx, 28), dict, "Signed");
+			SetCell(ws.Cell(rowIdx, 29), dict, "RequiredDocsCount");
+			SetCell(ws.Cell(rowIdx, 30), dict, "PreApprovedAmount", "#,##0");
+			SetCell(ws.Cell(rowIdx, 31), dict, "CustomerConfirmationChangedAmount", "#,##0");
+			SetCell(ws.Cell(rowIdx, 32), dict, "VettedFinalSalary", "#,##0");
+			SetCell(ws.Cell(rowIdx, 33), dict, "VettedFinalAdditionalIncome", "#,##0");
+			SetCell(ws.Cell(rowIdx, 34), dict, "VettedFinalDebitOrders", "#,##0");
+			SetCell(ws.Cell(rowIdx, 35), dict, "VettedFinalExpenses", "#,##0");
+			SetCell(ws.Cell(rowIdx, 36), dict, "Nettsalary", "#,##0");
+			SetCell(ws.Cell(rowIdx, 37), dict, "AdditionalIncome", "#,##0");
+			SetCell(ws.Cell(rowIdx, 38), dict, "Address1");
+			SetCell(ws.Cell(rowIdx, 39), dict, "Address2");
+			SetCell(ws.Cell(rowIdx, 40), dict, "Suburb");
+			SetCell(ws.Cell(rowIdx, 41), dict, "City");
+			SetCell(ws.Cell(rowIdx, 42), dict, "Province");
+			SetCell(ws.Cell(rowIdx, 43), dict, "Postcode");
+			SetCell(ws.Cell(rowIdx, 44), dict, "RentAmount", "#,##0");
+			SetCell(ws.Cell(rowIdx, 45), dict, "Phone_cell");
+			SetCell(ws.Cell(rowIdx, 46), dict, "CustomerEmail");
+			SetCell(ws.Cell(rowIdx, 47), dict, "Sex");
+			SetCell(ws.Cell(rowIdx, 48), dict, "CreditScore");
+			SetCell(ws.Cell(rowIdx, 49), dict, "CPA_Instalment", "#,##0");
+			SetCell(ws.Cell(rowIdx, 50), dict, "NLR_Instalment", "#,##0");
+			SetCell(ws.Cell(rowIdx, 51), dict, "FinalSurplus", "#,##0");
+			SetCell(ws.Cell(rowIdx, 52), dict, "Min_Score");
+			SetCell(ws.Cell(rowIdx, 53), dict, "Declined_Reason");
+			SetCell(ws.Cell(rowIdx, 54), dict, "AgreedLoanAmount", "#,##0");
+			SetCell(ws.Cell(rowIdx, 55), dict, "AgreedTerm");
+			SetCell(ws.Cell(rowIdx, 56), dict, "Vetted_Revised_Offer", "#,##0");
+			SetCell(ws.Cell(rowIdx, 57), dict, "FinalAmount", "#,##0");
+			SetCell(ws.Cell(rowIdx, 58), dict, "FinalInstallment", "#,##0");
+			SetCell(ws.Cell(rowIdx, 59), dict, "FinalTerm");
+			SetCell(ws.Cell(rowIdx, 60), dict, "ROFinalAmount", "#,##0");
+			SetCell(ws.Cell(rowIdx, 61), dict, "ROFinalInstallment", "#,##0");
+			SetCell(ws.Cell(rowIdx, 62), dict, "ROFinalTerms");
+			SetCell(ws.Cell(rowIdx, 63), dict, "CCFinalAmount", "#,##0");
+			SetCell(ws.Cell(rowIdx, 64), dict, "CCFinalInstallment", "#,##0");
+			SetCell(ws.Cell(rowIdx, 65), dict, "CCFinalTerms");
+			SetCell(ws.Cell(rowIdx, 66), dict, "ContactPerson");
+			SetCell(ws.Cell(rowIdx, 67), dict, "MonthEnd");
 
-			for (int col = 1; col <= 66; col++)
+			for (int col = 1; col <= 67; col++)
 			{
 				ws.Cell(rowIdx, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 			}
@@ -7320,12 +7341,12 @@ ORDER BY ad.DateApplyed DESC";
 
 		if (rowIdx > 3)
 		{
-			ws.Range(2, 1, rowIdx - 1, 66).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
-			ws.Range(3, 1, rowIdx - 1, 66).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
-			ws.Range(3, 1, rowIdx - 1, 66).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
+			ws.Range(2, 1, rowIdx - 1, 67).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+			ws.Range(3, 1, rowIdx - 1, 67).Style.Border.InsideBorder = XLBorderStyleValues.Thin;
+			ws.Range(3, 1, rowIdx - 1, 67).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 		}
 
-		ws.Columns(1, 66).AdjustToContents();
+		ws.Columns(1, 67).AdjustToContents();
 
 		using MemoryStream stream = new MemoryStream();
 		workbook.SaveAs(stream);
@@ -7458,6 +7479,7 @@ ORDER BY ad.DateApplyed DESC";
         DateTime resolvedEnd;
         if (!DateTime.TryParse(dateTo, out resolvedEnd))
             resolvedEnd = DateTime.Today;
+        resolvedEnd = resolvedEnd.Date.AddDays(1).AddSeconds(-1);
 
         string sqlQuery = @"
 SELECT DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0) AS Date, Daily_Communication.Employee, 
@@ -7469,9 +7491,10 @@ SELECT DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0) AS Date, Daily_
        SUM(Daily_Communication.Comments) AS Comments,
        SUM(Daily_Communication.Calls) + SUM(Daily_Communication.WhatsApp) + SUM(Daily_Communication.Emails) + SUM(Daily_Communication.SMS) as Total
 FROM Daily_Communication 
-INNER JOIN PWords ON Daily_Communication.Employee = PWords.PName
-OUTER APPLY (SELECT TOP 1 p2.RepCode FROM PWords p2 WHERE p2.PName = Daily_Communication.Employee AND p2.RepCode IS NOT NULL) AS RepCodeSub
-WHERE (@DateFrom <= Daily_Communication.Date) AND (Daily_Communication.Date <= @DateTo) AND (PWords.UserGroup = @UserGroup)
+LEFT JOIN PWords ON LTRIM(RTRIM(Daily_Communication.Employee)) = LTRIM(RTRIM(PWords.PName))
+OUTER APPLY (SELECT TOP 1 p2.RepCode FROM PWords p2 WHERE LTRIM(RTRIM(p2.PName)) = LTRIM(RTRIM(Daily_Communication.Employee)) AND p2.RepCode IS NOT NULL) AS RepCodeSub
+WHERE (Daily_Communication.Date >= @DateFrom) AND (Daily_Communication.Date <= @DateTo) 
+  AND (@UserGroup IS NULL OR @UserGroup = '' OR PWords.UserGroup = @UserGroup OR PWords.UserGroup IS NULL)
 GROUP BY DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0), Daily_Communication.Employee";
 
         List<WeeklyCommunicationRow> rawData = new List<WeeklyCommunicationRow>();
@@ -7483,7 +7506,7 @@ GROUP BY DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0), Daily_Commun
             {
                 DateFrom = resolvedStart,
                 DateTo = resolvedEnd,
-                UserGroup = userGroup ?? "1"
+                UserGroup = userGroup
             })).ToList();
         }
 

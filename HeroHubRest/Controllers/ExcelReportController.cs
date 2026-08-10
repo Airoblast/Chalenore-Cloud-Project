@@ -64,7 +64,7 @@ namespace HeroHubRest.Controllers
                 byte[] fileBytes = await _reportService.GenerateHubApprovedGoodsReportAsync(monthEnd, userId, userRole);
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"HubApprovedGoodsSum_{monthEnd}.xlsx");
             }
-            else if (p.ReportName == "Sales Activity Summary By Rep")
+            else if (p.ReportName == "Sales Activity Summary By Rep" || p.ReportName == "SALES ACTIVITY SUMMARY (Goods only)")
             {
                 if (userRole != "Admin" && userRole != "Rep")
                 {
@@ -75,7 +75,7 @@ namespace HeroHubRest.Controllers
                 var resolvedMonth = !string.IsNullOrEmpty(monthEnd) ? monthEnd : "Current";
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"SalesActivitySummaryByRep_{resolvedMonth}.xlsx");
             }
-            else if (p.ReportName == "Credit Vetting Performance")
+            else if (p.ReportName == "Credit Vetting Performance" || p.ReportName == "Credit Vetting Performance Monthly")
             {
                 var startDateStr = p.Par1;
                 var endDateStr = p.Par2;

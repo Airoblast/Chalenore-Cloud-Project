@@ -7749,7 +7749,19 @@ HAVING        (CompuScores.SCORE_TYPE = 'src')
 
         private async Task UpdateInterestRateTx(int appId, decimal rate, SqlConnection conn, SqlTransaction trans)
         {
-            string sql = "UPDATE ApplicationData SET IntrestRate = @Rate WHERE ApplicationID = @ApplicationID";
+            string sql = @"
+                UPDATE ApplicationData 
+                SET IntrestRate = @Rate,
+                    FinalInstallment = CASE 
+                        WHEN ISNULL(FinalLoanAmount, 0) > 0 AND ISNULL(FinalTerm, 0) > 0 THEN 
+                            CASE WHEN @Rate > 0 THEN 
+                                CAST((FinalLoanAmount * (@Rate / 1200.0) / (1.0 - POWER(1.0 + (@Rate / 1200.0), -FinalTerm))) AS DECIMAL(18,2))
+                            ELSE 
+                                CAST((FinalLoanAmount / FinalTerm) AS DECIMAL(18,2))
+                            END
+                        ELSE FinalInstallment
+                    END
+                WHERE ApplicationID = @ApplicationID";
             using (var cmd = new SqlCommand(sql, conn, trans))
             {
                 cmd.Parameters.AddWithValue("@Rate", rate);
@@ -9917,7 +9929,8 @@ WHERE        (Name = '" + Selectedtemplate + @"')
             AdditionalIncome = @AdditionalIncome,
             EmploymentNotes = ISNULL(EmploymentNotes, '') + @Notes,
             MonthEnd = NULL,
-            ApprovedDatetime = NULL
+            ApprovedDatetime = NULL,
+            ReinstatedDatetime = GETDATE()
         WHERE ApplicationID = @ApplicationID";
 
             try

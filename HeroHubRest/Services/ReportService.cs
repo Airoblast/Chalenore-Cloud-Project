@@ -383,7 +383,7 @@ public class ReportService : IReportInterface
 		string sqlQuery = (await _reportDataService.GetReportConfigAsync("Rep Comments Per Month"))?.ReportQuery ?? string.Empty;
 		if (string.IsNullOrEmpty(sqlQuery))
 		{
-			sqlQuery = "\r\nWITH UserBase AS (\r\n    SELECT\r\n        ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep, ContactNo as CellNo,\r\n        COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS Dealer_Code,\r\n        CASE\r\n            WHEN (RepID IS NOT NULL AND RepID <> '') THEN 'Rep'\r\n            WHEN (DealerID IS NOT NULL AND DealerID <> '') THEN 'Dealer'\r\n            WHEN (ConsultentID IS NOT NULL AND ConsultentID <> '') THEN 'Consultant'\r\n            ELSE 'Admin'\r\n        END AS AccountType,\r\n        isActive\r\n    FROM\r\n        PWords\r\n    WHERE\r\n        (Platform = 'HeroHub') AND isActive = 1\r\n),\r\nHierarchy AS (\r\n    SELECT \r\n        u.ID,\r\n        -- Rep Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN u.PName\r\n            WHEN u.AccountType = 'Dealer' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN PWords p ON h.ParentID = p.ID WHERE h.ChildID = u.ID AND p.Role = 'Rep')\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 gp.PName FROM UserHierarchy h JOIN UserHierarchy gh ON h.ParentID = gh.ChildID JOIN PWords gp ON gh.ParentID = gp.ID WHERE h.ChildID = u.ID AND gp.Role = 'Rep')\r\n            ELSE 'Admin'\r\n        END AS RepName,\r\n        -- Dealer Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN NULL\r\n            WHEN u.AccountType = 'Dealer' THEN u.PName\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN PWords p ON h.ParentID = p.ID WHERE h.ChildID = u.ID AND p.Role = 'Dealer')\r\n            ELSE NULL\r\n        END AS DealerName\r\n    FROM UserBase u\r\n)\r\nSELECT DISTINCT\r\n    u.ID AS UserID,\r\n    u.PName,\r\n    u.Role,\r\n    u.Email,\r\n    u.CellNo,\r\n    u.Dealer_Code AS DealerCode,\r\n    (SELECT TOP 1 parent.PName \r\n     FROM UserHierarchy uh_parent \r\n     INNER JOIN PWords parent ON uh_parent.ParentID = parent.ID \r\n     WHERE uh_parent.ChildID = u.ID AND uh_parent.IsActive = 1) AS ParentName,\r\n    h.RepName,\r\n    h.DealerName,\r\n    -- Displays the actual comment text for the month (Will be NULL if they have no comment)\r\n    rc.CommentText AS MonthEndComment\r\n\r\nFROM UserBase u\r\nJOIN Hierarchy h ON u.ID = h.ID\r\n-- LEFT JOIN ensures all users are pulled, even if no comment exists for the month\r\nLEFT JOIN RepComments rc ON rc.AccountUserId = u.ID AND rc.MonthEndValue = @Par1\r\nWHERE \r\n    u.Role IN ('Dealer', 'Consultant')\r\nORDER BY h.RepName, h.DealerName, u.PName;";
+			sqlQuery = "\r\nWITH UserBase AS (\r\n    SELECT\r\n        ID, PName, Email, Role, Platform, RepID, DealerID, ConsultentID, IsSubRep, ContactNo as CellNo, Contact,\r\n        COALESCE(NULLIF(RepID, ''), NULLIF(DealerID, ''), NULLIF(ConsultentID, '')) AS Dealer_Code,\r\n        CASE\r\n            WHEN (RepID IS NOT NULL AND RepID <> '') THEN 'Rep'\r\n            WHEN (DealerID IS NOT NULL AND DealerID <> '') THEN 'Dealer'\r\n            WHEN (ConsultentID IS NOT NULL AND ConsultentID <> '') THEN 'Consultant'\r\n            ELSE 'Admin'\r\n        END AS AccountType,\r\n        isActive\r\n    FROM\r\n        PWords\r\n    WHERE\r\n        (Platform = 'HeroHub') AND isActive = 1\r\n),\r\nHierarchy AS (\r\n    SELECT \r\n        u.ID,\r\n        -- Rep Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN u.PName\r\n            WHEN u.AccountType = 'Dealer' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN PWords p ON h.ParentID = p.ID WHERE h.ChildID = u.ID AND p.Role = 'Rep')\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 gp.PName FROM UserHierarchy h JOIN UserHierarchy gh ON h.ParentID = gh.ChildID JOIN PWords gp ON gh.ParentID = gp.ID WHERE h.ChildID = u.ID AND gp.Role = 'Rep')\r\n            ELSE 'Admin'\r\n        END AS RepName,\r\n        -- Dealer Resolution\r\n        CASE \r\n            WHEN u.AccountType = 'Rep' THEN NULL\r\n            WHEN u.AccountType = 'Dealer' THEN u.PName\r\n            WHEN u.AccountType = 'Consultant' THEN (SELECT TOP 1 p.PName FROM UserHierarchy h JOIN PWords p ON h.ParentID = p.ID WHERE h.ChildID = u.ID AND p.Role = 'Dealer')\r\n            ELSE NULL\r\n        END AS DealerName\r\n    FROM UserBase u\r\n)\r\nSELECT DISTINCT\r\n    u.ID AS UserID,\r\n    u.PName,\r\n    u.Contact AS ContactName,\r\n    u.Role,\r\n    u.Email,\r\n    u.CellNo,\r\n    u.Dealer_Code AS DealerCode,\r\n    (SELECT TOP 1 parent.PName \r\n     FROM UserHierarchy uh_parent \r\n     INNER JOIN PWords parent ON uh_parent.ParentID = parent.ID \r\n     WHERE uh_parent.ChildID = u.ID AND uh_parent.IsActive = 1) AS ParentName,\r\n    h.RepName,\r\n    h.DealerName,\r\n    rc.CommentText AS MonthEndComment\r\n\r\nFROM UserBase u\r\nJOIN Hierarchy h ON u.ID = h.ID\r\nLEFT JOIN RepComments rc ON rc.AccountUserId = u.ID AND rc.MonthEndValue = @Par1\r\nWHERE \r\n    u.Role IN ('Dealer', 'Consultant')\r\nORDER BY h.RepName, h.DealerName, u.PName;";
 		}
 		using SqlConnection connection = new SqlConnection(_db.ConnectionString());
 		DynamicParameters parameters = new DynamicParameters();
@@ -397,8 +397,8 @@ public class ReportService : IReportInterface
 		titleCell.Style.Font.FontSize = 14.0;
 		titleCell.Style.Fill.BackgroundColor = XLColor.FromHtml("#1F4E78");
 		titleCell.Style.Font.FontColor = XLColor.White;
-		ws.Range(1, 1, 1, 10).Merge();
-		string[] headers = new string[10] { "User ID", "Name", "Role", "Email", "Cell No", "Dealer Code", "Parent Name", "Rep Name", "Dealer Name", "Month End Comment" };
+		ws.Range(1, 1, 1, 11).Merge();
+		string[] headers = new string[11] { "User ID", "Name", "Contact Name", "Role", "Email", "Cell No", "Dealer Code", "Parent Name", "Rep Name", "Dealer Name", "Month End Comment" };
 		for (int i = 0; i < headers.Length; i++)
 		{
 			IXLCell cell = ws.Cell(2, i + 1);
@@ -412,16 +412,17 @@ public class ReportService : IReportInterface
 		{
 			ws.Cell(rowIdx, 1).Value = item.UserID;
 			ws.Cell(rowIdx, 2).Value = item.PName;
-			ws.Cell(rowIdx, 3).Value = item.Role;
-			ws.Cell(rowIdx, 4).Value = item.Email;
-			ws.Cell(rowIdx, 5).Value = item.CellNo;
-			ws.Cell(rowIdx, 6).Value = item.DealerCode;
-			ws.Cell(rowIdx, 7).Value = item.ParentName ?? "-";
-			ws.Cell(rowIdx, 8).Value = item.RepName ?? "-";
-			ws.Cell(rowIdx, 9).Value = item.DealerName ?? "-";
-			ws.Cell(rowIdx, 10).Value = item.MonthEndComment ?? "-";
-			ws.Cell(rowIdx, 10).Style.Alignment.WrapText = true;
-			for (int col = 1; col <= 10; col++)
+			ws.Cell(rowIdx, 3).Value = item.ContactName ?? "-";
+			ws.Cell(rowIdx, 4).Value = item.Role;
+			ws.Cell(rowIdx, 5).Value = item.Email;
+			ws.Cell(rowIdx, 6).Value = item.CellNo;
+			ws.Cell(rowIdx, 7).Value = item.DealerCode;
+			ws.Cell(rowIdx, 8).Value = item.ParentName ?? "-";
+			ws.Cell(rowIdx, 9).Value = item.RepName ?? "-";
+			ws.Cell(rowIdx, 10).Value = item.DealerName ?? "-";
+			ws.Cell(rowIdx, 11).Value = item.MonthEndComment ?? "-";
+			ws.Cell(rowIdx, 11).Style.Alignment.WrapText = true;
+			for (int col = 1; col <= 11; col++)
 			{
 				ws.Cell(rowIdx, col).Style.Border.OutsideBorder = XLBorderStyleValues.Thin;
 			}
@@ -1603,12 +1604,21 @@ FROM BaseData";
                     // 1. Title Block
                     ws.Range(1, 1, 1, 10).Merge();
                     var titleCell = ws.Cell(1, 1);
-                    titleCell.Value = "SALES ACTIVITY SUMMARY BY REP";
+                    titleCell.Value = "SALES ACTIVITY SUMMARY (Goods only)";
                     titleCell.Style.Font.Bold = true;
                     titleCell.Style.Font.FontSize = 14;
                     titleCell.Style.Font.FontColor = XLColor.Black;
                     titleCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                     ws.Row(1).Height = 35;
+
+                    ws.Range(2, 1, 2, 10).Merge();
+                    var noteCell = ws.Cell(2, 1);
+                    noteCell.Value = "*figures only shows value of the goods sold";
+                    noteCell.Style.Font.Italic = true;
+                    noteCell.Style.Font.FontSize = 10;
+                    noteCell.Style.Font.FontColor = XLColor.FromHtml("#475569");
+                    noteCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    ws.Row(2).Height = 20;
 
                     // 2. Info Block
                     ws.Cell(3, 1).Value = "AREA CODE";
@@ -1629,14 +1639,14 @@ FROM BaseData";
                     ws.Row(5).Height = 18;
 
                     // 3. Table Headers (Row 7)
-                    ws.Cell(7, 1).Value = "DEALER/CONSULTANT";
+                    ws.Cell(7, 1).Value = "OUTLET / STORE";
                     ws.Cell(7, 2).Value = "APPROVED";
                     ws.Cell(7, 3).Value = "CANCELLED";
                     ws.Cell(7, 4).Value = "DECLINED";
                     ws.Cell(7, 5).Value = "PENDING";
                     ws.Cell(7, 6).Value = "TOTAL";
 
-                    ws.Cell(7, 8).Value = "DEALER/CONSULTANT";
+                    ws.Cell(7, 8).Value = "OUTLET / STORE";
                     ws.Cell(7, 9).Value = "COUNT";
                     ws.Cell(7, 10).Value = "RAND VALUE";
 
@@ -1930,123 +1940,132 @@ FROM BaseData";
             
             if (!DateTime.TryParse(startDateStr, out startDate))
             {
-                var threeMonthsAgo = DateTime.Today.AddMonths(-3);
-                startDate = new DateTime(threeMonthsAgo.Year, threeMonthsAgo.Month, 1);
+                startDate = DateTime.Today.AddYears(-3);
             }
             if (!DateTime.TryParse(endDateStr, out endDate))
             {
                 endDate = DateTime.Today;
             }
             
-            var months = new List<(DateTime Start, DateTime End)>();
-            DateTime current = new DateTime(startDate.Year, startDate.Month, 1);
-            DateTime lastMonthStart = new DateTime(endDate.Year, endDate.Month, 1);
-            while (current <= lastMonthStart)
-            {
-                DateTime mStart = current;
-                DateTime mEnd = current.AddMonths(1).AddDays(-1);
-                if (mEnd > endDate)
-                {
-                    mEnd = endDate;
-                }
-                months.Add((mStart, mEnd));
-                current = current.AddMonths(1);
-            }
+            var months = new List<(string Label, DateTime Start, DateTime End)>();
             
-            string sqlQuery = @"
-                SELECT 
-                    ad.ApplicationID,
-                    ad.DateApplyed,
-                    ad.DataCapturedDate,
-                    ad.ApprovedDatetime,
-                    ad.Appr_Decl,
-                    ad.FinalLoanAmount,
-                    ad.PreApproveSurplus,
-                    ad.IntrestRate,
-                    ad.FinalTerm,
-                    ar.VettingDateTime
-                FROM ApplicationData ad
-                LEFT JOIN AffordabilityReport ar ON ad.ApplicationID = ar.ApplicationId AND ar.Active = 1
-                WHERE ad.DateApplyed >= @StartDate AND ad.DateApplyed <= @EndDate
-                  AND ad.Firstname1 <> 'Test'";
-                  
-            var allApps = new List<VettingRawRow>();
             clsDatabase db = _db;
             using (var connection = new SqlConnection(db.ConnectionString()))
             {
                 await connection.OpenAsync();
+                
+                var dbMonthEnds = (await connection.QueryAsync<SharedModels.Model.MonthEndDates>(
+                    "SELECT ID, MonthName, ShortCode, DateFrom, EndDate FROM [dbo].[MonthEndDates] WHERE EndDate >= @StartDate AND DateFrom <= @EndDate ORDER BY DateFrom ASC",
+                    new { StartDate = startDate, EndDate = endDate })).ToList();
+                
+                if (dbMonthEnds.Any())
+                {
+                    foreach (var me in dbMonthEnds)
+                    {
+                        months.Add((me.ShortCode ?? me.MonthName, me.DateFrom, me.EndDate));
+                    }
+                }
+                else
+                {
+                    DateTime current = new DateTime(startDate.Year, startDate.Month, 1);
+                    DateTime lastMonthStart = new DateTime(endDate.Year, endDate.Month, 1);
+                    while (current <= lastMonthStart)
+                    {
+                        DateTime mStart = current;
+                        DateTime mEnd = current.AddMonths(1).AddDays(-1);
+                        if (mEnd > endDate)
+                        {
+                            mEnd = endDate;
+                        }
+months.Add((mStart.ToString("MMM yyyy", System.Globalization.CultureInfo.InvariantCulture).ToUpper(), mStart, mEnd));
+                        current = current.AddMonths(1);
+                    }
+                }
+                
+                string sqlQuery = @"
+                    SELECT 
+                        ad.ApplicationID,
+                        ad.DateApplyed,
+                        ad.DataCapturedDate,
+                        ad.ApprovedDatetime,
+                        ad.Appr_Decl,
+                        ad.FinalLoanAmount,
+                        ad.PreApproveSurplus,
+                        ad.IntrestRate,
+                        ad.FinalTerm,
+                        ar.VettingDateTime
+                    FROM ApplicationData ad
+                    LEFT JOIN AffordabilityReport ar ON ad.ApplicationID = ar.ApplicationId AND ar.Active = 1
+                    WHERE ad.DateApplyed >= @StartDate AND ad.DateApplyed <= @EndDate
+                      AND ad.Firstname1 <> 'Test'";
+                      
                 var rawData = await connection.QueryAsync<VettingRawRow>(sqlQuery, new { StartDate = startDate, EndDate = endDate });
-                allApps = rawData.ToList();
-            }
+                var allApps = rawData.ToList();
 
-            var reportRows = new List<CreditVettingMonthlyRow>();
-            foreach (var month in months)
-            {
-                var monthApps = allApps.Where(a => a.DateApplyed >= month.Start && a.DateApplyed <= month.End).ToList();
-                
-                string label = month.Start.Month == 1 
-                    ? $"JAN {month.Start.Year}" 
-                    : month.Start.ToString("MMM", System.Globalization.CultureInfo.InvariantCulture).ToUpper();
+                var reportRows = new List<CreditVettingMonthlyRow>();
+                foreach (var month in months)
+                {
+                    var monthApps = allApps.Where(a => a.DateApplyed >= month.Start && a.DateApplyed <= month.End).ToList();
                     
-                var row = new CreditVettingMonthlyRow
-                {
-                    MonthLabel = label,
-                    QuickCheck = monthApps.Count,
-                    PreOffer = monthApps.Count(a => a.PreApproveSurplus > 0),
-                    PreOfferApproved = monthApps.Count(a => a.PreApproveSurplus > 0 && a.Appr_Decl != null && (a.Appr_Decl.Trim().Equals("A", StringComparison.OrdinalIgnoreCase) || a.Appr_Decl.Trim().Equals("Approved", StringComparison.OrdinalIgnoreCase))),
-                    Afford = monthApps.Count(a => a.VettingDateTime != null),
-                    Auth = monthApps.Count(a => a.Appr_Decl != null && a.Appr_Decl.Trim().Equals("A", StringComparison.OrdinalIgnoreCase)),
-                    Declined = monthApps.Count(a => a.Appr_Decl != null && a.Appr_Decl.Trim().Equals("D", StringComparison.OrdinalIgnoreCase)),
-                    Pending = monthApps.Count(a => a.Appr_Decl == null || a.Appr_Decl.Trim() == "")
-                };
-                
-                var approvedDeals = monthApps.Where(a => a.Appr_Decl != null && a.Appr_Decl.Trim().Equals("A", StringComparison.OrdinalIgnoreCase) && a.FinalLoanAmount != null).ToList();
-                if (approvedDeals.Any())
-                {
-                    row.MthAvgLoan = approvedDeals.Average(a => (double)a.FinalLoanAmount.Value);
-                    row.MthAvgGP = approvedDeals.Average(a => (double)GetDealGP(a));
-                }
-                
-                var quickToCheckApps = monthApps.Where(a => a.DataCapturedDate != null).ToList();
-                if (quickToCheckApps.Any())
-                {
-                    double totalSeconds = quickToCheckApps.Sum(a => (a.DataCapturedDate.Value - a.DateApplyed).TotalSeconds);
-                    row.AvgQuickCheckToAffordability = TimeSpan.FromSeconds(totalSeconds / quickToCheckApps.Count);
-                }
-                
-                var affordToApprovedApps = approvedDeals.Where(a => a.VettingDateTime != null && a.ApprovedDatetime != null).ToList();
-                if (affordToApprovedApps.Any())
-                {
-                    double totalSeconds = affordToApprovedApps.Sum(a => (a.ApprovedDatetime.Value - a.VettingDateTime.Value).TotalSeconds);
-                    row.AvgAffordabilityToApproval = TimeSpan.FromSeconds(totalSeconds / affordToApprovedApps.Count);
+                    var row = new CreditVettingMonthlyRow
+                    {
+                        MonthLabel = month.Label,
+                        QuickCheck = monthApps.Count,
+                        PreOffer = monthApps.Count(a => a.PreApproveSurplus > 0),
+                        PreOfferApproved = monthApps.Count(a => a.PreApproveSurplus > 0 && a.Appr_Decl != null && (a.Appr_Decl.Trim().Equals("A", StringComparison.OrdinalIgnoreCase) || a.Appr_Decl.Trim().Equals("Approved", StringComparison.OrdinalIgnoreCase))),
+                        Afford = monthApps.Count(a => a.VettingDateTime != null),
+                        Auth = monthApps.Count(a => a.Appr_Decl != null && a.Appr_Decl.Trim().Equals("A", StringComparison.OrdinalIgnoreCase)),
+                        Declined = monthApps.Count(a => a.Appr_Decl != null && a.Appr_Decl.Trim().Equals("D", StringComparison.OrdinalIgnoreCase)),
+                        Pending = monthApps.Count(a => a.Appr_Decl == null || a.Appr_Decl.Trim() == "")
+                    };
+                    
+                    var approvedDeals = monthApps.Where(a => a.Appr_Decl != null && a.Appr_Decl.Trim().Equals("A", StringComparison.OrdinalIgnoreCase) && a.FinalLoanAmount != null).ToList();
+                    if (approvedDeals.Any())
+                    {
+                        row.MthAvgLoan = approvedDeals.Average(a => (double)a.FinalLoanAmount.Value);
+                        row.MthAvgGP = approvedDeals.Average(a => (double)GetDealGP(a));
+                    }
+                    
+                    var quickToCheckApps = monthApps.Where(a => a.DataCapturedDate != null).ToList();
+                    if (quickToCheckApps.Any())
+                    {
+                        double totalSeconds = quickToCheckApps.Sum(a => (a.DataCapturedDate.Value - a.DateApplyed).TotalSeconds);
+                        row.AvgQuickCheckToAffordability = TimeSpan.FromSeconds(totalSeconds / quickToCheckApps.Count);
+                    }
+                    
+                    var affordToApprovedApps = approvedDeals.Where(a => a.VettingDateTime != null && a.ApprovedDatetime != null).ToList();
+                    if (affordToApprovedApps.Any())
+                    {
+                        double totalSeconds = affordToApprovedApps.Sum(a => (a.ApprovedDatetime.Value - a.VettingDateTime.Value).TotalSeconds);
+                        row.AvgAffordabilityToApproval = TimeSpan.FromSeconds(totalSeconds / affordToApprovedApps.Count);
+                    }
+
+                    var quickCheckToApprovedApps = approvedDeals.Where(a => a.ApprovedDatetime != null).ToList();
+                    if (quickCheckToApprovedApps.Any())
+                    {
+                        double totalSeconds = quickCheckToApprovedApps.Sum(a => (a.ApprovedDatetime.Value - a.DateApplyed).TotalSeconds);
+                        row.AvgQuickCheckToApproval = TimeSpan.FromSeconds(totalSeconds / quickCheckToApprovedApps.Count);
+                    }
+                    
+                    reportRows.Add(row);
                 }
 
-                var quickCheckToApprovedApps = approvedDeals.Where(a => a.ApprovedDatetime != null).ToList();
-                if (quickCheckToApprovedApps.Any())
+                using (var workbook = new XLWorkbook())
                 {
-                    double totalSeconds = quickCheckToApprovedApps.Sum(a => (a.ApprovedDatetime.Value - a.DateApplyed).TotalSeconds);
-                    row.AvgQuickCheckToApproval = TimeSpan.FromSeconds(totalSeconds / quickCheckToApprovedApps.Count);
-                }
-                
-                reportRows.Add(row);
-            }
+                    var ws = workbook.Worksheets.Add("Credit Vetting Performance");
+                    ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
+                    ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
+                    ws.PageSetup.FitToPages(1, 0);
 
-            using (var workbook = new XLWorkbook())
-            {
-                var ws = workbook.Worksheets.Add("Credit Vetting Performance");
-                ws.PageSetup.PageOrientation = XLPageOrientation.Landscape;
-                ws.PageSetup.PaperSize = XLPaperSize.A4Paper;
-                ws.PageSetup.FitToPages(1, 0);
-
-                // 1. Title Block
-                var titleCell = ws.Cell(1, 1);
-                titleCell.Value = "Credit Vetting Performance";
-                ws.Range(1, 1, 1, 27).Merge();
-                titleCell.Style.Font.Bold = true;
-                titleCell.Style.Font.FontSize = 14;
-                titleCell.Style.Font.FontColor = XLColor.Black;
-                titleCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                ws.Row(1).Height = 40;
+                    // 1. Title Block
+                    var titleCell = ws.Cell(1, 1);
+                    titleCell.Value = "Credit Vetting Performance Monthly";
+                    ws.Range(1, 1, 1, 27).Merge();
+                    titleCell.Style.Font.Bold = true;
+                    titleCell.Style.Font.FontSize = 14;
+                    titleCell.Style.Font.FontColor = XLColor.Black;
+                    titleCell.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    ws.Row(1).Height = 40;
 
                 // 2. Subtitle / Range
                 var subCell = ws.Cell(2, 1);
@@ -5171,6 +5190,7 @@ GROUP BY StoreCode, StoreName, RepCode, RepName, MonthEnd";
             DateTime resolvedEnd;
             if (!DateTime.TryParse(dateTo, out resolvedEnd))
                 resolvedEnd = DateTime.Today;
+            resolvedEnd = resolvedEnd.Date.AddDays(1).AddSeconds(-1);
 
             string sqlQuery = @"
 SELECT DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0) AS Date, Daily_Communication.Employee, 
@@ -5182,9 +5202,10 @@ SELECT DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0) AS Date, Daily_
        SUM(Daily_Communication.Comments) AS Comments,
        SUM(Daily_Communication.Calls) + SUM(Daily_Communication.WhatsApp) + SUM(Daily_Communication.Emails) + SUM(Daily_Communication.SMS) as Total
 FROM Daily_Communication 
-INNER JOIN PWords ON Daily_Communication.Employee = PWords.PName
-OUTER APPLY (SELECT TOP 1 p2.RepCode FROM PWords p2 WHERE p2.PName = Daily_Communication.Employee AND p2.RepCode IS NOT NULL) AS RepCodeSub
-WHERE (@DateFrom <= Daily_Communication.Date) AND (Daily_Communication.Date <= @DateTo) AND (PWords.UserGroup = @UserGroup)
+LEFT JOIN PWords ON LTRIM(RTRIM(Daily_Communication.Employee)) = LTRIM(RTRIM(PWords.PName))
+OUTER APPLY (SELECT TOP 1 p2.RepCode FROM PWords p2 WHERE LTRIM(RTRIM(p2.PName)) = LTRIM(RTRIM(Daily_Communication.Employee)) AND p2.RepCode IS NOT NULL) AS RepCodeSub
+WHERE (Daily_Communication.Date >= @DateFrom) AND (Daily_Communication.Date <= @DateTo) 
+  AND (@UserGroup IS NULL OR @UserGroup = '' OR PWords.UserGroup = @UserGroup OR PWords.UserGroup IS NULL)
 GROUP BY DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0), Daily_Communication.Employee";
 
             List<WeeklyCommunicationRow> rawData = new List<WeeklyCommunicationRow>();
@@ -5196,7 +5217,7 @@ GROUP BY DATEADD(wk, DATEDIFF(wk, 0, Daily_Communication.Date), 0), Daily_Commun
                 {
                     DateFrom = resolvedStart,
                     DateTo = resolvedEnd,
-                    UserGroup = userGroup ?? "1"
+                    UserGroup = userGroup
                 })).ToList();
             }
 

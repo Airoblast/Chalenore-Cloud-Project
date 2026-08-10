@@ -60,10 +60,10 @@ INSERT INTO [dbo].[MenuRoles] (MenuItemID, Role)
 SELECT MenuItemID, 'Support' FROM [dbo].[MenuItems]
 WHERE MenuItemID NOT IN (11, 12, 13, 14, 16);
 
--- Rep Role gets Home, Previous Month, Application Group + Children (except Applications History), Reports Group + Dynamic Reports, Tutorials
+-- Rep Role gets Home, Previous Month, Application Group + Children (including Applications History), Reports Group + Dynamic Reports, Tutorials
 INSERT INTO [dbo].[MenuRoles] (MenuItemID, Role) VALUES
 (1, 'Rep'), (2, 'Rep'), (4, 'Rep'), (5, 'Rep'), (6, 'Rep'),
-(20, 'Rep'), (21, 'Rep'), (23, 'Rep'), (24, 'Rep'),
+(20, 'Rep'), (21, 'Rep'), (22, 'Rep'), (23, 'Rep'), (24, 'Rep'),
 (30, 'Rep');
 
 -- Referrer Role gets Home, Previous Month, Tutorials

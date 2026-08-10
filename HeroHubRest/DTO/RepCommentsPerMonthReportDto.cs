@@ -4,6 +4,7 @@ namespace HeroHubRest.DTO
     {
         public string UserID { get; set; } = string.Empty;
         public string PName { get; set; } = string.Empty;
+        public string ContactName { get; set; } = string.Empty;
         public string Role { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string CellNo { get; set; } = string.Empty;

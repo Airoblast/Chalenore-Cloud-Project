@@ -94,7 +94,7 @@ namespace SMSWizardREST.Controllers
                 byte[] fileBytes = await _reportService.GenerateCreditVettingWeeklyReportAsync(startDateStr, endDateStr);
                 return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"CreditVettingWeeklyReport_{resolvedStart:yyyy-MM-dd}_to_{resolvedEnd:yyyy-MM-dd}.xlsx");
             }
-            if (p.ReportName == "Sales Activity Summary By Rep")
+            if (p.ReportName == "Sales Activity Summary By Rep" || p.ReportName == "SALES ACTIVITY SUMMARY (Goods only)")
             {
                 var monthEnd = p.Par1;
                 byte[] fileBytes = await _reportService.GenerateSalesActivitySummaryByRepAsync(monthEnd, userId, userRole);
